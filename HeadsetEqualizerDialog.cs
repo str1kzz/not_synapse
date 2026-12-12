@@ -880,7 +880,7 @@ namespace BarracudaOverlay
                 NocturneIcons.Draw(e.Graphics, Icon.Value, new RectangleF(11, (Height - 16) / 2f, 16, 16), foreground);
                 textBounds = new Rectangle(32, 0, Width - 36, Height);
             }
-            TextRenderer.DrawText(e.Graphics, Text, Font, textBounds, foreground,
+            NocturneSettingsText.DrawText(e.Graphics, Text, Font, textBounds, foreground,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
         }
     }

@@ -1,53 +1,102 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace BarracudaOverlay
 {
     internal sealed class NocturneUpdatePage : Panel
     {
-        private static readonly Color Blue = Color.FromArgb(141, 196, 244);
+        private static readonly Color PageBack = Color.FromArgb(23, 27, 33);
+        private static readonly Color Blue = Color.FromArgb(145, 201, 245);
         private static readonly Color Amber = Color.FromArgb(255, 196, 122);
-        private static readonly Font Heading = new Font("Segoe UI", 20, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font Heading = new Font("Segoe UI Semibold", 22, FontStyle.Regular, GraphicsUnit.Pixel);
         private static readonly Font Body = new Font("Segoe UI", 14, FontStyle.Regular, GraphicsUnit.Pixel);
-        private static readonly Font Strong = new Font("Segoe UI", 15, FontStyle.Bold, GraphicsUnit.Pixel);
+        private static readonly Font BodyStrong = new Font("Segoe UI Semibold", 14, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font Strong = new Font("Segoe UI Semibold", 15, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font VersionFont = new Font("Segoe UI Semibold", 29, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font Small = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font SmallStrong = new Font("Segoe UI Semibold", 13, FontStyle.Regular, GraphicsUnit.Pixel);
         private readonly AppUpdates updates;
-        private readonly Label title = MakeLabel("", 17, 12, 434, 24, Strong, NocturneTheme.Ink);
-        private readonly Label description = MakeLabel("", 17, 39, 434, 42, Body, NocturneTheme.Muted);
-        private readonly Panel progress = new Panel { Bounds = new Rectangle(17, 88, 434, 6), BackColor = Color.FromArgb(52, 60, 70) };
-        private readonly Panel progressFill = new Panel { Height = 6, BackColor = Blue };
-        private readonly NocturneSettingsCard status = new NocturneSettingsCard { Bounds = new Rectangle(25, 174, 470, 104), Radius = 9 };
-        private readonly NocturneSettingsCard details = new NocturneSettingsCard { Bounds = new Rectangle(25, 291, 470, 115), Radius = 9 };
-        private readonly TextBox notes = new TextBox {
-            Bounds = new Rectangle(17, 40, 434, 61), BorderStyle = BorderStyle.None, Multiline = true,
-            ReadOnly = true, BackColor = Color.FromArgb(28, 33, 39),
-            ForeColor = NocturneTheme.Muted, Font = Body, AccessibleName = "Что изменилось"
+        private readonly NocturneUpdateHero hero = new NocturneUpdateHero { Bounds = new Rectangle(25, 96, 470, 170) };
+        private readonly NocturneUpdateHeroIcon heroIcon = new NocturneUpdateHeroIcon {
+            Bounds = new Rectangle(18, 18, 42, 42), Icon = NocturneIcon.Replay
         };
-        private readonly NocturneDialogButton action = new NocturneDialogButton { Font = Body, SoftAccent = true };
+        private readonly Label heroKicker = MakeLabel("", 74, 16, 260, 21, SmallStrong, Blue);
+        private readonly Label heroTitle = MakeLabel("", 74, 38, 260, 42, Strong, NocturneTheme.Ink);
+        private readonly Label heroVersion = MakeLabel("", 350, 22, 100, 36, VersionFont, Blue);
+        private readonly Panel route = new Panel { Bounds = new Rectangle(19, 82, 432, 70), BackColor = Color.Transparent };
+        private readonly Label sourceCaption = MakeLabel("Установлена", 0, 12, 150, 20, Small, NocturneTheme.Muted);
+        private readonly Label sourceVersion = MakeLabel("", 0, 33, 150, 24, BodyStrong, NocturneTheme.Ink);
+        private readonly Label targetCaption = MakeLabel("После обновления", 282, 12, 150, 20, Small, NocturneTheme.Muted);
+        private readonly Label targetVersion = MakeLabel("", 282, 33, 150, 24, BodyStrong, Blue);
+        private readonly Panel download = new Panel { Bounds = new Rectangle(19, 82, 432, 70), BackColor = Color.Transparent };
+        private readonly Label progressValue = MakeLabel("", 370, 12, 62, 20, SmallStrong, Blue);
+        private readonly Panel progress = new Panel { Bounds = new Rectangle(0, 44, 432, 6), BackColor = Color.FromArgb(52, 60, 70) };
+        private readonly Panel progressFill = new Panel { Height = 6, BackColor = Blue };
+        private readonly Label notesTitle = MakeLabel("Что в этой версии", 25, 286, 250, 26, BodyStrong, NocturneTheme.Ink);
+        private readonly Label notesMeta = MakeLabel("GitHub · стабильный выпуск", 275, 286, 220, 26, Small, NocturneTheme.Muted);
+        private readonly NocturneScrollPanel notesViewport = new NocturneScrollPanel {
+            Bounds = new Rectangle(25, 318, 470, 50), BackColor = PageBack, AutoScroll = true, TabStop = false
+        };
+        private readonly Label notes = MakeLabel("", 0, 0, 470, 24, Body, NocturneTheme.Muted);
+        private readonly NocturneDialogButton action = new NocturneDialogButton {
+            Bounds = new Rectangle(25, 388, 470, 43), Font = Strong
+        };
+        private readonly Label assurance = MakeLabel("", 25, 440, 470, 24, Small, NocturneTheme.Muted);
         private bool hasNotes;
+        private bool arranging;
 
         internal NocturneUpdatePage(AppUpdates updates)
         {
             this.updates = updates;
-            BackColor = Color.FromArgb(23, 27, 33);
-            Controls.Add(MakeLabel("Обновления", 25, 21, 470, 29, Heading, NocturneTheme.Ink));
-            Controls.Add(MakeLabel("Проверка выполняется в фоне. Установка начинается по вашей команде.",
-                25, 56, 470, 45, Body, NocturneTheme.Muted));
-            var version = new NocturneSettingsCard { Bounds = new Rectangle(25, 112, 470, 49), Radius = 9 };
-            version.Controls.Add(MakeLabel("Установленная версия", 17, 7, 300, 35, Body, NocturneTheme.Ink));
-            var number = MakeLabel(AppChangelog.CurrentVersion, 352, 7, 100, 35, Body, NocturneTheme.Muted);
-            number.TextAlign = ContentAlignment.MiddleRight;
-            version.Controls.Add(number);
-            Controls.Add(version);
+            BackColor = PageBack;
+            Controls.Add(MakeLabel("Обновления", 25, 21, 250, 30, Heading, NocturneTheme.Ink));
+            Controls.Add(MakeLabel("Стабильные выпуски. Проверка перед установкой.",
+                25, 54, 350, 24, Body, NocturneTheme.Muted));
+            var channel = new NocturneSettingsCard { Bounds = new Rectangle(366, 23, 129, 29), Radius = 7, TabStop = false };
+            channel.Controls.Add(MakeLabel("GitHub Releases", 8, 1, 113, 26, Small, NocturneTheme.Muted));
+            Controls.Add(channel);
 
+            heroTitle.TextAlign = ContentAlignment.TopLeft;
+            heroVersion.TextAlign = ContentAlignment.MiddleRight;
+            sourceCaption.TextAlign = ContentAlignment.TopLeft;
+            sourceVersion.TextAlign = ContentAlignment.TopLeft;
+            targetCaption.TextAlign = ContentAlignment.TopRight;
+            targetVersion.TextAlign = ContentAlignment.MiddleRight;
+            heroVersion.AccessibleName = "Версия выпуска";
+            hero.Controls.Add(heroIcon);
+            hero.Controls.Add(heroKicker);
+            hero.Controls.Add(heroTitle);
+            hero.Controls.Add(heroVersion);
+
+            route.Controls.Add(new NocturneSettingsDivider { Bounds = new Rectangle(0, 0, 432, 1) });
+            route.Controls.Add(sourceCaption);
+            route.Controls.Add(sourceVersion);
+            var arrow = MakeLabel("→", 197, 26, 38, 26, Strong, NocturneTheme.Muted);
+            arrow.TextAlign = ContentAlignment.MiddleCenter;
+            route.Controls.Add(arrow);
+            route.Controls.Add(targetCaption);
+            route.Controls.Add(targetVersion);
+            hero.Controls.Add(route);
+
+            progressValue.TextAlign = ContentAlignment.MiddleRight;
+            download.Controls.Add(MakeLabel("Загрузка стабильного выпуска", 0, 12, 330, 20, Small, NocturneTheme.Muted));
+            download.Controls.Add(progressValue);
             progress.Controls.Add(progressFill);
-            status.Controls.Add(title);
-            status.Controls.Add(description);
-            status.Controls.Add(progress);
-            Controls.Add(status);
-            details.Controls.Add(MakeLabel("Что изменилось", 17, 10, 434, 24, Body, NocturneTheme.Ink));
-            details.Controls.Add(notes);
-            Controls.Add(details);
+            download.Controls.Add(progress);
+            hero.Controls.Add(download);
+            Controls.Add(hero);
+
+            notesMeta.TextAlign = ContentAlignment.MiddleRight;
+            notes.TextAlign = ContentAlignment.TopLeft;
+            notesViewport.Controls.Add(notes);
+            Controls.Add(notesTitle);
+            Controls.Add(notesMeta);
+            Controls.Add(notesViewport);
+            assurance.TextAlign = ContentAlignment.MiddleCenter;
+            Controls.Add(assurance);
+
             action.Click += async delegate
             {
                 if (updates.State == UpdateState.Available || updates.State == UpdateState.Blocked)
@@ -56,151 +105,210 @@ namespace BarracudaOverlay
                     await updates.CheckAsync();
             };
             Controls.Add(action);
-            Layout += delegate { LayoutAction(); };
+            Layout += delegate { Arrange(); };
             progress.SizeChanged += delegate { UpdateProgressFill(); };
-            notes.SizeChanged += delegate { UpdateNotesScroll(); };
             updates.Changed += Render;
             Render();
         }
 
         private void Render()
         {
+            string kicker;
             string text;
+            string button;
             string explanation;
-            string button = "Проверить обновления";
-            Color color = NocturneTheme.Ink;
-            bool offer = false;
+            string version = AppChangelog.CurrentVersion;
+            bool offer = updates.State == UpdateState.Available || updates.State == UpdateState.Blocked;
+            bool hasRelease = updates.Release != null;
+            if (hasRelease)
+                version = updates.Release.Version.ToString(3);
+            int tone = 0;
+            Color accent = Blue;
             switch (updates.State)
             {
                 case UpdateState.Checking:
-                    text = "Проверяем обновления…";
-                    explanation = "Ожидаем ответ от GitHub Releases.";
-                    color = Blue;
+                    kicker = "ПРОВЕРКА ОБНОВЛЕНИЙ";
+                    text = "Ожидаем ответ от GitHub Releases";
+                    button = "Проверяем…";
+                    explanation = "Установка начинается только по вашей команде";
                     break;
                 case UpdateState.Current:
+                    kicker = "СТАБИЛЬНЫЙ КАНАЛ";
                     text = "У вас последняя версия";
-                    explanation = "Более свежего стабильного выпуска пока нет.";
                     button = "Проверить снова";
-                    color = NocturneTheme.Accent;
+                    explanation = "Более свежего стабильного выпуска пока нет";
+                    tone = 1;
+                    accent = NocturneTheme.Accent;
                     break;
                 case UpdateState.Available:
-                    text = "Доступна версия " + updates.Release.Version;
-                    explanation = "Приложение скачает выпуск, проверит его и перезапустится.";
-                    offer = true;
-                    color = Blue;
+                    kicker = "ДОСТУПНО ОБНОВЛЕНИЕ";
+                    text = "Новая стабильная версия";
+                    button = "Обновить до " + version;
+                    explanation = "Подпись и SHA-256 будут проверены до перезапуска";
                     break;
                 case UpdateState.Downloading:
-                    text = "Скачиваем версию " + updates.Release.Version;
-                    explanation = "Загружено " + updates.Progress + "%. Оверлей продолжает работу.";
-                    color = Blue;
+                    kicker = "СКАЧИВАНИЕ";
+                    text = "Загружаем версию " + version;
+                    button = "Скачиваем… " + updates.Progress + "%";
+                    explanation = "Оверлей продолжает работать";
                     break;
                 case UpdateState.Verifying:
-                    text = "Проверяем скачанный файл…";
-                    explanation = "Сверяем SHA-256 по подписанному манифесту.";
-                    color = Blue;
+                    kicker = "ПРОВЕРКА ФАЙЛА";
+                    text = "Сверяем SHA-256 по подписанному манифесту";
+                    button = "Проверяем файл…";
+                    explanation = "Проверяем файл перед установкой";
                     break;
                 case UpdateState.Restarting:
-                    text = "Перезапускаем приложение…";
-                    explanation = "Завершаем чтение устройств и устанавливаем новую версию.";
-                    color = Blue;
+                    kicker = "ПЕРЕЗАПУСК";
+                    text = "Устанавливаем новую версию";
+                    button = "Перезапускаем…";
+                    explanation = "Предыдущий EXE будет сохранён для восстановления";
                     break;
                 case UpdateState.Installed:
-                    text = "Версия " + AppChangelog.CurrentVersion + " установлена";
-                    explanation = "Обновление завершено.";
+                    kicker = "ОБНОВЛЕНИЕ ЗАВЕРШЕНО";
+                    text = "У вас последняя версия";
                     button = "Проверить снова";
-                    color = NocturneTheme.Accent;
+                    explanation = "Обновление установлено, приложение перезапущено";
+                    tone = 1;
+                    accent = NocturneTheme.Accent;
                     break;
                 case UpdateState.Missing:
-                    text = "Выпуск пока недоступен";
-                    explanation = "В GitHub Releases пока нет опубликованного выпуска для обновления.";
+                    kicker = "ВЫПУСК НЕДОСТУПЕН";
+                    text = "Стабильный выпуск пока недоступен";
                     button = "Проверить снова";
-                    color = Amber;
+                    explanation = "Повторите проверку позже";
+                    tone = 2;
+                    accent = Amber;
                     break;
                 case UpdateState.NetworkError:
-                    text = "Не удалось подключиться к GitHub";
-                    explanation = "Проверьте интернет и повторите попытку.";
+                    kicker = "НЕТ СОЕДИНЕНИЯ";
+                    text = "Проверьте интернет и повторите попытку";
                     button = "Повторить проверку";
-                    color = NocturneTheme.Danger;
+                    explanation = "Текущая версия остаётся установленной";
+                    tone = 3;
+                    accent = NocturneTheme.Danger;
                     break;
                 case UpdateState.InvalidRelease:
-                    text = "Проверка выпуска не пройдена";
-                    explanation = "Подпись или контрольная сумма не совпала. Установлена версия " + AppChangelog.CurrentVersion + ".";
+                    kicker = "ПРОВЕРКА НЕ ПРОЙДЕНА";
+                    text = "Подпись или контрольная сумма не совпала";
                     button = "Повторить проверку";
-                    color = NocturneTheme.Danger;
+                    explanation = "Текущая версия остаётся установленной";
+                    tone = 3;
+                    accent = NocturneTheme.Danger;
                     break;
                 case UpdateState.InstallError:
-                    text = "Не удалось установить обновление";
-                    explanation = "Проверьте доступ к папке приложения и повторите попытку.";
+                    kicker = "ОШИБКА УСТАНОВКИ";
+                    text = "Проверьте доступ к папке приложения";
                     button = "Повторить проверку";
-                    color = NocturneTheme.Danger;
+                    explanation = "Текущая версия остаётся установленной";
+                    tone = 3;
+                    accent = NocturneTheme.Danger;
                     break;
                 case UpdateState.Blocked:
-                    text = "Обновление отложено";
-                    explanation = updates.Blocker;
-                    offer = true;
-                    color = Amber;
+                    kicker = "ОБНОВЛЕНИЕ ОТЛОЖЕНО";
+                    text = updates.Blocker;
+                    button = "Обновить до " + version;
+                    explanation = "После этого снова нажмите кнопку обновления";
+                    tone = 2;
+                    accent = Amber;
                     break;
                 case UpdateState.Restored:
-                    text = "Восстановлена версия " + AppChangelog.CurrentVersion;
-                    explanation = "Новая версия не подтвердила запуск. Восстановлена предыдущая копия.";
+                    kicker = "ОТКАТ ЗАВЕРШЕН";
+                    text = "Предыдущая версия восстановлена";
                     button = "Проверить снова";
-                    color = Amber;
+                    explanation = "Новая версия не подтвердила запуск";
+                    tone = 2;
+                    accent = Amber;
                     break;
                 default:
-                    text = "Проверить обновления";
-                    explanation = "Приложение проверяет наличие новых версий в GitHub Releases.";
+                    kicker = "СТАБИЛЬНЫЙ КАНАЛ";
+                    text = "Проверка по вашей команде";
+                    button = "Проверить обновления";
+                    explanation = "Установка начинается только по вашей команде";
                     break;
             }
-            title.Text = text;
-            title.ForeColor = color;
-            description.Text = explanation;
-            progress.Visible = updates.State == UpdateState.Downloading;
+
+            hero.Tone = tone;
+            heroIcon.Tone = tone;
+            heroIcon.Icon = tone == 1 ? NocturneIcon.Check : NocturneIcon.Replay;
+            heroKicker.Text = kicker;
+            heroKicker.ForeColor = accent;
+            heroTitle.Text = text;
+            heroVersion.Text = version;
+            heroVersion.ForeColor = accent;
+            sourceVersion.Text = AppChangelog.CurrentVersion;
+            targetCaption.Text = offer ? "После обновления" : "Канал";
+            targetVersion.Text = offer ? version : "Стабильный";
+            targetVersion.ForeColor = accent;
+            route.Visible = updates.State != UpdateState.Downloading;
+            download.Visible = updates.State == UpdateState.Downloading;
+            progressValue.Text = updates.Progress + "%";
             UpdateProgressFill();
-            string summary = offer ? updates.Release.Notes : "";
+            hero.AccessibleName = kicker + ". " + text + ". Версия " + version;
+
+            string summary = offer && hasRelease ? updates.Release.Notes : "";
             hasNotes = !String.IsNullOrWhiteSpace(summary);
-            details.Visible = hasNotes;
+            notesTitle.Visible = notesMeta.Visible = notesViewport.Visible = hasNotes;
             if (notes.Text != summary)
-            {
                 notes.Text = summary;
-                UpdateNotesScroll();
-            }
-            action.Accent = offer;
-            action.Text = offer ? "Обновить и перезапустить" : button;
-            action.AccessibleName = action.Text;
-            LayoutAction();
-            action.Visible = !updates.Busy;
-            action.Invalidate();
+            action.Accent = offer || updates.State == UpdateState.Downloading ||
+                updates.State == UpdateState.Verifying || updates.State == UpdateState.Restarting;
+            action.Text = button;
+            action.AccessibleName = button;
+            action.Enabled = !updates.Busy;
+            assurance.Text = explanation;
+            Arrange();
         }
 
-        private void LayoutAction()
+        private void Arrange()
         {
-            // Use the scaled card geometry when changing state after WinForms autoscaling.
-            double scaleX = status.Width / 470.0;
-            double scaleY = status.Height / 104.0;
-            Control above = hasNotes ? details : status;
-            int gap = hasNotes ? 29 : 19;
-            int width = action.Accent ? 218 : 185;
-            action.SetBounds(above.Left, above.Bottom + (int)Math.Round(gap * scaleY),
-                (int)Math.Round(width * scaleX), (int)Math.Round(36 * scaleY));
+            if (arranging || hero.Width <= 0)
+                return;
+            arranging = true;
+            try
+            {
+                int left = hero.Left;
+                int width = hero.Width;
+                int notesTop = hero.Bottom + ScaleY(20);
+                notesTitle.SetBounds(left, notesTop, ScaleX(250), ScaleY(26));
+                notesMeta.SetBounds(left + width - ScaleX(220), notesTop, ScaleX(220), ScaleY(26));
+                int notesHeight = 0;
+                if (hasNotes)
+                {
+                    notesViewport.SetBounds(left, notesTop + ScaleY(32), width, ScaleY(50));
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        int textWidth = Math.Max(1, notesViewport.ClientSize.Width);
+                        notes.Width = textWidth;
+                        var measured = TextRenderer.MeasureText(notes.Text, notes.Font, new Size(textWidth, 0),
+                            TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak);
+                        notes.Height = Math.Max(ScaleY(24), measured.Height + ScaleY(4));
+                        notesViewport.AutoScrollMinSize = new Size(0, notes.Height);
+                        notesViewport.Height = Math.Min(ScaleY(88), notes.Height);
+                    }
+                    notesHeight = notesViewport.Height;
+                }
+                int actionTop = hasNotes ? notesViewport.Bottom + ScaleY(20) : hero.Bottom + ScaleY(20);
+                action.SetBounds(left, actionTop, width, ScaleY(43));
+                assurance.SetBounds(left, action.Bottom + ScaleY(9), width, ScaleY(24));
+                action.Invalidate();
+            }
+            finally { arranging = false; }
         }
+
+        private int ScaleX(int value) { return (int)Math.Round(value * hero.Width / 470f); }
+        private int ScaleY(int value) { return (int)Math.Round(value * hero.Height / 170f); }
 
         private void UpdateProgressFill()
         {
             progressFill.SetBounds(0, 0, progress.Width * updates.Progress / 100, progress.Height);
         }
 
-        private void UpdateNotesScroll()
-        {
-            var available = new Size(Math.Max(1, notes.Width - 4), Int32.MaxValue);
-            var measured = TextRenderer.MeasureText(notes.Text, notes.Font, available,
-                TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix);
-            notes.ScrollBars = measured.Height > notes.ClientSize.Height ? ScrollBars.Vertical : ScrollBars.None;
-        }
-
         private static Label MakeLabel(string text, int x, int y, int width, int height, Font font, Color ink)
         {
             return new NocturneSettingsLabel { Text = text, Bounds = new Rectangle(x, y, width, height), Font = font,
-                ForeColor = ink, BackColor = Color.Transparent, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft };
+                ForeColor = ink, BackColor = Color.Transparent, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft,
+                AutoSize = false, AutoEllipsis = false };
         }
 
         protected override void Dispose(bool disposing)
@@ -208,6 +316,79 @@ namespace BarracudaOverlay
             if (disposing)
                 updates.Changed -= Render;
             base.Dispose(disposing);
+        }
+    }
+
+    internal sealed class NocturneUpdateHero : Panel
+    {
+        private int tone;
+        internal int Tone
+        {
+            get { return tone; }
+            set { tone = value; Invalidate(); }
+        }
+
+        internal NocturneUpdateHero()
+        {
+            BackColor = Color.FromArgb(23, 27, 33);
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.Opaque, true);
+        }
+
+        internal static Color ToneColor(int value)
+        {
+            return value == 1 ? NocturneTheme.Accent : value == 2 ? Color.FromArgb(255, 196, 122) :
+                value == 3 ? NocturneTheme.Danger : Color.FromArgb(145, 201, 245);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.Clear(BackColor);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Color left = tone == 1 ? Color.FromArgb(33, 50, 30) : tone == 2 ? Color.FromArgb(52, 43, 29) :
+                tone == 3 ? Color.FromArgb(55, 35, 39) : Color.FromArgb(29, 45, 59);
+            Color right = tone == 1 ? Color.FromArgb(28, 36, 32) : tone == 2 ? Color.FromArgb(39, 34, 28) :
+                tone == 3 ? Color.FromArgb(41, 31, 35) : Color.FromArgb(28, 36, 46);
+            Color border = tone == 1 ? Color.FromArgb(60, 87, 49) : tone == 2 ? Color.FromArgb(105, 82, 46) :
+                tone == 3 ? Color.FromArgb(110, 60, 66) : Color.FromArgb(57, 80, 102);
+            var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
+            using (var brush = new LinearGradientBrush(ClientRectangle, left, right, 125f))
+                NocturneTheme.FillRounded(e.Graphics, brush, bounds, 13);
+            using (var pen = new Pen(border))
+                NocturneTheme.DrawRounded(e.Graphics, pen, bounds, 13);
+        }
+    }
+
+    internal sealed class NocturneUpdateHeroIcon : Control
+    {
+        private int tone;
+        internal int Tone
+        {
+            get { return tone; }
+            set { tone = value; Invalidate(); }
+        }
+        internal NocturneIcon Icon { get; set; }
+
+        internal NocturneUpdateHeroIcon()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            TabStop = false;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Color accent = NocturneUpdateHero.ToneColor(tone);
+            var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
+            using (var brush = new SolidBrush(Color.FromArgb(18, accent)))
+                NocturneTheme.FillRounded(e.Graphics, brush, bounds, 12);
+            using (var pen = new Pen(Color.FromArgb(65, accent)))
+                NocturneTheme.DrawRounded(e.Graphics, pen, bounds, 12);
+            NocturneIcons.Draw(e.Graphics, Icon, new RectangleF(10, 10, Width - 20, Height - 20), accent);
         }
     }
 }

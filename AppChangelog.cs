@@ -29,10 +29,14 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.18.1";
+        internal const string CurrentVersion = "0.18.2";
         internal const string CurrentDate = "12.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Шрифты в настройках",
+            new AppRelease(CurrentVersion, CurrentDate, "Читаемость и новый экран обновления",
+                "Улучшена читаемость текста во всех настройках и переработан экран обновления.",
+                new[] { "Новый экран обновления показывает переход версий, прогресс и изменения без лишней прокрутки." },
+                new[] { "Основной текст стал крупнее и плотнее, двойная отрисовка подписей устранена." }),
+            new AppRelease("0.18.1", CurrentDate, "Шрифты в настройках",
                 "Исправлено отображение тонкого и пиксельного текста во всех разделах настроек и истории изменений.",
                 new string[0], new[] {
                     "Все подписи настроек, вкладка «Обновления» и история используют Segoe UI с единым сглаживанием.",
@@ -207,12 +211,12 @@ namespace BarracudaOverlay
         private static readonly Color PageBack = Color.FromArgb(23, 27, 33);
         private static readonly Color NavBack = Color.FromArgb(20, 24, 29);
         private static readonly Color Line = Color.FromArgb(48, 53, 61);
-        private static readonly Font TitleFont = new Font("Segoe UI", 16, FontStyle.Bold, GraphicsUnit.Pixel);
-        private static readonly Font VersionFont = new Font("Segoe UI", 25, FontStyle.Regular, GraphicsUnit.Pixel);
-        private static readonly Font HeadingFont = new Font("Segoe UI", 14, FontStyle.Bold, GraphicsUnit.Pixel);
-        private static readonly Font BodyFont = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
-        private static readonly Font SmallFont = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel);
-        private static readonly Font SmallBoldFont = new Font("Segoe UI", 12, FontStyle.Bold, GraphicsUnit.Pixel);
+        private static readonly Font TitleFont = new Font("Segoe UI Semibold", 17, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font VersionFont = new Font("Segoe UI Semibold", 26, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font HeadingFont = new Font("Segoe UI Semibold", 15, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font BodyFont = new Font("Segoe UI", 14, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font SmallFont = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font SmallBoldFont = new Font("Segoe UI Semibold", 13, FontStyle.Regular, GraphicsUnit.Pixel);
 
         private readonly NocturneScrollPanel releaseNav = new NocturneScrollPanel {
             Bounds = new Rectangle(0, 134, 158, 445), BackColor = NavBack, AutoScroll = true, TabStop = false
@@ -231,13 +235,13 @@ namespace BarracudaOverlay
             Text = "Лента", Bounds = new Rectangle(99, 3, 94, 26)
         };
         private readonly NocturneChangelogButton allButton = new NocturneChangelogButton {
-            Text = "Все", Bounds = new Rectangle(472, 94, 49, 28), Selected = true
+            Text = "Все", Bounds = new Rectangle(456, 94, 49, 28), Selected = true
         };
         private readonly NocturneChangelogButton featuresButton = new NocturneChangelogButton {
-            Text = "Новое", Bounds = new Rectangle(524, 94, 62, 28)
+            Text = "Новое", Bounds = new Rectangle(508, 94, 62, 28)
         };
         private readonly NocturneChangelogButton fixesButton = new NocturneChangelogButton {
-            Text = "Исправления", Bounds = new Rectangle(589, 94, 86, 28), Warning = true
+            Text = "Исправления", Bounds = new Rectangle(573, 94, 102, 28), Warning = true
         };
         private AppRelease selectedRelease;
         private NocturneChangelogFilter filter;
@@ -589,7 +593,7 @@ namespace BarracudaOverlay
 
         public NocturneChangelogButton()
         {
-            Font = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel);
+            Font = new Font("Segoe UI Semibold", 13, FontStyle.Regular, GraphicsUnit.Pixel);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -618,8 +622,8 @@ namespace BarracudaOverlay
 
     internal sealed class NocturneReleaseButton : NocturneSettingsClickable
     {
-        private static readonly Font VersionFont = new Font("Segoe UI", 12, FontStyle.Bold, GraphicsUnit.Pixel);
-        private static readonly Font DateFont = new Font("Segoe UI", 11, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font VersionFont = new Font("Segoe UI Semibold", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font DateFont = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel);
         internal readonly AppRelease Release;
         private bool selected;
         internal bool Selected
@@ -663,7 +667,7 @@ namespace BarracudaOverlay
 
     internal sealed class NocturneChangeItem : Control
     {
-        private static readonly Font ItemFont = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font ItemFont = new Font("Segoe UI", 14, FontStyle.Regular, GraphicsUnit.Pixel);
         private readonly bool fix;
 
         internal NocturneChangeItem(string text, bool fix)

@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Редизайн вкладки обновлений not_synapse">
+  <title>Обновления — редизайн Nocturne</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      font-size: 14px;
+      color: #f1f3f5;
+      background: #0c1015;
+      --ink: #f1f3f5;
+      --muted: #a5afba;
+      --subtle: #73808d;
+      --line: #2c333d;
+      --page: #171b21;
+      --accent: #9bea55;
+      --blue: #91c9f5;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; min-height: 100vh; padding: 32px; background: radial-gradient(circle at 78% 10%, #18231d 0, transparent 34rem), #0c1015; -webkit-font-smoothing: antialiased; }
+    button { font: inherit; }
+    button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+    .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .demo { max-width: 1010px; margin: 0 auto; }
+    .demo-header { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+    .eyebrow { margin: 0 0 8px; color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; }
+    .demo h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -.03em; }
+    .demo-header p:last-child { margin: 7px 0 0; color: var(--muted); font-size: 13px; }
+    .scenario { display: flex; flex: none; padding: 3px; border: 1px solid #2a333d; border-radius: 10px; background: #14191f; }
+    .scenario button { min-height: 32px; padding: 0 11px; border: 0; border-radius: 7px; color: #8f9ba7; background: transparent; font-size: 12px; cursor: pointer; }
+    .scenario button:hover { color: #e8edf1; }
+    .scenario button[aria-pressed="true"] { color: #eef4fa; background: #2a323b; box-shadow: 0 1px 3px #0004; }
+    .workspace { display: grid; grid-template-columns: 704px minmax(0, 1fr); gap: 28px; align-items: start; }
+    .window { display: grid; width: 704px; height: 682px; grid-template-rows: 75px 537px 70px; overflow: hidden; border: 1px solid #353c45; border-radius: 19px; background: #14171d; box-shadow: 0 28px 80px #0007; }
+    .caption { display: flex; align-items: center; gap: 13px; padding: 0 21px; border-bottom: 1px solid var(--line); background: linear-gradient(120deg, #20252b, #181c22); }
+    .app-mark { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border: 1px solid #9bea5526; border-radius: 11px; color: var(--accent); background: #9bea5512; }
+    .caption-title { display: grid; gap: 3px; }
+    .caption-title strong { font-size: 15px; font-weight: 650; }
+    .caption-title small { color: #8995a1; font-size: 11px; }
+    .close { display: grid; width: 32px; height: 32px; margin-left: auto; place-items: center; border: 0; border-radius: 8px; color: #8d99a5; background: transparent; cursor: pointer; }
+    .close:hover { color: #fff; background: #ffffff0c; }
+    .window-body { display: grid; min-height: 0; grid-template-columns: 200px 504px; }
+    .sidebar { display: flex; min-height: 0; flex-direction: column; padding: 21px 12px 19px; background: #13171c; }
+    .nav-caption { margin: 0 11px 10px; color: #6f7b87; font-size: 10px; font-weight: 650; letter-spacing: .09em; }
+    .nav { display: flex; width: 100%; min-height: 43px; align-items: center; gap: 12px; margin-bottom: 5px; padding: 0 11px; border: 1px solid transparent; border-radius: 10px; color: #9ba6b1; font-size: 13px; }
+    .nav .icon { width: 17px; height: 17px; }
+    .nav.active { border-color: #9bea5520; color: #def8c8; background: #9bea5512; }
+    .nav.active .icon { color: var(--accent); }
+    .nav-dot { width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px #9bea550b; }
+    .sidebar-version { display: flex; align-items: center; justify-content: space-between; margin: auto 10px 0; color: #6f7c88; font-size: 11px; }
+    .sidebar-version .icon { width: 16px; height: 16px; }
+    .page { min-width: 0; padding: 25px 25px 22px; background: var(--page); }
+    .page-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+    .page h2 { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.25; letter-spacing: -.025em; }
+    .intro { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .channel { flex: none; margin-top: 3px; padding: 5px 8px; border: 1px solid #313b45; border-radius: 6px; color: #9ba8b4; background: #1c2229; font-size: 10px; }
+    .release-card { position: relative; margin-top: 20px; padding: 18px 19px 16px; overflow: hidden; border: 1px solid #395066; border-radius: 13px; background: linear-gradient(125deg, #1d2d3b 0, #1c252e 60%, #1c2428 100%); }
+    .release-card::after { position: absolute; top: -65px; right: -45px; width: 180px; height: 180px; border: 1px solid #91c9f514; border-radius: 50%; box-shadow: 0 0 0 32px #91c9f507; content: ""; pointer-events: none; }
+    .release-top { position: relative; z-index: 1; display: flex; align-items: center; gap: 13px; }
+    .release-icon { display: grid; width: 42px; height: 42px; flex: none; place-items: center; border: 1px solid #91c9f52e; border-radius: 12px; color: var(--blue); background: #91c9f510; }
+    .release-icon .icon { width: 22px; height: 22px; }
+    .release-copy { min-width: 0; }
+    .release-kicker { margin: 0 0 4px; color: var(--blue); font-size: 10px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
+    .release-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3; }
+    .release-version { position: relative; z-index: 1; margin-left: auto; color: #e1f2ff; font-size: 29px; font-weight: 650; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+    .version-route { position: relative; z-index: 1; display: grid; grid-template-columns: 1fr 24px 1fr; align-items: center; gap: 9px; margin-top: 17px; padding-top: 14px; border-top: 1px solid #91c9f51c; }
+    .route-label { display: block; margin-bottom: 3px; color: #8799a9; font-size: 10px; }
+    .route-value { color: #d6e0e8; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .route-target { text-align: right; }
+    .route-target .route-value { color: #e1f2ff; }
+    .route-arrow { color: #718da4; text-align: center; }
+    .route-arrow .icon { width: 17px; height: 17px; }
+    .release-card.success { border-color: #3c5731; background: linear-gradient(125deg, #21321e 0, #1c2820 60%, #1c2423 100%); }
+    .release-card.success .release-icon { border-color: #9bea552e; color: var(--accent); background: #9bea5510; }
+    .release-card.success .release-kicker, .release-card.success .release-version, .release-card.success .route-target .route-value { color: #dff6c9; }
+    .download-status { position: relative; z-index: 1; margin-top: 18px; padding-top: 13px; border-top: 1px solid #91c9f51c; }
+    .download-row { display: flex; justify-content: space-between; margin-bottom: 8px; color: #a9bdcf; font-size: 11px; }
+    .download-row output { color: #e1f2ff; font-variant-numeric: tabular-nums; }
+    .progress-track { height: 5px; overflow: hidden; border-radius: 5px; background: #ffffff12; }
+    .progress-fill { width: 64%; height: 100%; border-radius: inherit; background: var(--blue); transition: width .2s ease; }
+    .changes { margin-top: 20px; }
+    .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .section-heading h3 { margin: 0; font-size: 13px; font-weight: 650; }
+    .section-heading span { color: #7f8c98; font-size: 10px; }
+    .changes-list { display: grid; gap: 9px; margin: 11px 0 0; padding: 0; list-style: none; }
+    .changes-list li { display: flex; align-items: start; gap: 9px; color: #bcc6cf; font-size: 12px; line-height: 1.45; }
+    .change-mark { display: grid; width: 16px; height: 16px; flex: none; place-items: center; margin-top: 1px; border-radius: 50%; color: #b8ed8d; background: #9bea5512; }
+    .change-mark .icon { width: 10px; height: 10px; stroke-width: 2; }
+    .install { margin-top: 20px; }
+    .install-button { display: flex; width: 100%; min-height: 43px; align-items: center; justify-content: center; gap: 9px; border: 1px solid #9bea55; border-radius: 10px; color: #18220f; background: var(--accent); font-weight: 650; cursor: pointer; box-shadow: 0 5px 16px #9bea5512; }
+    .install-button:hover { background: #acf56f; }
+    .install-button .icon { width: 17px; height: 17px; stroke-width: 1.9; }
+    .install-button.secondary { border-color: #39434e; color: #e0e7ed; background: #252c34; box-shadow: none; }
+    .install-button.secondary:hover { background: #2c353f; }
+    .install-button:disabled { border-color: #456075; color: #c5d9e9; background: #2a3d4e; cursor: default; box-shadow: none; }
+    .assurance { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 9px 0 0; color: #7f8c98; font-size: 10px; }
+    .assurance .icon { width: 13px; height: 13px; }
+    .footer { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 0 21px; border-top: 1px solid var(--line); }
+    .footer button { min-width: 90px; min-height: 36px; border: 1px solid #3a434d; border-radius: 8px; color: #e1e7ec; background: #252b32; cursor: pointer; }
+    .footer button:hover { background: #303840; }
+    .footer .save { color: #a9b69d; border-color: #435837; background: #3a4e2d; }
+    .design-notes { padding-top: 8px; }
+    .design-notes h2 { margin: 0 0 17px; font-size: 15px; font-weight: 600; }
+    .design-note { padding: 0 0 16px; margin-bottom: 16px; border-bottom: 1px solid #25303a; }
+    .design-note span { color: var(--accent); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .design-note strong { display: block; margin: 5px 0 5px; font-size: 13px; font-weight: 600; }
+    .design-note p { margin: 0; color: #8997a4; font-size: 11px; line-height: 1.55; }
+    [hidden] { display: none !important; }
+    @media (max-width: 1080px) {
+      .workspace { grid-template-columns: 704px; justify-content: center; }
+      .design-notes { display: none; }
+    }
+    @media (max-width: 790px) {
+      body { padding: 20px 12px; }
+      .demo-header { align-items: start; flex-direction: column; }
+      .workspace { display: block; }
+      .window { width: 100%; grid-template-rows: 68px auto 64px; height: auto; min-height: 650px; }
+      .window-body { grid-template-columns: 174px minmax(0, 1fr); }
+      .page { padding: 22px 20px; }
+      .release-version { font-size: 25px; }
+    }
+    @media (max-width: 540px) {
+      .demo h1 { font-size: 22px; }
+      .scenario { width: 100%; }
+      .scenario button { flex: 1; padding: 0 6px; }
+      .sidebar { display: none; }
+      .window-body { display: block; }
+      .page { min-height: 525px; }
+      .channel { display: none; }
+      .release-card { padding: 16px; }
+      .release-top { align-items: start; flex-wrap: wrap; }
+      .release-copy { flex: 1; }
+      .release-version { width: 100%; margin: 4px 0 0 55px; }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-overlay" viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M3 8h14M8 8v9"/></symbol>
+    <symbol id="i-tray" viewBox="0 0 20 20"><rect x="3" y="3.5" width="14" height="13" rx="3"/><path d="M3 12.5h14"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 20 20"><path d="M2 12h3l3-7 4 11 3-6h3"/></symbol>
+    <symbol id="i-keys" viewBox="0 0 20 20"><rect x="2.5" y="5" width="15" height="10" rx="2"/><path d="M6 8.5h.2m3 0h.2m3 0h.2M6 11.5h8"/></symbol>
+    <symbol id="i-update" viewBox="0 0 20 20"><path d="M15.5 6.5a6.5 6.5 0 1 0 .4 6.2M3.3 4v5h5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 9.5V14m0-7.5h.01"/></symbol>
+    <symbol id="i-close" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 20 20"><path d="M4 10h12m-5-5 5 5-5 5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 20 20"><path d="m5 10 3.2 3.2L15 6.5"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 20 20"><path d="M10 2.5 16 5v4.5c0 4-2.5 6.5-6 8-3.5-1.5-6-4-6-8V5l6-2.5Z"/><path d="m7.3 10 1.8 1.8 3.7-4"/></symbol>
+    <symbol id="i-download" viewBox="0 0 20 20"><path d="M10 3v9m-4-4 4 4 4-4M4 14v3h12v-3"/></symbol>
+  </svg>
+
+  <main class="demo">
+    <header class="demo-header">
+      <div>
+        <p class="eyebrow">Nocturne · концепт обновлений</p>
+        <h1>Новая версия — одно понятное действие</h1>
+        <p>Меньше вложенных карточек, яснее переход версий и никакой лишней прокрутки.</p>
+      </div>
+      <div class="scenario" aria-label="Состояние макета">
+        <button type="button" data-state="available" aria-pressed="true">Доступна</button>
+        <button type="button" data-state="downloading" aria-pressed="false">Скачивание</button>
+        <button type="button" data-state="installed" aria-pressed="false">Установлено</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <section class="window" aria-label="Настройки Peripheral Battery Overlay">
+        <header class="caption">
+          <span class="app-mark"><svg class="icon" aria-hidden="true"><use href="#i-overlay"/></svg></span>
+          <span class="caption-title"><strong>Настройки</strong><small>Peripheral Battery Overlay</small></span>
+          <button class="close" type="button" aria-label="Закрыть настройки"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+        </header>
+
+        <div class="window-body">
+          <nav class="sidebar" aria-label="Разделы настроек">
+            <div class="nav-caption">ПАРАМЕТРЫ</div>
+            <div class="nav"><svg class="icon" aria-hidden="true"><use href="#i-overlay"/></svg>Оверлей</div>
+            <div class="nav"><svg class="icon" aria-hidden="true"><use href="#i-tray"/></svg>Трей</div>
+            <div class="nav"><svg class="icon" aria-hidden="true"><use href="#i-wave"/></svg>Анимации</div>
+            <div class="nav"><svg class="icon" aria-hidden="true"><use href="#i-keys"/></svg>Горячие клавиши</div>
+            <div class="nav active" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-update"/></svg>Обновления<span class="nav-dot" id="nav-dot"><span hidden>Доступна новая версия</span></span></div>
+            <div class="sidebar-version"><span id="side-version">Версия 0.18.0</span><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg></div>
+          </nav>
+
+          <section class="page" aria-labelledby="page-title">
+            <div class="page-heading">
+              <div>
+                <h2 id="page-title">Обновления</h2>
+                <p class="intro">Стабильные выпуски с проверкой перед установкой.</p>
+              </div>
+              <span class="channel">GitHub Releases</span>
+            </div>
+
+            <section class="release-card" id="release-card" aria-live="polite">
+              <div class="release-top">
+                <span class="release-icon"><svg class="icon" aria-hidden="true"><use id="release-icon" href="#i-update"/></svg></span>
+                <div class="release-copy">
+                  <p class="release-kicker" id="release-kicker">Доступно обновление</p>
+                  <h3 class="release-title" id="release-title">Новая стабильная версия</h3>
+                </div>
+                <strong class="release-version" id="release-version">0.18.1</strong>
+              </div>
+
+              <div class="version-route" id="version-route">
+                <div><span class="route-label" id="source-label">Установлена</span><span class="route-value" id="source-version">0.18.0</span></div>
+                <span class="route-arrow"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span>
+                <div class="route-target"><span class="route-label" id="target-label">После обновления</span><span class="route-value">0.18.1</span></div>
+              </div>
+
+              <div class="download-status" id="download-status" hidden>
+                <div class="download-row"><span>Загрузка стабильного выпуска</span><output id="progress-value">64%</output></div>
+                <div class="progress-track" role="progressbar" aria-label="Скачивание обновления" aria-valuemin="0" aria-valuemax="100" aria-valuenow="64" id="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+              </div>
+            </section>
+
+            <section class="changes" aria-labelledby="changes-title">
+              <div class="section-heading"><h3 id="changes-title">Что в этой версии</h3><span>12.12.2026 · 2 исправления</span></div>
+              <ul class="changes-list">
+                <li><span class="change-mark"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span><span>Чистый и читаемый текст во всех разделах настроек.</span></li>
+                <li><span class="change-mark"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span><span>Улучшены мелкие подписи и история изменений.</span></li>
+              </ul>
+            </section>
+
+            <div class="install">
+              <button class="install-button" id="install-button" type="button"><svg class="icon" aria-hidden="true"><use id="action-icon" href="#i-download"/></svg><span id="action-text">Обновить до 0.18.1</span></button>
+              <p class="assurance"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span id="assurance-text">Подпись и SHA-256 будут проверены до перезапуска</span></p>
+            </div>
+          </section>
+        </div>
+
+        <footer class="footer">
+          <button type="button">Отмена</button>
+          <button class="save" type="button" disabled>Сохранить</button>
+        </footer>
+      </section>
+
+      <aside class="design-notes" aria-label="Решения редизайна">
+        <h2>Что изменилось</h2>
+        <section class="design-note"><span>01</span><strong>Один акцент</strong><p>Версия и статус собраны в одном спокойном блоке без конкуренции карточек.</p></section>
+        <section class="design-note"><span>02</span><strong>Понятный переход</strong><p>Строка 0.18.0 → 0.18.1 показывает результат до начала установки.</p></section>
+        <section class="design-note"><span>03</span><strong>Текст без рамки</strong><p>Краткие изменения читаются как обычный список и не требуют прокрутки.</p></section>
+        <section class="design-note"><span>04</span><strong>Действие рядом</strong><p>Основная кнопка занимает всю ширину контента, а проверка подписи пояснена под ней.</p></section>
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    const states = {
+      available: {
+        kicker: 'Доступно обновление', title: 'Новая стабильная версия', source: '0.18.0',
+        sourceLabel: 'Установлена', action: 'Обновить до 0.18.1', assurance: 'Подпись и SHA-256 будут проверены до перезапуска'
+      },
+      downloading: {
+        kicker: 'Скачивание', title: 'Загружаем новую версию', source: '0.18.0',
+        sourceLabel: 'Установлена', action: 'Скачиваем…', assurance: 'Оверлей продолжает работать'
+      },
+      installed: {
+        kicker: 'Обновление завершено', title: 'У вас последняя версия', source: '0.18.0',
+        sourceLabel: 'Предыдущая версия', action: 'Проверить снова', assurance: 'Стабильный канал · GitHub Releases'
+      }
+    };
+    const byId = id => document.getElementById(id);
+    let state = 'available';
+    let progress = 64;
+    let timer;
+
+    function render() {
+      const current = states[state];
+      const downloading = state === 'downloading';
+      const installed = state === 'installed';
+      byId('release-card').classList.toggle('success', installed);
+      byId('release-icon').setAttribute('href', installed ? '#i-check' : '#i-update');
+      byId('release-kicker').textContent = current.kicker;
+      byId('release-title').textContent = current.title;
+      byId('source-label').textContent = current.sourceLabel;
+      byId('source-version').textContent = current.source;
+      byId('version-route').hidden = downloading;
+      byId('download-status').hidden = !downloading;
+      byId('nav-dot').hidden = installed;
+      byId('side-version').textContent = 'Версия ' + (installed ? '0.18.1' : '0.18.0');
+      byId('action-text').textContent = downloading ? current.action + ' ' + progress + '%' : current.action;
+      byId('action-icon').setAttribute('href', installed ? '#i-update' : '#i-download');
+      byId('assurance-text').textContent = current.assurance;
+      const button = byId('install-button');
+      button.disabled = downloading;
+      button.classList.toggle('secondary', installed);
+      byId('progress-value').textContent = progress + '%';
+      byId('progress-fill').style.width = progress + '%';
+      byId('progress-bar').setAttribute('aria-valuenow', String(progress));
+      document.querySelectorAll('[data-state]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.state === state)));
+    }
+
+    function select(next, autoplay = false) {
+      clearInterval(timer);
+      state = next;
+      progress = 64;
+      render();
+      if (next === 'downloading' && autoplay) {
+        timer = setInterval(() => {
+          progress = Math.min(100, progress + 12);
+          render();
+          if (progress === 100) {
+            clearInterval(timer);
+            setTimeout(() => select('installed'), 450);
+          }
+        }, 260);
+      }
+    }
+
+    document.querySelectorAll('[data-state]').forEach(button => button.addEventListener('click', () => select(button.dataset.state)));
+    byId('install-button').addEventListener('click', () => select(state === 'installed' ? 'available' : 'downloading', true));
+    const requested = new URLSearchParams(location.search).get('state');
+    select(states[requested] ? requested : 'available');
+  </script>
+</body>
+</html>

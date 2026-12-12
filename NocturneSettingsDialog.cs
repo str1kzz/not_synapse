@@ -62,7 +62,7 @@ namespace BarracudaOverlay
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            base.OnPaint(e);
+            base.OnPaintBackground(e);
             NocturneSettingsText.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor,
                 NocturneSettingsText.LabelFlags(TextAlign, AutoEllipsis));
         }
@@ -77,12 +77,12 @@ namespace BarracudaOverlay
         private const int CaptionArea = 2;
         private static readonly Color PageBack = Color.FromArgb(23, 27, 33);
         private static readonly Color SidebarBack = Color.FromArgb(19, 23, 28);
-        private static readonly Font HeadingFont = new Font("Segoe UI", 20, FontStyle.Regular, GraphicsUnit.Pixel);
-        private static readonly Font TitleFont = new Font("Segoe UI", 15, FontStyle.Bold, GraphicsUnit.Pixel);
-        private static readonly Font BodyFont = new Font("Segoe UI", 14, FontStyle.Regular, GraphicsUnit.Pixel);
-        private static readonly Font SecondaryFont = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel);
-        private static readonly Font SmallFont = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel);
-        private static readonly Font SmallBoldFont = new Font("Segoe UI", 12, FontStyle.Bold, GraphicsUnit.Pixel);
+        private static readonly Font HeadingFont = new Font("Segoe UI Semibold", 22, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font TitleFont = new Font("Segoe UI Semibold", 16, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font BodyFont = new Font("Segoe UI Semibold", 15, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font SecondaryFont = new Font("Segoe UI", 14, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font SmallFont = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font SmallBoldFont = new Font("Segoe UI Semibold", 13, FontStyle.Regular, GraphicsUnit.Pixel);
 
         private OverlaySettings current;
         private readonly Point currentLocation;
@@ -126,7 +126,7 @@ namespace BarracudaOverlay
             Text = "Обновления", Icon = NocturneIcon.Replay, Bounds = new Rectangle(12, 232, 176, 43)
         };
         private readonly Label versionLabel = MakeLabel("Версия " + AppChangelog.CurrentVersion,
-            21, 491, 100, 28, SmallFont, Color.FromArgb(116, 128, 139));
+            21, 491, 100, 28, SmallFont, Color.FromArgb(152, 166, 178));
         private readonly NocturneSettingsIconButton versionHistory = new NocturneSettingsIconButton {
             Icon = NocturneIcon.Info, AccessibleName = "Открыть историю изменений, версия " + AppChangelog.CurrentVersion,
             Bounds = new Rectangle(119, 491, 28, 28)
@@ -251,7 +251,7 @@ namespace BarracudaOverlay
         private void BuildSidebar()
         {
             var sidebar = new Panel { Bounds = new Rectangle(0, 75, 200, 537), BackColor = SidebarBack };
-            sidebar.Controls.Add(MakeLabel("ПАРАМЕТРЫ", 23, 20, 140, 20, SmallBoldFont, Color.FromArgb(101, 113, 125)));
+            sidebar.Controls.Add(MakeLabel("ПАРАМЕТРЫ", 23, 20, 140, 20, SmallBoldFont, Color.FromArgb(137, 151, 164)));
             overlayTab.Click += delegate { ShowPage(overlayPage); };
             trayTab.Click += delegate { ShowPage(trayPage); };
             animationsTab.Click += delegate { ShowPage(animationsPage); };
@@ -403,9 +403,9 @@ namespace BarracudaOverlay
             animationsPage.AutoScrollMinSize = new Size(0, 652);
             animationsPage.Controls.Add(MakeLabel("Индикация связи", 25, 20, 460, 32, HeadingFont, NocturneTheme.Ink));
             animationsPage.Controls.Add(MakeLabel("Эффекты Razer при разрыве и восстановлении соединения по 2,4 ГГц.",
-                25, 54, 450, 22, SecondaryFont, NocturneTheme.Muted));
+                25, 54, 470, 24, SecondaryFont, NocturneTheme.Muted));
             animationsPage.Controls.Add(MakeLabel("НАУШНИКИ RAZER", 25, 86, 250, 20, SmallBoldFont, NocturneTheme.Muted));
-            animationsPage.Controls.Add(MakeLabel("длительность · 2 сек", 330, 86, 145, 20, SmallFont, Color.FromArgb(102, 114, 126), ContentAlignment.MiddleRight));
+            animationsPage.Controls.Add(MakeLabel("длительность · 2 сек", 330, 86, 145, 20, SmallFont, Color.FromArgb(140, 154, 167), ContentAlignment.MiddleRight));
 
             var disconnectCard = MakeAnimationCard(25, 111, "Потеря связи", false, disconnectPreview, disconnectAnimation);
             disconnectAnimation.Items.AddRange(new[] { "Двойной импульс", "Сбой сигнала" });
@@ -769,7 +769,7 @@ namespace BarracudaOverlay
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
             BackColor = Color.Transparent;
-            Font = new Font("Segoe UI", 14, FontStyle.Regular, GraphicsUnit.Pixel);
+            Font = new Font("Segoe UI Semibold", 14, FontStyle.Regular, GraphicsUnit.Pixel);
             AccessibleRole = AccessibleRole.Text;
             TabStop = true;
             Cursor = Cursors.Hand;
@@ -963,7 +963,7 @@ namespace BarracudaOverlay
 
         public NocturneSettingsNavButton()
         {
-            Font = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+            Font = new Font("Segoe UI Semibold", 14, FontStyle.Regular, GraphicsUnit.Pixel);
             AccessibleRole = AccessibleRole.PageTab;
         }
 
@@ -1014,7 +1014,7 @@ namespace BarracudaOverlay
 
         public NocturneSettingsOption()
         {
-            Font = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+            Font = new Font("Segoe UI Semibold", 14, FontStyle.Regular, GraphicsUnit.Pixel);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -1167,9 +1167,9 @@ namespace BarracudaOverlay
 
     internal sealed class NocturneSettingsPreview : Control
     {
-        private static readonly Font PreviewFont = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel);
-        private static readonly Font DeviceFont = new Font("Segoe UI", 12, FontStyle.Bold, GraphicsUnit.Pixel);
-        private static readonly Font PercentFont = new Font("Segoe UI", 16, FontStyle.Bold, GraphicsUnit.Pixel);
+        private static readonly Font PreviewFont = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font DeviceFont = new Font("Segoe UI Semibold", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font PercentFont = new Font("Segoe UI Semibold", 17, FontStyle.Regular, GraphicsUnit.Pixel);
         private OverlayCorner corner;
         internal OverlayCorner Corner
         {
@@ -1208,7 +1208,7 @@ namespace BarracudaOverlay
             using (var brush = new SolidBrush(NocturneTheme.Accent))
                 e.Graphics.FillEllipse(brush, 13 * sx, 15 * sy, 5 * sx, 5 * sy);
             NocturneSettingsText.DrawText(e.Graphics, "Масштаб 1:1", PreviewFont,
-                new Rectangle((int)(13 * sx), (int)(132 * sy), (int)(120 * sx), (int)(18 * sy)), Color.FromArgb(86, 98, 109),
+                new Rectangle((int)(13 * sx), (int)(132 * sy), (int)(120 * sx), (int)(18 * sy)), Color.FromArgb(136, 150, 163),
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
 
             float overlayWidth = 132 * sx;
@@ -1364,8 +1364,8 @@ namespace BarracudaOverlay
 
     internal sealed class NocturneSettingsNote : Control
     {
-        private static readonly Font NoteFont = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
-        private static readonly Font TitleFont = new Font(NoteFont, FontStyle.Bold);
+        private static readonly Font NoteFont = new Font("Segoe UI", 14, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font TitleFont = new Font("Segoe UI Semibold", 14, FontStyle.Regular, GraphicsUnit.Pixel);
         public bool FirstLineIsTitle { get; set; }
 
         public NocturneSettingsNote()
@@ -1460,7 +1460,7 @@ namespace BarracudaOverlay
             FlatStyle = FlatStyle.Flat;
             BackColor = Color.FromArgb(32, 37, 44);
             ForeColor = NocturneTheme.Ink;
-            Font = new Font("Segoe UI", 14, FontStyle.Regular, GraphicsUnit.Pixel);
+            Font = new Font("Segoe UI Semibold", 15, FontStyle.Regular, GraphicsUnit.Pixel);
             ItemHeight = 34;
             IntegralHeight = false;
             DropDownHeight = 82;
