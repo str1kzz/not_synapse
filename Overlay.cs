@@ -88,12 +88,10 @@ namespace BarracudaOverlay
         private NocturneMenuSectionItem customPresetSection;
         private NocturneActionItem createPresetItem;
         private readonly HeadsetAutoOff autoOff = new HeadsetAutoOff();
+        private readonly LightingControl lighting = new LightingControl();
+        private IntPtr displayNotification;
         private readonly HeadsetMicrophone microphone = new HeadsetMicrophone();
         private readonly HeadsetAutoOffMenu autoOffMenu;
-#if EXPERIMENTAL_HEADSET_LIGHTING
-        private readonly ToolStripMenuItem headsetLightingItem;
-        private Task<string> headsetLightingWrite;
-#endif
         private readonly Font digits = new Font("Segoe UI Semibold", 18, FontStyle.Regular, GraphicsUnit.Pixel);
         private readonly Font runtimeDigits = new Font("Segoe UI Semibold", 11, FontStyle.Regular, GraphicsUnit.Pixel);
         private readonly float runtimeHintOffset;
@@ -181,9 +179,9 @@ namespace BarracudaOverlay
             menu.Items.Add(autoOffMenu);
             menu.Items.Add(new NocturneActionItem("Микрофон и громкость…", NocturneIcon.Volume, delegate { OpenAudio(); }));
 #if EXPERIMENTAL_HEADSET_LIGHTING
-            headsetLightingItem = new NocturneActionItem("Подсветка Razer", NocturneIcon.Overlay);
-            headsetLightingItem.DropDownItems.Add("Включить", null, async delegate { await SetHeadsetLighting(true); });
-            headsetLightingItem.DropDownItems.Add("Выключить", null, async delegate { await SetHeadsetLighting(false); });
+            var headsetLightingItem = new NocturneActionItem("Подсветка Razer", NocturneIcon.Overlay);
+            headsetLightingItem.DropDownItems.Add("Включить", null, delegate { SetHeadsetLighting(true); });
+            headsetLightingItem.DropDownItems.Add("Выключить", null, delegate { SetHeadsetLighting(false); });
             NocturneMenuRenderer.StyleDropDown(headsetLightingItem.DropDown, 160);
             menu.Items.Add(headsetLightingItem);
 #endif
@@ -232,6 +230,9 @@ namespace BarracudaOverlay
 
         protected override void WndProc(ref Message message)
         {
+            bool? displayOff = LightingSensors.ReadDisplay(message.Msg, message.WParam, message.LParam);
+            if (displayOff.HasValue && lighting != null)
+                lighting.DisplayChanged(displayOff.Value);
             if (message.Msg == ChordMessage)
             {
                 if (settingsDialog == null && !cancellation.IsCancellationRequested)
@@ -516,7 +517,8 @@ namespace BarracudaOverlay
             });
             microphone.HardwareMuteChanged += delegate { microphoneProgress.Report(microphone.Muted); };
             CancellationToken token = cancellation.Token;
-            headsetWatch = Task.Run(() => Battery.Watch(headsetProgress, equalizer, autoOff, microphone, token));
+            displayNotification = LightingSensors.RegisterDisplay(Handle);
+            headsetWatch = Task.Run(() => Battery.Watch(headsetProgress, equalizer, autoOff, microphone, token, lighting));
             mouseWatch = Task.Run(() => MouseCharge.Watch(mouseProgress, token));
         }
 
@@ -847,9 +849,9 @@ namespace BarracudaOverlay
         }
 
 #if EXPERIMENTAL_HEADSET_LIGHTING
-        private async Task SetHeadsetLighting(bool enabled)
+        private void SetHeadsetLighting(bool enabled)
         {
-            if (headsetLightingWrite != null || cancellation.IsCancellationRequested)
+            if (settingsDialog != null || cancellation.IsCancellationRequested)
                 return;
             if (headset.Status.Link != HeadsetLink.Connected)
             {
@@ -858,17 +860,21 @@ namespace BarracudaOverlay
                 return;
             }
 
-            headsetLightingItem.Enabled = false;
-            CancellationToken token = cancellation.Token;
-            headsetLightingWrite = Task.Run(() => HeadsetLighting.SetEnabled(enabled, token));
-            string error = await headsetLightingWrite;
-            headsetLightingWrite = null;
-            if (IsDisposed || Disposing || cancellation.IsCancellationRequested)
+            if (Battery.SynapseRunning())
+            {
+                MessageBox.Show("Закройте Synapse перед изменением подсветки.", Text,
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
-
-            headsetLightingItem.Enabled = true;
-            if (error != null)
-                MessageBox.Show(error, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            LightingSettings next = lighting.Current == null ? new LightingSettings() : lighting.Current.Copy();
+            next.Owner = LightingOwner.Overlay;
+            next.Enabled = enabled;
+            try { lighting.Save(next); }
+            catch (Exception error)
+            {
+                if (!(error is IOException) && !(error is UnauthorizedAccessException)) throw;
+                MessageBox.Show("Не удалось сохранить подсветку.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 #endif
 
@@ -915,10 +921,6 @@ namespace BarracudaOverlay
             cancellation.Cancel();
             await Task.Yield();
             await Task.WhenAll(headsetWatch, mouseWatch);
-#if EXPERIMENTAL_HEADSET_LIGHTING
-            if (headsetLightingWrite != null)
-                await headsetLightingWrite;
-#endif
             canClose = true;
             if (!IsDisposed)
                 Close();
@@ -989,7 +991,7 @@ namespace BarracudaOverlay
             try
             {
                 using (var dialog = new SettingsDialog(settings, Location, warning, ApplySettings,
-                    delegate { SetMoveMode(true); }, updates))
+                    delegate { SetMoveMode(true); }, updates, lighting))
                 {
                     settingsDialog = dialog;
                     dialog.ShowDialog(this);
@@ -1263,6 +1265,8 @@ namespace BarracudaOverlay
         {
             if (disposing && !IsDisposed)
             {
+                LightingSensors.UnregisterDisplay(displayNotification);
+                displayNotification = IntPtr.Zero;
                 if (updates != null)
                     updates.Dispose();
                 if (audioDialog != null)

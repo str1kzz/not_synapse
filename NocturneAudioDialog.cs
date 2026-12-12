@@ -577,6 +577,8 @@ namespace BarracudaOverlay
 
     internal sealed class NocturneMuteSwitch : CheckBox
     {
+        internal bool AccentWhenOn { get; set; }
+
         internal NocturneMuteSwitch()
         {
             FlatStyle = FlatStyle.Flat;
@@ -591,13 +593,14 @@ namespace BarracudaOverlay
             e.Graphics.Clear(BackColor);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var track = new RectangleF(Width - 35, (Height - 19) / 2f, 34, 19);
-            Color fill = Checked ? Color.FromArgb(65, 74, 86) : Color.FromArgb(51, 58, 68);
+            bool accent = Enabled && Checked && AccentWhenOn;
+            Color fill = accent ? NocturneTheme.Accent : Checked ? Color.FromArgb(65, 74, 86) : Color.FromArgb(51, 58, 68);
             Color ink = Enabled ? NocturneTheme.Ink : NocturneTheme.Muted;
             using (var brush = new SolidBrush(fill))
                 NocturneTheme.FillRounded(e.Graphics, brush, track, 9);
             using (var border = new Pen(Focused ? NocturneTheme.Accent : Color.FromArgb(91, 101, 114)))
                 NocturneTheme.DrawRounded(e.Graphics, border, track, 9);
-            using (var thumb = new SolidBrush(ink))
+            using (var thumb = new SolidBrush(accent ? Color.FromArgb(27, 43, 14) : ink))
                 e.Graphics.FillEllipse(thumb, track.X + (Checked ? 19 : 4), track.Y + 4, 11, 11);
             NocturneAudioText.Draw(e.Graphics, Text, Font, ink, new Rectangle(0, 0, Width - 45, Height));
         }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -59,7 +59,7 @@ namespace BarracudaOverlay
         };
 
         public static void Watch(IProgress<BatteryStatus> progress, HeadsetEqualizer equalizer, HeadsetAutoOff autoOff,
-            HeadsetMicrophone microphone, CancellationToken cancellation)
+            HeadsetMicrophone microphone, CancellationToken cancellation, LightingControl lighting)
         {
             HeadsetChargeHistory history = null;
             HeadsetDischarge discharge = null;
@@ -71,6 +71,8 @@ namespace BarracudaOverlay
                     string path = FindReceiver(out singleReceiver);
                     if (path == null)
                     {
+                        lighting.ReportBrightness(null);
+                        lighting.Report("USB-приёмник Barracuda не найден.");
                         microphone.ReceiverUnavailable();
                         if (history != null && (history.Percent.HasValue || history.ConfirmedDisconnect))
                             history.Remember(null, DateTime.UtcNow);
@@ -86,6 +88,7 @@ namespace BarracudaOverlay
                         }
                         if (SynapseRunning())
                         {
+                            lighting.YieldToSynapse();
                             discharge.Pause();
                             WatchIncoming(path, progress, cancellation, history, singleReceiver, discharge, microphone);
                             if (!cancellation.IsCancellationRequested && !SynapseRunning())
@@ -93,7 +96,12 @@ namespace BarracudaOverlay
                         }
                         else
                         {
-                            try { WatchDirect(path, progress, cancellation, history, discharge, equalizer, autoOff, microphone, singleReceiver); }
+                            if (!singleReceiver)
+                            {
+                                lighting.ReportBrightness(null);
+                                lighting.Report("Обнаружено несколько USB-приёмников Barracuda.");
+                            }
+                            try { WatchDirect(path, progress, cancellation, history, discharge, equalizer, autoOff, microphone, singleReceiver, lighting); }
                             finally { autoOff.DiscardPending(); }
                             if (!cancellation.IsCancellationRequested && SynapseRunning())
                                 continue;
@@ -235,7 +243,7 @@ namespace BarracudaOverlay
 
         private static void WatchDirect(string path, IProgress<BatteryStatus> progress, CancellationToken cancellation,
             HeadsetChargeHistory history, HeadsetDischarge discharge, HeadsetEqualizer equalizer, HeadsetAutoOff autoOff,
-            HeadsetMicrophone microphone, bool singleReceiver)
+            HeadsetMicrophone microphone, bool singleReceiver, LightingControl lighting)
         {
             if (cancellation.IsCancellationRequested || SynapseRunning())
                 return;
@@ -249,6 +257,7 @@ namespace BarracudaOverlay
                 }
 
                 using (var stream = new FileStream(handle, FileAccess.ReadWrite, 1, true))
+                using (var light = new LightingConnection(lighting, path))
                 {
                     var clock = Stopwatch.StartNew();
                     HeadsetLink lastLink = history.ConfirmedDisconnect ? HeadsetLink.Disconnected : HeadsetLink.Unknown;
@@ -268,6 +277,7 @@ namespace BarracudaOverlay
                         linkRevision++;
                         if (link == HeadsetLink.Disconnected)
                         {
+                            light.Suspend();
                             microphone.ReceiverUnavailable();
                             autoOff.DiscardPending();
                             history.Remember(null, DateTime.UtcNow, true);
@@ -295,70 +305,102 @@ namespace BarracudaOverlay
                             microphone.ReportMute(value == 1);
                     };
 
-                    while (!cancellation.IsCancellationRequested && !SynapseRunning())
+                    try
                     {
-                        long started = clock.ElapsedMilliseconds;
-                        int eventsBeforeQuery = linkEvents;
-                        int? connected = Query(stream, handle, LinkProperty, cancellation, acceptEvent);
-                        if (cancellation.IsCancellationRequested || SynapseRunning())
-                            return;
-
-                        // A link event received during the query is newer than its requested snapshot.
-                        if (eventsBeforeQuery == linkEvents)
+                        while (!cancellation.IsCancellationRequested && !SynapseRunning())
                         {
-                            if (connected == 0 || connected == 1)
-                                setLink(connected.Value);
-                            else if (lastLink != HeadsetLink.Disconnected)
+                            long started = clock.ElapsedMilliseconds;
+                            int eventsBeforeQuery = linkEvents;
+                            int? connected = Query(stream, handle, LinkProperty, cancellation, acceptEvent);
+                            if (cancellation.IsCancellationRequested || SynapseRunning())
+                                return;
+
+                            // A link event received during the query is newer than its requested snapshot.
+                            if (eventsBeforeQuery == linkEvents)
                             {
-                                if (lastLink == HeadsetLink.Connected)
+                                if (connected == 0 || connected == 1)
+                                    setLink(connected.Value);
+                                else if (lastLink != HeadsetLink.Disconnected)
                                 {
-                                    autoOff.DiscardPending();
-                                    microphone.ReceiverUnavailable();
+                                    if (lastLink == HeadsetLink.Connected)
+                                    {
+                                        light.Suspend();
+                                        autoOff.DiscardPending();
+                                        microphone.ReceiverUnavailable();
+                                    }
+                                    lastLink = HeadsetLink.Unknown;
+                                    discharge.Pause();
+                                    progress.Report(new BatteryStatus(null, false, "Ожидание ответа от USB-приёмника"));
                                 }
-                                lastLink = HeadsetLink.Unknown;
-                                discharge.Pause();
-                                progress.Report(new BatteryStatus(null, false, "Ожидание ответа от USB-приёмника"));
                             }
-                        }
-                        HeadsetEqualizer.Request eqRequest = equalizer.TakeRequest();
-                        if (eqRequest != null)
-                        {
-                            int revision = linkRevision;
-                            ProcessEqualizerRequest(eqRequest, path, stream, handle, cancellation, acceptEvent,
-                                () => lastLink == HeadsetLink.Connected && revision == linkRevision);
-                        }
+                            HeadsetEqualizer.Request eqRequest = equalizer.TakeRequest();
+                            if (eqRequest != null)
+                            {
+                                int revision = linkRevision;
+                                ProcessEqualizerRequest(eqRequest, path, stream, handle, cancellation, acceptEvent,
+                                    () => lastLink == HeadsetLink.Connected && revision == linkRevision);
+                            }
 
-                        HeadsetAutoOff.Request autoOffRequest = autoOff.TakeRequest();
-                        if (autoOffRequest != null)
-                        {
-                            int revision = linkRevision;
-                            ProcessAutoOffRequest(autoOffRequest, path, stream, handle, cancellation, acceptEvent,
-                                () => lastLink == HeadsetLink.Connected && revision == linkRevision);
-                        }
+                            HeadsetAutoOff.Request autoOffRequest = autoOff.TakeRequest();
+                            if (autoOffRequest != null)
+                            {
+                                int revision = linkRevision;
+                                ProcessAutoOffRequest(autoOffRequest, path, stream, handle, cancellation, acceptEvent,
+                                    () => lastLink == HeadsetLink.Connected && revision == linkRevision);
+                            }
 
-                        if (lastLink == HeadsetLink.Connected)
-                        {
-                            int revision = linkRevision;
-                            Func<bool> stillConnected = () => lastLink == HeadsetLink.Connected && revision == linkRevision &&
-                                !cancellation.IsCancellationRequested && !SynapseRunning();
-                            microphone.ServiceMonitor(path,
-                                () => stillConnected() && IsCurrentReceiver(path, handle),
-                                property => stillConnected() ? Query(stream, handle, property, cancellation, acceptEvent) : null,
-                                (property, value) => stillConnected() && WriteRequest(stream, handle, property,
-                                    new[] { (byte)value }, cancellation));
-                        }
+                            if (lastLink == HeadsetLink.Connected)
+                            {
+                                int revision = linkRevision;
+                                Func<bool> stillConnected = () => lastLink == HeadsetLink.Connected && revision == linkRevision &&
+                                    !cancellation.IsCancellationRequested && !SynapseRunning();
+                                microphone.ServiceMonitor(path,
+                                    () => stillConnected() && IsCurrentReceiver(path, handle),
+                                    property => stillConnected() ? Query(stream, handle, property, cancellation, acceptEvent) : null,
+                                    (property, value) => stillConnected() && WriteRequest(stream, handle, property,
+                                        new[] { (byte)value }, cancellation));
+                                if (singleReceiver)
+                                {
+                                    bool verifiedReceiver = IsCurrentReceiver(path, handle);
+                                    Func<bool> lightingCurrent = () => verifiedReceiver && stillConnected();
+                                    light.Update(lightingCurrent,
+                                        property => lightingCurrent() ? Query(stream, handle, property, cancellation, acceptEvent) : null,
+                                        (property, value) => lightingCurrent() && WriteRequest(stream, handle, property, new[] { value }, cancellation));
+                                }
+                            }
 
-                        if (lastLink == HeadsetLink.Connected && started >= nextBatteryCheck)
-                        {
-                            int revision = linkRevision;
-                            bool chargeRead = ReadDirectBattery(stream, handle, progress, cancellation, history, discharge,
-                                acceptEvent, () => revision == linkRevision);
-                            if (revision == linkRevision)
-                                nextBatteryCheck = started + (chargeRead ? DirectBatteryCheckMilliseconds : DirectLinkCheckMilliseconds);
-                        }
+                            if (lastLink == HeadsetLink.Connected && started >= nextBatteryCheck)
+                            {
+                                int revision = linkRevision;
+                                bool chargeRead = ReadDirectBattery(stream, handle, progress, cancellation, history, discharge,
+                                    acceptEvent, () => revision == linkRevision);
+                                if (revision == linkRevision)
+                                    nextBatteryCheck = started + (chargeRead ? DirectBatteryCheckMilliseconds : DirectLinkCheckMilliseconds);
+                            }
 
-                        int delay = (int)Math.Max(0, DirectLinkCheckMilliseconds - (clock.ElapsedMilliseconds - started));
-                        ReadDirectEvents(stream, handle, delay, cancellation, acceptEvent);
+                            int delay = (int)Math.Max(0, DirectLinkCheckMilliseconds - (clock.ElapsedMilliseconds - started));
+                            while (light.WantsFrames && delay > 0 && !cancellation.IsCancellationRequested &&
+                                lastLink == HeadsetLink.Connected && !SynapseRunning())
+                            {
+                                light.Animate(() => !cancellation.IsCancellationRequested && lastLink == HeadsetLink.Connected);
+                                ReadDirectEvents(stream, handle, Math.Min(delay, 45), cancellation, acceptEvent);
+                                delay = (int)Math.Max(0, DirectLinkCheckMilliseconds - (clock.ElapsedMilliseconds - started));
+                            }
+                            ReadDirectEvents(stream, handle, delay, cancellation, acceptEvent);
+                        }
+                    }
+                    finally
+                    {
+                        if (light.NeedsRestore && cancellation.IsCancellationRequested && lastLink == HeadsetLink.Connected &&
+                            !SynapseRunning() && IsCurrentReceiver(path, handle))
+                        {
+                            CancellationToken restore = CancellationToken.None;
+                            Func<bool> canRestore = () => lastLink == HeadsetLink.Connected && !SynapseRunning();
+                            if (Query(stream, handle, LinkProperty, restore, acceptEvent) == 1)
+                                light.Restore(canRestore,
+                                    property => canRestore() ? Query(stream, handle, property, restore, acceptEvent) : null,
+                                    (property, value) => canRestore() && WriteRequest(stream, handle, property, new[] { value }, restore));
+                        }
                     }
                 }
             }

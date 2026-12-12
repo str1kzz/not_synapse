@@ -1,8 +1,6 @@
-using System;
-using System.ComponentModel;
+﻿using System;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
 namespace BarracudaOverlay
@@ -18,72 +16,64 @@ namespace BarracudaOverlay
         private const byte AttributesReport = 0x31;
         private const byte MultiUpdateReport = 0x34;
         private const byte ControlReport = 0x36;
-        private const string SynapseMessage = "Закройте Razer Synapse, чтобы управлять подсветкой из оверлея.";
 
-        public static string SetEnabled(bool enabled, CancellationToken cancellation)
+        internal static SafeFileHandle OpenLamp(string statusPath)
         {
-            if (cancellation.IsCancellationRequested)
-                return null;
-            if (Battery.SynapseRunning())
-                return SynapseMessage;
-
-            try
+            const string statusCollection = "&mi_03&col04#";
+            int position = statusPath.IndexOf(statusCollection, StringComparison.OrdinalIgnoreCase);
+            if (position < 0 || Battery.SynapseRunning()) return null;
+            string prefix = statusPath.Substring(0, position) + "&mi_03&col05#";
+            string instance = statusPath.Substring(position + statusCollection.Length);
+            // The collections share the Windows instance prefix; the final ordinal identifies each collection.
+            int ordinal = instance.LastIndexOf('&', instance.IndexOf('#') >= 0 ? instance.IndexOf('#') : instance.Length - 1);
+            if (ordinal < 0) return null;
+            prefix += instance.Substring(0, ordinal + 1);
+            string selected = null;
+            foreach (string path in Battery.PresentHidPaths())
             {
-                string receiver = null;
-                foreach (string path in Battery.PresentHidPaths())
-                {
-                    if (path.IndexOf("vid_1532&pid_0574", StringComparison.OrdinalIgnoreCase) < 0)
-                        continue;
-                    using (SafeFileHandle handle = Battery.OpenHid(path))
-                    {
-                        if (handle.IsInvalid || !IsHeadsetLampArray(handle))
-                            continue;
-                    }
-                    if (receiver != null)
-                        return "Обнаружено несколько USB-приёмников Barracuda X Chroma.";
-                    receiver = path;
-                }
-
-                if (receiver == null)
-                    return "USB-интерфейс подсветки Barracuda X Chroma не найден.";
-
-                using (SafeFileHandle handle = Battery.OpenHid(receiver, FileAccess.ReadWrite))
-                {
-                    if (handle.IsInvalid || !IsHeadsetLampArray(handle))
-                        return "Нет доступа к USB-интерфейсу подсветки.";
-
-                    var attributes = new byte[FeatureLength];
-                    attributes[0] = AttributesReport;
-                    if (!HidD_GetFeature(handle, attributes, attributes.Length) || attributes[0] != AttributesReport ||
-                        BitConverter.ToUInt16(attributes, 1) != LampCount || BitConverter.ToUInt32(attributes, 15) != HeadsetKind)
-                        return "USB-приёмник не подтвердил параметры подсветки Barracuda X Chroma.";
-
-                    if (cancellation.IsCancellationRequested)
-                        return null;
-                    if (Battery.SynapseRunning())
-                        return SynapseMessage;
-
-                    var control = new byte[FeatureLength];
-                    control[0] = ControlReport; // AutonomousMode = 0: the host supplies the colors.
-                    if (!HidD_SetFeature(handle, control, control.Length))
-                        return "USB-приёмник не принял команду управления подсветкой.";
-
-                    byte[] update = CreateUpdate(enabled);
-                    if (!HidD_SetFeature(handle, update, update.Length))
-                    {
-                        // Return control to the receiver if taking control succeeded but the frame failed.
-                        control[1] = 1;
-                        if (!Battery.SynapseRunning())
-                            HidD_SetFeature(handle, control, control.Length);
-                        return "USB-приёмник не принял команду изменения подсветки.";
-                    }
-                    return null;
-                }
+                if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                if (selected != null) return null;
+                selected = path;
             }
-            catch (Win32Exception)
+            if (selected == null) return null;
+            SafeFileHandle handle = Battery.OpenHid(selected, FileAccess.ReadWrite);
+            if (!handle.IsInvalid && IsHeadsetLampArray(handle))
             {
-                return "Не удалось открыть интерфейс подсветки Barracuda X Chroma.";
+                var report = new byte[FeatureLength];
+                report[0] = AttributesReport;
+                if (HidD_GetFeature(handle, report, report.Length) && report[0] == AttributesReport &&
+                    BitConverter.ToUInt16(report, 1) == LampCount && BitConverter.ToUInt32(report, 15) == HeadsetKind)
+                    return handle;
             }
+            handle.Dispose();
+            return null;
+        }
+
+        internal static bool Control(SafeFileHandle handle, bool autonomous)
+        {
+            var report = new byte[FeatureLength];
+            report[0] = ControlReport;
+            report[1] = autonomous ? (byte)1 : (byte)0;
+            return !Battery.SynapseRunning() && HidD_SetFeature(handle, report, report.Length);
+        }
+
+        internal static bool SetFrame(SafeFileHandle handle, int[] colors)
+        {
+            if (colors.Length != LampCount || Battery.SynapseRunning()) return false;
+            var report = new byte[FeatureLength];
+            report[0] = MultiUpdateReport;
+            report[1] = LampCount;
+            report[2] = 1;
+            for (byte zone = 0; zone < LampCount; zone++)
+            {
+                report[3 + zone * 2] = zone;
+                int offset = 19 + zone * 4;
+                report[offset] = (byte)(colors[zone] >> 16);
+                report[offset + 1] = (byte)(colors[zone] >> 8);
+                report[offset + 2] = (byte)colors[zone];
+                report[offset + 3] = 255;
+            }
+            return HidD_SetFeature(handle, report, report.Length);
         }
 
         private static bool IsHeadsetLampArray(SafeFileHandle handle)
@@ -96,26 +86,6 @@ namespace BarracudaOverlay
             Battery.HidCaps caps = Battery.ReadCaps(handle);
             return caps.UsagePage == LampArrayPage && caps.Usage == 1 && caps.InputLength == 0 &&
                 caps.OutputLength == 0 && caps.FeatureLength == FeatureLength;
-        }
-
-        private static byte[] CreateUpdate(bool enabled)
-        {
-            var report = new byte[FeatureLength];
-            report[0] = MultiUpdateReport;
-            report[1] = LampCount;
-            report[2] = 1; // LampUpdateComplete
-            const int lampIdsOffset = 3;
-            const int colorsOffset = lampIdsOffset + 8 * 2;
-            byte color = enabled ? (byte)64 : (byte)0;
-            byte intensity = enabled ? (byte)255 : (byte)0;
-            for (byte lamp = 0; lamp < LampCount; lamp++)
-            {
-                report[lampIdsOffset + 2 * lamp] = lamp;
-                int offset = colorsOffset + 4 * lamp;
-                report[offset] = report[offset + 1] = report[offset + 2] = color;
-                report[offset + 3] = intensity;
-            }
-            return report;
         }
 
         [DllImport("hid.dll")]

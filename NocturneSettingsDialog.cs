@@ -91,6 +91,7 @@ namespace BarracudaOverlay
         private readonly Func<OverlaySettings, string> apply;
         private readonly Action beginMove;
         private readonly AppUpdates updates;
+        private readonly LightingControl lighting;
         private readonly HotkeyBox hotkey = new HotkeyBox { AccessibleName = "Показать или скрыть оверлей" };
         private readonly HotkeyBox moveHotkey = new HotkeyBox { AccessibleName = "Переместить оверлей" };
         private readonly HotkeyBox modeHotkey = new HotkeyBox { AccessibleName = "Переключить режим оверлея" };
@@ -125,6 +126,9 @@ namespace BarracudaOverlay
         private readonly NocturneSettingsNavButton updatesTab = new NocturneSettingsNavButton {
             Text = "Обновления", Icon = NocturneIcon.Replay, Bounds = new Rectangle(12, 232, 176, 43)
         };
+        private readonly NocturneSettingsNavButton lightingTab = new NocturneSettingsNavButton {
+            Text = "Подсветка", Icon = NocturneIcon.Star, Bounds = new Rectangle(12, 232, 176, 43)
+        };
         private readonly Label versionLabel = MakeLabel("Версия " + AppChangelog.CurrentVersion,
             21, 491, 100, 28, SmallFont, Color.FromArgb(152, 166, 178));
         private readonly NocturneSettingsIconButton versionHistory = new NocturneSettingsIconButton {
@@ -142,6 +146,7 @@ namespace BarracudaOverlay
         private Panel animationsPage;
         private Panel hotkeysPage;
         private NocturneUpdatePage updatesPage;
+        private NocturneLightingPage lightingPage;
         private Panel cornerPanel;
         private Panel manualCard;
         private OverlayCorner selectedCorner;
@@ -154,6 +159,10 @@ namespace BarracudaOverlay
 
         internal SettingsDialog(OverlaySettings current, Point currentLocation, string shortcutWarning,
             Func<OverlaySettings, string> apply, Action beginMove, AppUpdates updates)
+            : this(current, currentLocation, shortcutWarning, apply, beginMove, updates, null) { }
+
+        internal SettingsDialog(OverlaySettings current, Point currentLocation, string shortcutWarning,
+            Func<OverlaySettings, string> apply, Action beginMove, AppUpdates updates, LightingControl lighting)
         {
             this.current = current;
             this.currentLocation = currentLocation;
@@ -161,6 +170,7 @@ namespace BarracudaOverlay
             this.apply = apply;
             this.beginMove = beginMove;
             this.updates = updates;
+            this.lighting = lighting;
             selectedCorner = current.Corner;
             manual = current.CustomPosition.HasValue;
 
@@ -184,6 +194,12 @@ namespace BarracudaOverlay
             BuildTrayPage();
             BuildAnimationsPage();
             BuildHotkeysPage();
+            if (lighting != null)
+            {
+                lightingPage = new NocturneLightingPage(lighting) { Bounds = new Rectangle(200, 75, 504, 537), Visible = false };
+                lightingPage.Changed += UpdateStatus;
+                Controls.Add(lightingPage);
+            }
             if (updates != null)
             {
                 updatesPage = new NocturneUpdatePage(updates) { Bounds = new Rectangle(200, 75, 504, 537), Visible = false };
@@ -211,7 +227,7 @@ namespace BarracudaOverlay
             };
             save.Click += delegate
             {
-                if (!ApplyCurrent())
+                if (!ApplyCurrent(true))
                     return;
                 save.Enabled = false;
                 status.ForeColor = NocturneTheme.Accent;
@@ -260,6 +276,12 @@ namespace BarracudaOverlay
             sidebar.Controls.Add(trayTab);
             sidebar.Controls.Add(animationsTab);
             sidebar.Controls.Add(hotkeysTab);
+            if (lighting != null)
+            {
+                lightingTab.Click += delegate { ShowPage(lightingPage); };
+                sidebar.Controls.Add(lightingTab);
+                updatesTab.Top += 48;
+            }
             if (updates != null)
             {
                 updatesTab.Click += delegate { ShowPage(updatesPage); };
@@ -532,11 +554,14 @@ namespace BarracudaOverlay
             hotkeysPage.Visible = selected == hotkeysPage;
             if (updatesPage != null)
                 updatesPage.Visible = selected == updatesPage;
+            if (lightingPage != null)
+                lightingPage.Visible = selected == lightingPage;
             overlayTab.Selected = selected == overlayPage;
             trayTab.Selected = selected == trayPage;
             animationsTab.Selected = selected == animationsPage;
             hotkeysTab.Selected = selected == hotkeysPage;
             updatesTab.Selected = selected == updatesPage;
+            lightingTab.Selected = selected == lightingPage;
             if (selected.AutoScroll)
                 selected.AutoScrollPosition = Point.Empty;
             selected.BringToFront();
@@ -579,16 +604,20 @@ namespace BarracudaOverlay
                 sharedTrayOption.Checked ? TrayIconMode.Shared : TrayIconMode.Separate);
         }
 
-        private bool ApplyCurrent()
+        private bool ApplyCurrent(bool includeLighting = false)
         {
             savedTimer.Stop();
             OverlaySettings updated = ReadSettings();
-            string problem = apply(updated);
+            string problem = HasOverlayChanges || !String.IsNullOrEmpty(shortcutWarning) || !includeLighting
+                ? apply(updated) : null;
             if (problem == null)
             {
                 current = updated;
                 shortcutWarning = null;
-                return true;
+                if (includeLighting && lightingPage != null)
+                    problem = lightingPage.ApplyDraft();
+                if (problem == null)
+                    return true;
             }
             status.Text = problem;
             status.ForeColor = NocturneTheme.Danger;
@@ -596,6 +625,11 @@ namespace BarracudaOverlay
         }
 
         internal bool HasUnsavedChanges
+        {
+            get { return HasOverlayChanges || (lightingPage != null && lightingPage.HasChanges); }
+        }
+
+        private bool HasOverlayChanges
         {
             get
             {
@@ -628,6 +662,7 @@ namespace BarracudaOverlay
                 if (updates != null)
                     updates.Changed -= UpdateNavigation;
                 updatesTab.Dispose();
+                lightingTab.Dispose();
                 savedTimer.Dispose();
                 versionTooltip.Dispose();
             }

@@ -29,10 +29,17 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.18.4";
+        internal const string CurrentVersion = "0.19.0";
         internal const string CurrentDate = "13.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Отключённый микрофон в оверлее",
+            new AppRelease(CurrentVersion, CurrentDate, "Подсветка Barracuda X Chroma",
+                "Новая вкладка «Подсветка» управляет яркостью, цветом и эффектами Barracuda X Chroma через USB-приёмник.",
+                new[] {
+                    "Включение и яркость колец, предпросмотр шести зон и восемь быстрых эффектов.",
+                    "Локальные профили со слоями, аудиометр, цвет экрана и автоматическое гашение колец.",
+                    "Оверлей уступает управление Synapse и восстанавливает локальный эффект после его закрытия."
+                }, new string[0]),
+            new AppRelease("0.18.4", "13.12.2026", "Отключённый микрофон в оверлее",
                 "Оверлей показывает перечёркнутый микрофон, когда микрофон отключён кнопкой на гарнитуре Razer.",
                 new[] { "Значок появляется в углу иконки наушников и исчезает при включении микрофона или потере статуса." },
                 new string[0]),

@@ -11,6 +11,26 @@ namespace BarracudaOverlay
         private readonly IMMDeviceEnumerator devices = (IMMDeviceEnumerator)new MMDeviceEnumerator();
         private CaptureTest capture;
 
+        internal static RenderMeter OpenRenderMeter()
+        {
+            using (var audio = new BarracudaAudio())
+            using (Endpoint output = audio.FindEndpoint(0, "выход"))
+                return output.Device == null ? null : new RenderMeter(Activate<IAudioMeterInformation>(output.Device));
+        }
+
+        internal sealed class RenderMeter : IDisposable
+        {
+            private readonly IAudioMeterInformation meter;
+            internal RenderMeter(IAudioMeterInformation meter) { this.meter = meter; }
+            internal float Peak()
+            {
+                float value;
+                Check(meter.GetPeakValue(out value));
+                return value;
+            }
+            public void Dispose() { Release(meter); }
+        }
+
         internal AudioSnapshot Read(bool includeSessions)
         {
             var result = new AudioSnapshot();
