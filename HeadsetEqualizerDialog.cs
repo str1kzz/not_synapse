@@ -751,6 +751,7 @@ namespace BarracudaOverlay
         private bool defaultButton;
 
         internal bool Accent { get; set; }
+        internal bool SoftAccent { get; set; }
         internal bool Quiet { get; set; }
         internal bool Warning { get; set; }
         internal NocturneIcon? Icon { get; set; }
@@ -843,12 +844,18 @@ namespace BarracudaOverlay
             base.OnPaint(e);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            bool softAccent = Enabled && Accent && SoftAccent && !Warning;
             Color background = Warning ? Color.FromArgb(242, 189, 106) : Accent ? NocturneTheme.Accent : Quiet ? Color.Transparent : Color.FromArgb(39, 44, 52);
             Color foreground = Warning ? Color.FromArgb(38, 29, 16) : Accent ? Color.FromArgb(27, 43, 14) : NocturneTheme.Ink;
             if (!Enabled)
             {
                 background = Accent ? Color.FromArgb(75, 98, 55) : Color.FromArgb(34, 38, 44);
                 foreground = NocturneTheme.Muted;
+            }
+            else if (softAccent)
+            {
+                background = pressed ? Color.FromArgb(49, 70, 36) : hovered ? Color.FromArgb(66, 94, 48) : Color.FromArgb(58, 83, 42);
+                foreground = Color.FromArgb(223, 244, 207);
             }
             else if (pressed)
                 background = Warning ? Color.FromArgb(216, 163, 80) : Accent ? Color.FromArgb(137, 207, 74) : Color.FromArgb(54, 60, 69);
@@ -861,9 +868,10 @@ namespace BarracudaOverlay
                 using (var brush = new SolidBrush(background))
                     NocturneTheme.FillRounded(e.Graphics, brush, bounds, Quiet ? 9 : 8);
             }
-            if (!Accent && !Quiet || Focused)
+            if (softAccent || !Accent && !Quiet || Focused)
             {
-                using (var pen = new Pen(Focused ? NocturneTheme.Accent : Color.FromArgb(54, 60, 68)))
+                Color border = softAccent ? Color.FromArgb(75, 100, 56) : Color.FromArgb(54, 60, 68);
+                using (var pen = new Pen(Focused ? NocturneTheme.Accent : border))
                     NocturneTheme.DrawRounded(e.Graphics, pen, bounds, Quiet ? 9 : 8);
             }
             Rectangle textBounds = ClientRectangle;

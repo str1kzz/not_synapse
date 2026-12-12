@@ -8,6 +8,66 @@ using System.Windows.Forms;
 
 namespace BarracudaOverlay
 {
+    internal static class NocturneSettingsText
+    {
+        internal static void DrawText(Graphics graphics, string text, Font font, Rectangle bounds, Color color,
+            TextFormatFlags flags)
+        {
+            graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            using (var format = new StringFormat())
+            using (var brush = new SolidBrush(color))
+            {
+                format.Alignment = (flags & TextFormatFlags.HorizontalCenter) != 0 ? StringAlignment.Center :
+                    (flags & TextFormatFlags.Right) != 0 ? StringAlignment.Far : StringAlignment.Near;
+                format.LineAlignment = (flags & TextFormatFlags.VerticalCenter) != 0 ? StringAlignment.Center :
+                    (flags & TextFormatFlags.Bottom) != 0 ? StringAlignment.Far : StringAlignment.Near;
+                format.Trimming = (flags & TextFormatFlags.EndEllipsis) != 0 ?
+                    StringTrimming.EllipsisCharacter : StringTrimming.None;
+                format.FormatFlags = (flags & TextFormatFlags.WordBreak) != 0 ?
+                    StringFormatFlags.LineLimit : StringFormatFlags.NoWrap;
+                format.HotkeyPrefix = HotkeyPrefix.None;
+                graphics.DrawString(text, font, brush, bounds, format);
+            }
+        }
+
+        internal static TextFormatFlags LabelFlags(ContentAlignment alignment, bool ellipsis)
+        {
+            TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
+            if (ellipsis)
+                flags |= TextFormatFlags.EndEllipsis;
+            if (alignment == ContentAlignment.TopCenter || alignment == ContentAlignment.MiddleCenter ||
+                alignment == ContentAlignment.BottomCenter)
+                flags |= TextFormatFlags.HorizontalCenter;
+            else if (alignment == ContentAlignment.TopRight || alignment == ContentAlignment.MiddleRight ||
+                alignment == ContentAlignment.BottomRight)
+                flags |= TextFormatFlags.Right;
+            if (alignment == ContentAlignment.MiddleLeft || alignment == ContentAlignment.MiddleCenter ||
+                alignment == ContentAlignment.MiddleRight)
+                flags |= TextFormatFlags.VerticalCenter;
+            else if (alignment == ContentAlignment.BottomLeft || alignment == ContentAlignment.BottomCenter ||
+                alignment == ContentAlignment.BottomRight)
+                flags |= TextFormatFlags.Bottom;
+            return flags;
+        }
+    }
+
+    internal sealed class NocturneSettingsLabel : Label
+    {
+        internal NocturneSettingsLabel()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor |
+                ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            NocturneSettingsText.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor,
+                NocturneSettingsText.LabelFlags(TextAlign, AutoEllipsis));
+        }
+    }
+
     internal sealed class SettingsDialog : Form
     {
         private const int DesignWidth = 704;
@@ -17,12 +77,12 @@ namespace BarracudaOverlay
         private const int CaptionArea = 2;
         private static readonly Color PageBack = Color.FromArgb(23, 27, 33);
         private static readonly Color SidebarBack = Color.FromArgb(19, 23, 28);
-        private static readonly Font HeadingFont = new Font("Segoe UI Variable Text", 20, FontStyle.Regular, GraphicsUnit.Pixel);
-        private static readonly Font TitleFont = new Font("Segoe UI Variable Text", 15, FontStyle.Bold, GraphicsUnit.Pixel);
-        private static readonly Font BodyFont = new Font("Segoe UI Variable Text", 14, FontStyle.Regular, GraphicsUnit.Pixel);
-        private static readonly Font SecondaryFont = new Font("Segoe UI Variable Text", 12, FontStyle.Regular, GraphicsUnit.Pixel);
-        private static readonly Font SmallFont = new Font("Segoe UI Variable Text", 11, FontStyle.Regular, GraphicsUnit.Pixel);
-        private static readonly Font SmallBoldFont = new Font("Segoe UI Variable Text", 11, FontStyle.Bold, GraphicsUnit.Pixel);
+        private static readonly Font HeadingFont = new Font("Segoe UI", 20, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font TitleFont = new Font("Segoe UI", 15, FontStyle.Bold, GraphicsUnit.Pixel);
+        private static readonly Font BodyFont = new Font("Segoe UI", 14, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font SecondaryFont = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font SmallFont = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font SmallBoldFont = new Font("Segoe UI", 12, FontStyle.Bold, GraphicsUnit.Pixel);
 
         private OverlaySettings current;
         private readonly Point currentLocation;
@@ -45,7 +105,7 @@ namespace BarracudaOverlay
         private readonly NocturneDialogButton cancel = new NocturneDialogButton {
             Text = "Отмена", Bounds = new Rectangle(486, 629, 90, 36), Font = BodyFont, DialogResult = DialogResult.Cancel
         };
-        private readonly Label status = new Label {
+        private readonly Label status = new NocturneSettingsLabel {
             AutoSize = false, BackColor = Color.Transparent, ForeColor = NocturneTheme.Muted,
             Font = BodyFont, TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(22, 617, 452, 60),
             UseMnemonic = false
@@ -222,21 +282,21 @@ namespace BarracudaOverlay
 
         private static void VersionTooltipPopup(object sender, PopupEventArgs e)
         {
-            e.ToolTipSize = new Size(240, 90);
+            e.ToolTipSize = new Size(240, 104);
         }
 
         private static void VersionTooltipDraw(object sender, DrawToolTipEventArgs e)
         {
             e.DrawBackground();
             e.DrawBorder();
-            TextRenderer.DrawText(e.Graphics, "Peripheral Battery Overlay", SmallBoldFont,
+            NocturneSettingsText.DrawText(e.Graphics, "Peripheral Battery Overlay", SmallBoldFont,
                 new Rectangle(12, 9, 216, 19), NocturneTheme.Ink,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
-            TextRenderer.DrawText(e.Graphics, "Версия " + AppChangelog.CurrentVersion + " · " + AppChangelog.CurrentDate,
+            NocturneSettingsText.DrawText(e.Graphics, "Версия " + AppChangelog.CurrentVersion + " · " + AppChangelog.CurrentDate,
                 SmallFont, new Rectangle(12, 30, 216, 19), NocturneTheme.Muted,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
-            TextRenderer.DrawText(e.Graphics, "Нажмите, чтобы посмотреть, что изменилось", SmallBoldFont,
-                new Rectangle(12, 53, 216, 30), Color.FromArgb(182, 223, 150),
+            NocturneSettingsText.DrawText(e.Graphics, "Нажмите, чтобы посмотреть, что изменилось", SmallBoldFont,
+                new Rectangle(12, 53, 216, 42), Color.FromArgb(182, 223, 150),
                 TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.VerticalCenter);
         }
 
@@ -455,7 +515,7 @@ namespace BarracudaOverlay
         private static Label MakeLabel(string text, int x, int y, int width, int height, Font font, Color color,
             ContentAlignment align = ContentAlignment.MiddleLeft)
         {
-            return new Label {
+            return new NocturneSettingsLabel {
                 Text = text, Bounds = new Rectangle(x, y, width, height), Font = font,
                 ForeColor = color, BackColor = Color.Transparent, TextAlign = align,
                 AutoSize = false, AutoEllipsis = true, UseMnemonic = false
@@ -484,8 +544,7 @@ namespace BarracudaOverlay
 
         private void UpdateNavigation()
         {
-            updatesTab.Text = updates.State == UpdateState.Available ? "Обновления  •" : "Обновления";
-            updatesTab.Invalidate();
+            updatesTab.HasUpdate = updates.State == UpdateState.Available;
         }
 
         private void SetPositionMode(bool custom)
@@ -599,9 +658,9 @@ namespace BarracudaOverlay
             using (var brush = new SolidBrush(Color.FromArgb(37, 55, 30)))
                 NocturneTheme.FillRounded(e.Graphics, brush, Box(22, 19, 36, 36, scale), 11 * scale);
             NocturneIcons.Draw(e.Graphics, NocturneIcon.Overlay, Box(30, 27, 20, 20, scale), NocturneTheme.Accent);
-            TextRenderer.DrawText(e.Graphics, "Настройки", TitleFont, Rect(70, 14, 300, 27, scale), NocturneTheme.Ink,
+            NocturneSettingsText.DrawText(e.Graphics, "Настройки", TitleFont, Rect(70, 14, 300, 27, scale), NocturneTheme.Ink,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
-            TextRenderer.DrawText(e.Graphics, "Peripheral Battery Overlay", SmallFont,
+            NocturneSettingsText.DrawText(e.Graphics, "Peripheral Battery Overlay", SmallFont,
                 Rect(70, 39, 300, 19, scale), NocturneTheme.Muted,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
             using (var pen = new Pen(Color.FromArgb(48, 53, 61)))
@@ -681,7 +740,7 @@ namespace BarracudaOverlay
                     graphics.FillEllipse(dot, 19, center - 3, 6, 6);
             }
 
-            TextRenderer.DrawText(graphics, Text, Font, new Rectangle(40, 0, Width - 112, Height),
+            NocturneSettingsText.DrawText(graphics, Text, Font, new Rectangle(40, 0, Width - 112, Height),
                 NocturneTheme.Ink, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine |
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
@@ -710,7 +769,7 @@ namespace BarracudaOverlay
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
             BackColor = Color.Transparent;
-            Font = NocturneTheme.ActionFont;
+            Font = new Font("Segoe UI", 14, FontStyle.Regular, GraphicsUnit.Pixel);
             AccessibleRole = AccessibleRole.Text;
             TabStop = true;
             Cursor = Cursors.Hand;
@@ -790,7 +849,7 @@ namespace BarracudaOverlay
                 NocturneTheme.FillRounded(e.Graphics, brush, bounds, 9);
             using (var pen = new Pen(listening ? NocturneTheme.Accent : Color.FromArgb(55, 61, 69)))
                 NocturneTheme.DrawRounded(e.Graphics, pen, bounds, 9);
-            TextRenderer.DrawText(e.Graphics, listening ? "Нажмите сочетание…" : Format(hotkey), Font,
+            NocturneSettingsText.DrawText(e.Graphics, listening ? "Нажмите сочетание…" : Format(hotkey), Font,
                 new Rectangle(8, 0, Width - 16, Height), listening ? NocturneTheme.Accent : NocturneTheme.Ink,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter |
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
@@ -880,6 +939,21 @@ namespace BarracudaOverlay
     internal sealed class NocturneSettingsNavButton : NocturneSettingsClickable
     {
         internal NocturneIcon Icon { get; set; }
+        private bool hasUpdate;
+        internal bool HasUpdate
+        {
+            get { return hasUpdate; }
+            set
+            {
+                if (hasUpdate == value)
+                    return;
+                hasUpdate = value;
+                AccessibleName = value ? Text + ": доступна новая версия" : null;
+                Invalidate();
+                if (IsHandleCreated)
+                    AccessibilityNotifyClients(AccessibleEvents.NameChange, -1);
+            }
+        }
         private bool selected;
         internal bool Selected
         {
@@ -889,7 +963,7 @@ namespace BarracudaOverlay
 
         public NocturneSettingsNavButton()
         {
-            Font = new Font("Segoe UI Variable Text", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+            Font = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
             AccessibleRole = AccessibleRole.PageTab;
         }
 
@@ -911,9 +985,18 @@ namespace BarracudaOverlay
             }
             NocturneIcons.Draw(e.Graphics, Icon, new RectangleF(12, (Height - 18) / 2f, 18, 18),
                 Selected ? NocturneTheme.Accent : NocturneTheme.Muted);
-            TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(40, 0, Width - 48, Height),
+            var label = new Rectangle(40, 0, Width - 48 - (HasUpdate ? 15 : 0), Height);
+            var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
+            NocturneSettingsText.DrawText(e.Graphics, Text, Font, label,
                 Selected ? Color.FromArgb(220, 247, 196) : NocturneTheme.Muted,
-                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                flags | TextFormatFlags.EndEllipsis);
+            if (HasUpdate)
+            {
+                int textWidth = TextRenderer.MeasureText(e.Graphics, Text, Font, label.Size, flags).Width;
+                int dotX = label.Left + Math.Min(label.Width, textWidth) + 5;
+                using (var marker = new SolidBrush(NocturneTheme.Accent))
+                    e.Graphics.FillEllipse(marker, dotX, (Height - 7) / 2f, 7, 7);
+            }
         }
     }
 
@@ -931,7 +1014,7 @@ namespace BarracudaOverlay
 
         public NocturneSettingsOption()
         {
-            Font = new Font("Segoe UI Variable Text", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+            Font = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -960,12 +1043,12 @@ namespace BarracudaOverlay
             {
                 DrawMonitor(e.Graphics, new RectangleF(11, (Height - 14) / 2f, 18, 14), Corner,
                     Selected ? NocturneTheme.Accent : NocturneTheme.Muted);
-                TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(39, 0, Width - 47, Height), foreground,
+                NocturneSettingsText.DrawText(e.Graphics, Text, Font, new Rectangle(39, 0, Width - 47, Height), foreground,
                     TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             }
             else
             {
-                TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, foreground,
+                NocturneSettingsText.DrawText(e.Graphics, Text, Font, ClientRectangle, foreground,
                     TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
             }
         }
@@ -1084,6 +1167,9 @@ namespace BarracudaOverlay
 
     internal sealed class NocturneSettingsPreview : Control
     {
+        private static readonly Font PreviewFont = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font DeviceFont = new Font("Segoe UI", 12, FontStyle.Bold, GraphicsUnit.Pixel);
+        private static readonly Font PercentFont = new Font("Segoe UI", 16, FontStyle.Bold, GraphicsUnit.Pixel);
         private OverlayCorner corner;
         internal OverlayCorner Corner
         {
@@ -1116,12 +1202,12 @@ namespace BarracudaOverlay
                 for (int dotY = 14; dotY < Height - 8; dotY += Math.Max(8, (int)(14 * sy)))
                     for (int dotX = 14; dotX < Width - 8; dotX += Math.Max(8, (int)(14 * sx)))
                         e.Graphics.FillEllipse(brush, dotX, dotY, 1, 1);
-            TextRenderer.DrawText(e.Graphics, "Предпросмотр", NocturneTheme.SecondaryFont,
+            NocturneSettingsText.DrawText(e.Graphics, "Предпросмотр", PreviewFont,
                 new Rectangle((int)(24 * sx), (int)(7 * sy), (int)(150 * sx), (int)(22 * sy)), Color.FromArgb(117, 129, 140),
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
             using (var brush = new SolidBrush(NocturneTheme.Accent))
                 e.Graphics.FillEllipse(brush, 13 * sx, 15 * sy, 5 * sx, 5 * sy);
-            TextRenderer.DrawText(e.Graphics, "Масштаб 1:1", NocturneTheme.SecondaryFont,
+            NocturneSettingsText.DrawText(e.Graphics, "Масштаб 1:1", PreviewFont,
                 new Rectangle((int)(13 * sx), (int)(132 * sy), (int)(120 * sx), (int)(18 * sy)), Color.FromArgb(86, 98, 109),
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
 
@@ -1140,13 +1226,13 @@ namespace BarracudaOverlay
                 e.Graphics.DrawLine(pen, x + 1, y + 33 * sy, x + overlayWidth - 1, y + 33 * sy);
             NocturneIcons.Draw(e.Graphics, NocturneIcon.Headset, new RectangleF(x + 10 * sx, y + 7 * sy, 19 * sx, 19 * sy), Color.FromArgb(129, 203, 255));
             NocturneIcons.Draw(e.Graphics, NocturneIcon.Mouse, new RectangleF(x + 12 * sx, y + 40 * sy, 17 * sx, 19 * sy), Color.FromArgb(117, 230, 169));
-            TextRenderer.DrawText(e.Graphics, "≈19 ч", NocturneTheme.SecondaryFont,
+            NocturneSettingsText.DrawText(e.Graphics, "≈19 ч", PreviewFont,
                 new Rectangle((int)(x + 44 * sx), (int)(y + 2 * sy), (int)(43 * sx), (int)(30 * sy)), Color.FromArgb(168, 218, 250),
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
-            TextRenderer.DrawText(e.Graphics, "57%", NocturneTheme.DeviceFont,
+            NocturneSettingsText.DrawText(e.Graphics, "57%", DeviceFont,
                 new Rectangle((int)(x + 89 * sx), (int)(y + 2 * sy), (int)(34 * sx), (int)(30 * sy)), NocturneTheme.Ink,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
-            TextRenderer.DrawText(e.Graphics, "76%", NocturneTheme.PercentFont,
+            NocturneSettingsText.DrawText(e.Graphics, "76%", PercentFont,
                 new Rectangle((int)(x + 80 * sx), (int)(y + 35 * sy), (int)(43 * sx), (int)(30 * sy)), NocturneTheme.Ink,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         }
@@ -1278,7 +1364,7 @@ namespace BarracudaOverlay
 
     internal sealed class NocturneSettingsNote : Control
     {
-        private static readonly Font NoteFont = new Font("Segoe UI Variable Text", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font NoteFont = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
         private static readonly Font TitleFont = new Font(NoteFont, FontStyle.Bold);
         public bool FirstLineIsTitle { get; set; }
 
@@ -1326,19 +1412,19 @@ namespace BarracudaOverlay
                 int arrow = line.IndexOf('↺');
                 if (FirstLineIsTitle && i == 0)
                 {
-                    TextRenderer.DrawText(graphics, line, TitleFont, row, ForeColor, flags);
+                    NocturneSettingsText.DrawText(graphics, line, TitleFont, row, ForeColor, flags);
                     y += titleGap;
                 }
                 else if (arrow < 0)
-                    TextRenderer.DrawText(graphics, line, Font, row, ForeColor, flags);
+                    NocturneSettingsText.DrawText(graphics, line, Font, row, ForeColor, flags);
                 else
                 {
                     string start = line.Substring(0, arrow).TrimEnd();
                     int x = row.X + TextRenderer.MeasureText(graphics, start, Font, row.Size, flags).Width + 4;
-                    TextRenderer.DrawText(graphics, start, Font, row, ForeColor, flags);
+                    NocturneSettingsText.DrawText(graphics, start, Font, row, ForeColor, flags);
                     NocturneIcons.Draw(graphics, NocturneIcon.Replay, new RectangleF(x, y + (Font.Height - 16) / 2f, 16, 16), ForeColor);
                     var end = Rectangle.FromLTRB(x + 20, y, row.Right, row.Bottom);
-                    TextRenderer.DrawText(graphics, line.Substring(arrow + 1).TrimStart(), Font, end, ForeColor, flags);
+                    NocturneSettingsText.DrawText(graphics, line.Substring(arrow + 1).TrimStart(), Font, end, ForeColor, flags);
                 }
                 y += Font.Height;
             }
@@ -1374,7 +1460,7 @@ namespace BarracudaOverlay
             FlatStyle = FlatStyle.Flat;
             BackColor = Color.FromArgb(32, 37, 44);
             ForeColor = NocturneTheme.Ink;
-            Font = new Font("Segoe UI Variable Text", 14, FontStyle.Regular, GraphicsUnit.Pixel);
+            Font = new Font("Segoe UI", 14, FontStyle.Regular, GraphicsUnit.Pixel);
             ItemHeight = 34;
             IntegralHeight = false;
             DropDownHeight = 82;
@@ -1389,7 +1475,7 @@ namespace BarracudaOverlay
             bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
             using (var brush = new SolidBrush(selected ? Color.FromArgb(48, 55, 48) : BackColor))
                 e.Graphics.FillRectangle(brush, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, Items[e.Index].ToString(), Font,
+            NocturneSettingsText.DrawText(e.Graphics, Items[e.Index].ToString(), Font,
                 new Rectangle(e.Bounds.X + 10, e.Bounds.Y, e.Bounds.Width - 20, e.Bounds.Height),
                 selected ? Color.FromArgb(220, 247, 196) : ForeColor,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
@@ -1429,7 +1515,7 @@ namespace BarracudaOverlay
             using (var pen = new Pen(Focused ? NocturneTheme.Accent : Color.FromArgb(55, 61, 69)))
                 NocturneTheme.DrawRounded(graphics, pen, bounds, 8);
             string text = SelectedIndex >= 0 && SelectedIndex < Items.Count ? Items[SelectedIndex].ToString() : "";
-            TextRenderer.DrawText(graphics, text, Font, new Rectangle(10, 0, Width - 42, Height), ForeColor,
+            NocturneSettingsText.DrawText(graphics, text, Font, new Rectangle(10, 0, Width - 42, Height), ForeColor,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             using (var pen = new Pen(NocturneTheme.Muted, 1.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
             {

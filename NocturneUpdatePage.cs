@@ -8,21 +8,23 @@ namespace BarracudaOverlay
     {
         private static readonly Color Blue = Color.FromArgb(141, 196, 244);
         private static readonly Color Amber = Color.FromArgb(255, 196, 122);
-        private static readonly Font Heading = new Font("Segoe UI Variable Text", 20, FontStyle.Regular, GraphicsUnit.Pixel);
-        private static readonly Font Body = new Font("Segoe UI Variable Text", 14, FontStyle.Regular, GraphicsUnit.Pixel);
-        private static readonly Font Strong = new Font("Segoe UI Variable Text", 15, FontStyle.Bold, GraphicsUnit.Pixel);
+        private static readonly Font Heading = new Font("Segoe UI", 20, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font Body = new Font("Segoe UI", 14, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font Strong = new Font("Segoe UI", 15, FontStyle.Bold, GraphicsUnit.Pixel);
         private readonly AppUpdates updates;
         private readonly Label title = MakeLabel("", 17, 12, 434, 24, Strong, NocturneTheme.Ink);
         private readonly Label description = MakeLabel("", 17, 39, 434, 42, Body, NocturneTheme.Muted);
         private readonly Panel progress = new Panel { Bounds = new Rectangle(17, 88, 434, 6), BackColor = Color.FromArgb(52, 60, 70) };
         private readonly Panel progressFill = new Panel { Height = 6, BackColor = Blue };
-        private readonly NocturneSettingsCard details = new NocturneSettingsCard { Bounds = new Rectangle(25, 277, 470, 115), Radius = 9 };
+        private readonly NocturneSettingsCard status = new NocturneSettingsCard { Bounds = new Rectangle(25, 174, 470, 104), Radius = 9 };
+        private readonly NocturneSettingsCard details = new NocturneSettingsCard { Bounds = new Rectangle(25, 291, 470, 115), Radius = 9 };
         private readonly TextBox notes = new TextBox {
             Bounds = new Rectangle(17, 40, 434, 61), BorderStyle = BorderStyle.None, Multiline = true,
-            ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.FromArgb(28, 33, 39),
+            ReadOnly = true, BackColor = Color.FromArgb(28, 33, 39),
             ForeColor = NocturneTheme.Muted, Font = Body, AccessibleName = "Что изменилось"
         };
-        private readonly NocturneDialogButton action = new NocturneDialogButton { Font = Body };
+        private readonly NocturneDialogButton action = new NocturneDialogButton { Font = Body, SoftAccent = true };
+        private bool hasNotes;
 
         internal NocturneUpdatePage(AppUpdates updates)
         {
@@ -38,13 +40,11 @@ namespace BarracudaOverlay
             version.Controls.Add(number);
             Controls.Add(version);
 
-            var status = new NocturneSettingsCard { Bounds = new Rectangle(25, 174, 470, 104), Radius = 9 };
             progress.Controls.Add(progressFill);
             status.Controls.Add(title);
             status.Controls.Add(description);
             status.Controls.Add(progress);
             Controls.Add(status);
-            details.Top = 291;
             details.Controls.Add(MakeLabel("Что изменилось", 17, 10, 434, 24, Body, NocturneTheme.Ink));
             details.Controls.Add(notes);
             Controls.Add(details);
@@ -56,6 +56,9 @@ namespace BarracudaOverlay
                     await updates.CheckAsync();
             };
             Controls.Add(action);
+            Layout += delegate { LayoutAction(); };
+            progress.SizeChanged += delegate { UpdateProgressFill(); };
+            notes.SizeChanged += delegate { UpdateNotesScroll(); };
             updates.Changed += Render;
             Render();
         }
@@ -152,20 +155,51 @@ namespace BarracudaOverlay
             title.ForeColor = color;
             description.Text = explanation;
             progress.Visible = updates.State == UpdateState.Downloading;
-            progressFill.Width = progress.Width * updates.Progress / 100;
+            UpdateProgressFill();
             string summary = offer ? updates.Release.Notes : "";
-            details.Visible = !String.IsNullOrWhiteSpace(summary);
-            notes.Text = summary;
-            action.Text = offer ? "Обновить и перезапустить" : button;
+            hasNotes = !String.IsNullOrWhiteSpace(summary);
+            details.Visible = hasNotes;
+            if (notes.Text != summary)
+            {
+                notes.Text = summary;
+                UpdateNotesScroll();
+            }
             action.Accent = offer;
-            action.Bounds = new Rectangle(25, String.IsNullOrWhiteSpace(summary) ? 298 : 422, offer ? 218 : 185, 36);
+            action.Text = offer ? "Обновить и перезапустить" : button;
+            action.AccessibleName = action.Text;
+            LayoutAction();
             action.Visible = !updates.Busy;
             action.Invalidate();
         }
 
+        private void LayoutAction()
+        {
+            // Use the scaled card geometry when changing state after WinForms autoscaling.
+            double scaleX = status.Width / 470.0;
+            double scaleY = status.Height / 104.0;
+            Control above = hasNotes ? details : status;
+            int gap = hasNotes ? 29 : 19;
+            int width = action.Accent ? 218 : 185;
+            action.SetBounds(above.Left, above.Bottom + (int)Math.Round(gap * scaleY),
+                (int)Math.Round(width * scaleX), (int)Math.Round(36 * scaleY));
+        }
+
+        private void UpdateProgressFill()
+        {
+            progressFill.SetBounds(0, 0, progress.Width * updates.Progress / 100, progress.Height);
+        }
+
+        private void UpdateNotesScroll()
+        {
+            var available = new Size(Math.Max(1, notes.Width - 4), Int32.MaxValue);
+            var measured = TextRenderer.MeasureText(notes.Text, notes.Font, available,
+                TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix);
+            notes.ScrollBars = measured.Height > notes.ClientSize.Height ? ScrollBars.Vertical : ScrollBars.None;
+        }
+
         private static Label MakeLabel(string text, int x, int y, int width, int height, Font font, Color ink)
         {
-            return new Label { Text = text, Bounds = new Rectangle(x, y, width, height), Font = font,
+            return new NocturneSettingsLabel { Text = text, Bounds = new Rectangle(x, y, width, height), Font = font,
                 ForeColor = ink, BackColor = Color.Transparent, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft };
         }
 
