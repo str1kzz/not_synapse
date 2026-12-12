@@ -1,0 +1,173 @@
+using System;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Windows.Forms;
+
+namespace BarracudaOverlay
+{
+    internal enum OverlayCorner { TopRight, TopLeft, BottomRight, BottomLeft }
+    internal enum DisconnectAnimation { DoublePulse, SignalGlitch }
+    internal enum RestoreAnimation { RunningOutline, GreenWave }
+    internal enum TrayIconMode { Separate, Shared }
+
+    internal sealed class OverlaySettings
+    {
+        private const Keys DefaultModeHotkey = Keys.Control | Keys.F2;
+        private static readonly string SettingsPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "PeripheralBatteryOverlay", "settings.ini");
+
+        public readonly OverlayCorner Corner;
+        public readonly Keys Hotkey;
+        public readonly Keys MoveHotkey;
+        public readonly Keys ModeHotkey;
+        public readonly Point? CustomPosition;
+        public readonly DisconnectAnimation HeadsetDisconnectAnimation;
+        public readonly RestoreAnimation HeadsetRestoreAnimation;
+        public readonly TrayIconMode TrayMode;
+
+        public OverlaySettings(OverlayCorner corner, Keys hotkey, Keys moveHotkey, Keys modeHotkey, Point? customPosition,
+            DisconnectAnimation headsetDisconnectAnimation, RestoreAnimation headsetRestoreAnimation, TrayIconMode trayMode)
+        {
+            Corner = corner;
+            Hotkey = hotkey;
+            MoveHotkey = moveHotkey;
+            ModeHotkey = modeHotkey;
+            CustomPosition = customPosition;
+            HeadsetDisconnectAnimation = headsetDisconnectAnimation;
+            HeadsetRestoreAnimation = headsetRestoreAnimation;
+            TrayMode = trayMode;
+        }
+
+        public static OverlaySettings Load()
+        {
+            OverlayCorner corner = OverlayCorner.TopRight;
+            Keys hotkey = Keys.None;
+            Keys moveHotkey = Keys.None;
+            Keys modeHotkey = DefaultModeHotkey;
+            DisconnectAnimation disconnectAnimation = DisconnectAnimation.DoublePulse;
+            RestoreAnimation restoreAnimation = RestoreAnimation.GreenWave;
+            TrayIconMode trayMode = TrayIconMode.Separate;
+            int x = 0;
+            int y = 0;
+            bool hasX = false;
+            bool hasY = false;
+            try
+            {
+                foreach (string line in File.ReadAllLines(SettingsPath))
+                {
+                    string[] entry = line.Split(new[] { '=' }, 2);
+                    if (entry.Length != 2)
+                        continue;
+
+                    OverlayCorner savedCorner;
+                    DisconnectAnimation savedAnimation;
+                    RestoreAnimation savedRestoreAnimation;
+                    TrayIconMode savedTrayMode;
+                    int savedHotkey;
+                    if (entry[0] == "Corner" && Enum.TryParse(entry[1], out savedCorner) &&
+                        Enum.IsDefined(typeof(OverlayCorner), savedCorner))
+                        corner = savedCorner;
+                    if (entry[0] == "HeadsetDisconnectAnimation" && Enum.TryParse(entry[1], out savedAnimation) &&
+                        Enum.IsDefined(typeof(DisconnectAnimation), savedAnimation))
+                        disconnectAnimation = savedAnimation;
+                    if (entry[0] == "HeadsetRestoreAnimation" && Enum.TryParse(entry[1], out savedRestoreAnimation) &&
+                        Enum.IsDefined(typeof(RestoreAnimation), savedRestoreAnimation))
+                        restoreAnimation = savedRestoreAnimation;
+                    if (entry[0] == "TrayMode" && Enum.TryParse(entry[1], out savedTrayMode) &&
+                        Enum.IsDefined(typeof(TrayIconMode), savedTrayMode))
+                        trayMode = savedTrayMode;
+                    if ((entry[0] == "Hotkey" || entry[0] == "MoveHotkey" || entry[0] == "ModeHotkey") &&
+                        int.TryParse(entry[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out savedHotkey) &&
+                        (savedHotkey == 0 || IsHotkey((Keys)savedHotkey)))
+                    {
+                        if (entry[0] == "Hotkey")
+                            hotkey = (Keys)savedHotkey;
+                        else if (entry[0] == "MoveHotkey")
+                            moveHotkey = (Keys)savedHotkey;
+                        else
+                            modeHotkey = (Keys)savedHotkey;
+                    }
+                    if (entry[0] == "PositionX")
+                        hasX = int.TryParse(entry[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out x);
+                    if (entry[0] == "PositionY")
+                        hasY = int.TryParse(entry[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out y);
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            Point? customPosition = hasX && hasY ? new Point(x, y) : (Point?)null;
+            if (moveHotkey == hotkey)
+                moveHotkey = Keys.None;
+            if (modeHotkey == hotkey || modeHotkey == moveHotkey)
+                modeHotkey = Keys.None;
+            return new OverlaySettings(corner, hotkey, moveHotkey, modeHotkey, customPosition, disconnectAnimation,
+                restoreAnimation, trayMode);
+        }
+
+        public void Save()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
+            string staged = SettingsPath + ".tmp";
+            File.WriteAllLines(staged, new[] {
+                "Corner=" + Corner,
+                "Hotkey=" + ((int)Hotkey).ToString(CultureInfo.InvariantCulture),
+                "MoveHotkey=" + ((int)MoveHotkey).ToString(CultureInfo.InvariantCulture),
+                "ModeHotkey=" + ((int)ModeHotkey).ToString(CultureInfo.InvariantCulture),
+                "HeadsetDisconnectAnimation=" + HeadsetDisconnectAnimation,
+                "HeadsetRestoreAnimation=" + HeadsetRestoreAnimation,
+                "TrayMode=" + TrayMode,
+                "PositionX=" + (CustomPosition.HasValue ? CustomPosition.Value.X.ToString(CultureInfo.InvariantCulture) : ""),
+                "PositionY=" + (CustomPosition.HasValue ? CustomPosition.Value.Y.ToString(CultureInfo.InvariantCulture) : "")
+            });
+            if (File.Exists(SettingsPath))
+                File.Replace(staged, SettingsPath, null);
+            else
+                File.Move(staged, SettingsPath);
+        }
+
+        public Point Locate(Rectangle workArea, Size size)
+        {
+            int margin = size.Height / 4;
+            bool left = Corner == OverlayCorner.TopLeft || Corner == OverlayCorner.BottomLeft;
+            bool bottom = Corner == OverlayCorner.BottomRight || Corner == OverlayCorner.BottomLeft;
+            int x = left ? workArea.Left + margin : workArea.Right - size.Width - margin;
+            int y = bottom ? workArea.Bottom - size.Height - margin : workArea.Top + margin;
+            if (CustomPosition.HasValue)
+            {
+                x = CustomPosition.Value.X;
+                y = CustomPosition.Value.Y;
+            }
+            x = Math.Max(workArea.Left, Math.Min(x, workArea.Right - size.Width));
+            y = Math.Max(workArea.Top, Math.Min(y, workArea.Bottom - size.Height));
+            return new Point(x, y);
+        }
+
+        public static bool IsHotkey(Keys hotkey)
+        {
+            Keys prefix = PrefixKey(hotkey);
+            hotkey &= ~PrefixMask;
+            return IsSingleHotkey(hotkey) &&
+                (prefix == Keys.None || (IsSingleHotkey(prefix) && prefix > Keys.XButton2 && prefix != (hotkey & Keys.KeyCode)));
+        }
+
+        private const Keys PrefixMask = unchecked((Keys)0xFF000000);
+
+        // The high byte stores the optional first ordinary key. Existing INI values use only the lower bits.
+        public static Keys PrefixKey(Keys shortcut) { return (Keys)((uint)shortcut >> 24); }
+
+        public static Keys WithPrefix(Keys shortcut, Keys prefix) { return shortcut | (Keys)((int)prefix << 24); }
+
+        private static bool IsSingleHotkey(Keys hotkey)
+        {
+            Keys key = hotkey & Keys.KeyCode;
+            const Keys modifiers = Keys.Alt | Keys.Control | Keys.Shift;
+            return (hotkey & ~(Keys.KeyCode | modifiers)) == Keys.None &&
+                key > Keys.None && (int)key < 255 &&
+                key != Keys.ControlKey && key != Keys.LControlKey && key != Keys.RControlKey &&
+                key != Keys.ShiftKey && key != Keys.LShiftKey && key != Keys.RShiftKey &&
+                key != Keys.Menu && key != Keys.LMenu && key != Keys.RMenu && key != Keys.LWin && key != Keys.RWin;
+        }
+    }
+}

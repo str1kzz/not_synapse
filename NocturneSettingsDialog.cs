@@ -1,0 +1,1442 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace BarracudaOverlay
+{
+    internal sealed class SettingsDialog : Form
+    {
+        private const int DesignWidth = 704;
+        private const int DesignHeight = 682;
+        private const int NcHitTestMessage = 0x0084;
+        private const int ClientArea = 1;
+        private const int CaptionArea = 2;
+        private static readonly Color PageBack = Color.FromArgb(23, 27, 33);
+        private static readonly Color SidebarBack = Color.FromArgb(19, 23, 28);
+        private static readonly Font HeadingFont = new Font("Segoe UI Variable Text", 20, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font TitleFont = new Font("Segoe UI Variable Text", 15, FontStyle.Bold, GraphicsUnit.Pixel);
+        private static readonly Font BodyFont = new Font("Segoe UI Variable Text", 14, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font SecondaryFont = new Font("Segoe UI Variable Text", 12, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font SmallFont = new Font("Segoe UI Variable Text", 11, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font SmallBoldFont = new Font("Segoe UI Variable Text", 11, FontStyle.Bold, GraphicsUnit.Pixel);
+
+        private OverlaySettings current;
+        private readonly Point currentLocation;
+        private string shortcutWarning;
+        private readonly Timer savedTimer = new Timer { Interval = 3000 };
+        private readonly Func<OverlaySettings, string> apply;
+        private readonly Action beginMove;
+        private readonly AppUpdates updates;
+        private readonly HotkeyBox hotkey = new HotkeyBox { AccessibleName = "Показать или скрыть оверлей" };
+        private readonly HotkeyBox moveHotkey = new HotkeyBox { AccessibleName = "Переместить оверлей" };
+        private readonly HotkeyBox modeHotkey = new HotkeyBox { AccessibleName = "Переключить режим оверлея" };
+        private readonly NocturneSettingsComboBox disconnectAnimation = new NocturneSettingsComboBox { AccessibleName = "Анимация потери связи" };
+        private readonly NocturneSettingsComboBox restoreAnimation = new NocturneSettingsComboBox { AccessibleName = "Анимация восстановления связи" };
+        private readonly NocturneSettingsPreview preview = new NocturneSettingsPreview();
+        private readonly NocturneSettingsAnimationPreview disconnectPreview = new NocturneSettingsAnimationPreview(false);
+        private readonly NocturneSettingsAnimationPreview restorePreview = new NocturneSettingsAnimationPreview(true);
+        private readonly NocturneDialogButton save = new NocturneDialogButton {
+            Text = "Сохранить", Accent = true, Bounds = new Rectangle(588, 629, 94, 36), Font = BodyFont
+        };
+        private readonly NocturneDialogButton cancel = new NocturneDialogButton {
+            Text = "Отмена", Bounds = new Rectangle(486, 629, 90, 36), Font = BodyFont, DialogResult = DialogResult.Cancel
+        };
+        private readonly Label status = new Label {
+            AutoSize = false, BackColor = Color.Transparent, ForeColor = NocturneTheme.Muted,
+            Font = BodyFont, TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(22, 617, 452, 60),
+            UseMnemonic = false
+        };
+        private readonly NocturneSettingsNavButton overlayTab = new NocturneSettingsNavButton {
+            Text = "Оверлей", Icon = NocturneIcon.Overlay, Bounds = new Rectangle(12, 40, 176, 43)
+        };
+        private readonly NocturneSettingsNavButton trayTab = new NocturneSettingsNavButton {
+            Text = "Трей", Icon = NocturneIcon.Tray, Bounds = new Rectangle(12, 88, 176, 43)
+        };
+        private readonly NocturneSettingsNavButton animationsTab = new NocturneSettingsNavButton {
+            Text = "Анимации", Icon = NocturneIcon.Animation, Bounds = new Rectangle(12, 136, 176, 43)
+        };
+        private readonly NocturneSettingsNavButton hotkeysTab = new NocturneSettingsNavButton {
+            Text = "Горячие клавиши", Icon = NocturneIcon.Keyboard, Bounds = new Rectangle(12, 184, 176, 43)
+        };
+        private readonly NocturneSettingsNavButton updatesTab = new NocturneSettingsNavButton {
+            Text = "Обновления", Icon = NocturneIcon.Replay, Bounds = new Rectangle(12, 232, 176, 43)
+        };
+        private readonly Label versionLabel = MakeLabel("Версия " + AppChangelog.CurrentVersion,
+            21, 491, 100, 28, SmallFont, Color.FromArgb(116, 128, 139));
+        private readonly NocturneSettingsIconButton versionHistory = new NocturneSettingsIconButton {
+            Icon = NocturneIcon.Info, AccessibleName = "Открыть историю изменений, версия " + AppChangelog.CurrentVersion,
+            Bounds = new Rectangle(119, 491, 28, 28)
+        };
+        private readonly ToolTip versionTooltip = new ToolTip {
+            ShowAlways = true, AutoPopDelay = 7000, InitialDelay = 350, ReshowDelay = 100,
+            OwnerDraw = true, BackColor = Color.FromArgb(34, 40, 48), ForeColor = NocturneTheme.Ink
+        };
+        private readonly NocturneTrayOption sharedTrayOption = new NocturneTrayOption(TrayIconMode.Shared);
+        private readonly NocturneSettingsOption[] cornerButtons = new NocturneSettingsOption[4];
+        private Panel overlayPage;
+        private Panel trayPage;
+        private Panel animationsPage;
+        private Panel hotkeysPage;
+        private NocturneUpdatePage updatesPage;
+        private Panel cornerPanel;
+        private Panel manualCard;
+        private OverlayCorner selectedCorner;
+        private bool manual;
+        private bool ready;
+
+        public SettingsDialog(OverlaySettings current, Point currentLocation, string shortcutWarning,
+            Func<OverlaySettings, string> apply, Action beginMove = null)
+            : this(current, currentLocation, shortcutWarning, apply, beginMove, null) { }
+
+        internal SettingsDialog(OverlaySettings current, Point currentLocation, string shortcutWarning,
+            Func<OverlaySettings, string> apply, Action beginMove, AppUpdates updates)
+        {
+            this.current = current;
+            this.currentLocation = currentLocation;
+            this.shortcutWarning = shortcutWarning;
+            this.apply = apply;
+            this.beginMove = beginMove;
+            this.updates = updates;
+            selectedCorner = current.Corner;
+            manual = current.CustomPosition.HasValue;
+
+            Text = "Настройки оверлея";
+            AccessibleName = "Настройки оверлея";
+            AutoScaleMode = AutoScaleMode.Dpi;
+            StartPosition = FormStartPosition.CenterScreen;
+            FormBorderStyle = FormBorderStyle.None;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            ShowInTaskbar = false;
+            TopMost = true;
+            BackColor = Color.FromArgb(20, 23, 29);
+            ClientSize = new Size(DesignWidth, DesignHeight);
+            DoubleBuffered = true;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+
+            BuildCaption();
+            BuildSidebar();
+            BuildOverlayPage();
+            BuildTrayPage();
+            BuildAnimationsPage();
+            BuildHotkeysPage();
+            if (updates != null)
+            {
+                updatesPage = new NocturneUpdatePage(updates) { Bounds = new Rectangle(200, 75, 504, 537), Visible = false };
+                Controls.Add(updatesPage);
+                updates.Changed += UpdateNavigation;
+                UpdateNavigation();
+            }
+            Controls.Add(status);
+            Controls.Add(cancel);
+            Controls.Add(save);
+            AcceptButton = save;
+            CancelButton = cancel;
+
+            hotkey.Hotkey = current.Hotkey;
+            moveHotkey.Hotkey = current.MoveHotkey;
+            modeHotkey.Hotkey = current.ModeHotkey;
+            hotkey.HotkeyChanged += delegate { UpdateStatus(); };
+            moveHotkey.HotkeyChanged += delegate { UpdateStatus(); };
+            modeHotkey.HotkeyChanged += delegate { UpdateStatus(); };
+            cancel.Click += delegate { Close(); };
+            savedTimer.Tick += delegate
+            {
+                savedTimer.Stop();
+                status.Text = "";
+            };
+            save.Click += delegate
+            {
+                if (!ApplyCurrent())
+                    return;
+                save.Enabled = false;
+                status.ForeColor = NocturneTheme.Accent;
+                status.Text = "✓  Настройки сохранены";
+                savedTimer.Start();
+            };
+
+            ready = true;
+            SetPositionMode(manual);
+            SetCorner(selectedCorner);
+            ShowPage(overlayPage);
+            UpdateStatus();
+            if (!String.IsNullOrEmpty(shortcutWarning))
+                ShowPage(hotkeysPage);
+        }
+
+        public void CaptureRegisteredShortcut(Keys shortcut)
+        {
+            if (hotkey.Focused)
+                hotkey.Record(shortcut);
+            else if (moveHotkey.Focused)
+                moveHotkey.Record(shortcut);
+            else if (modeHotkey.Focused)
+                modeHotkey.Record(shortcut);
+        }
+
+        private void BuildCaption()
+        {
+            var close = new NocturneSettingsIconButton {
+                Icon = NocturneIcon.Close, AccessibleName = "Закрыть настройки",
+                Bounds = new Rectangle(650, 21, 32, 32), DialogResult = DialogResult.Cancel
+            };
+            close.Click += delegate { Close(); };
+            Controls.Add(close);
+        }
+
+        private void BuildSidebar()
+        {
+            var sidebar = new Panel { Bounds = new Rectangle(0, 75, 200, 537), BackColor = SidebarBack };
+            sidebar.Controls.Add(MakeLabel("ПАРАМЕТРЫ", 23, 20, 140, 20, SmallBoldFont, Color.FromArgb(101, 113, 125)));
+            overlayTab.Click += delegate { ShowPage(overlayPage); };
+            trayTab.Click += delegate { ShowPage(trayPage); };
+            animationsTab.Click += delegate { ShowPage(animationsPage); };
+            hotkeysTab.Click += delegate { ShowPage(hotkeysPage); };
+            sidebar.Controls.Add(overlayTab);
+            sidebar.Controls.Add(trayTab);
+            sidebar.Controls.Add(animationsTab);
+            sidebar.Controls.Add(hotkeysTab);
+            if (updates != null)
+            {
+                updatesTab.Click += delegate { ShowPage(updatesPage); };
+                sidebar.Controls.Add(updatesTab);
+            }
+            sidebar.Controls.Add(versionLabel);
+            sidebar.Controls.Add(versionHistory);
+            versionTooltip.SetToolTip(versionHistory, "Peripheral Battery Overlay\nВерсия " +
+                AppChangelog.CurrentVersion + " · " + AppChangelog.CurrentDate + "\nНажмите, чтобы посмотреть, что изменилось");
+            versionTooltip.Popup += VersionTooltipPopup;
+            versionTooltip.Draw += VersionTooltipDraw;
+            versionHistory.Click += delegate
+            {
+                versionTooltip.Hide(versionHistory);
+                using (var dialog = new NocturneChangelogDialog())
+                    dialog.ShowDialog(this);
+            };
+            Controls.Add(sidebar);
+        }
+
+        private static void VersionTooltipPopup(object sender, PopupEventArgs e)
+        {
+            e.ToolTipSize = new Size(240, 90);
+        }
+
+        private static void VersionTooltipDraw(object sender, DrawToolTipEventArgs e)
+        {
+            e.DrawBackground();
+            e.DrawBorder();
+            TextRenderer.DrawText(e.Graphics, "Peripheral Battery Overlay", SmallBoldFont,
+                new Rectangle(12, 9, 216, 19), NocturneTheme.Ink,
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(e.Graphics, "Версия " + AppChangelog.CurrentVersion + " · " + AppChangelog.CurrentDate,
+                SmallFont, new Rectangle(12, 30, 216, 19), NocturneTheme.Muted,
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(e.Graphics, "Нажмите, чтобы посмотреть, что изменилось", SmallBoldFont,
+                new Rectangle(12, 53, 216, 30), Color.FromArgb(182, 223, 150),
+                TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.VerticalCenter);
+        }
+
+        private void BuildOverlayPage()
+        {
+            overlayPage = MakePage();
+            overlayPage.Controls.Add(MakeLabel("Внешний вид и положение", 25, 20, 460, 32, HeadingFont, NocturneTheme.Ink));
+            overlayPage.Controls.Add(MakeLabel("Выберите, где панель будет появляться на основном экране.",
+                25, 54, 460, 22, SecondaryFont, NocturneTheme.Muted));
+            preview.Bounds = new Rectangle(25, 84, 470, 158);
+            preview.Corner = selectedCorner;
+            overlayPage.Controls.Add(preview);
+            overlayPage.Controls.Add(MakeLabel("ПОЛОЖЕНИЕ НА ЭКРАНЕ", 25, 258, 300, 20, SmallBoldFont, NocturneTheme.Muted));
+
+            var modeTrack = new NocturneSettingsCard { Bounds = new Rectangle(25, 283, 470, 43), Radius = 11, Dark = true };
+            var cornerMode = new NocturneSettingsOption {
+                Text = "По углу экрана", Segment = true, Bounds = new Rectangle(4, 4, 229, 35),
+                AccessibleName = "Расположить по углу экрана"
+            };
+            var manualMode = new NocturneSettingsOption {
+                Text = "Вручную", Segment = true, Bounds = new Rectangle(237, 4, 229, 35),
+                AccessibleName = "Задать положение вручную"
+            };
+            cornerMode.Click += delegate { SetPositionMode(false); UpdateStatus(); };
+            manualMode.Click += delegate { SetPositionMode(true); UpdateStatus(); };
+            modeTrack.Controls.Add(cornerMode);
+            modeTrack.Controls.Add(manualMode);
+            overlayPage.Controls.Add(modeTrack);
+
+            cornerPanel = new Panel { Bounds = new Rectangle(25, 336, 470, 86), BackColor = PageBack };
+            OverlayCorner[] corners = { OverlayCorner.TopLeft, OverlayCorner.TopRight, OverlayCorner.BottomLeft, OverlayCorner.BottomRight };
+            string[] names = { "Слева вверху", "Справа вверху", "Слева внизу", "Справа внизу" };
+            for (int index = 0; index < corners.Length; index++)
+            {
+                OverlayCorner corner = corners[index];
+                var button = new NocturneSettingsOption {
+                    Text = names[index], Corner = corner, Selected = corner == selectedCorner,
+                    Bounds = new Rectangle(index % 2 == 0 ? 0 : 239, index < 2 ? 0 : 45, 231, 39),
+                    AccessibleName = names[index], AccessibleRole = AccessibleRole.RadioButton
+                };
+                button.Click += delegate { SetPositionMode(false); SetCorner(corner); UpdateStatus(); };
+                cornerButtons[index] = button;
+                cornerPanel.Controls.Add(button);
+            }
+            overlayPage.Controls.Add(cornerPanel);
+
+            manualCard = new NocturneSettingsCard { Bounds = new Rectangle(25, 336, 470, 102), Radius = 12 };
+            manualCard.Controls.Add(new NocturneSettingsGlyph {
+                Icon = NocturneIcon.Move, ForeColor = NocturneTheme.Accent, Bounds = new Rectangle(14, 17, 24, 24)
+            });
+            manualCard.Controls.Add(MakeLabel("Свободное положение", 50, 11, 280, 24, BodyFont, NocturneTheme.Ink));
+            manualCard.Controls.Add(MakeLabel("Перетащите панель в нужное место.\nКоординаты сохранятся после завершения.",
+                50, 36, 292, 46, SmallFont, NocturneTheme.Muted));
+            var move = new NocturneDialogButton {
+                Text = "Переместить", Bounds = new Rectangle(354, 33, 100, 36), Font = BodyFont,
+                AccessibleName = "Сохранить и переместить оверлей"
+            };
+            move.Click += delegate
+            {
+                if (!ApplyCurrent())
+                    return;
+                DialogResult = DialogResult.OK;
+                Close();
+                if (beginMove != null)
+                    beginMove();
+            };
+            manualCard.Controls.Add(move);
+            overlayPage.Controls.Add(manualCard);
+            Controls.Add(overlayPage);
+
+            overlayPage.Tag = new[] { cornerMode, manualMode };
+        }
+
+        private void BuildTrayPage()
+        {
+            trayPage = MakePage();
+            trayPage.AccessibleName = "Трей";
+            trayPage.Controls.Add(MakeLabel("Трей", 25, 20, 460, 32, HeadingFont, NocturneTheme.Ink));
+            trayPage.Controls.Add(MakeLabel("Значки на панели задач", 25, 57, 460, 22, BodyFont, NocturneTheme.Ink));
+
+            var separate = new NocturneTrayOption(TrayIconMode.Separate) {
+                Text = "Два значка с зарядом", Bounds = new Rectangle(25, 88, 470, 55),
+                Font = BodyFont, TabIndex = 0, Checked = current.TrayMode == TrayIconMode.Separate
+            };
+            sharedTrayOption.Text = "Один общий без заряда";
+            sharedTrayOption.Bounds = new Rectangle(25, 151, 470, 55);
+            sharedTrayOption.Font = BodyFont;
+            sharedTrayOption.TabIndex = 1;
+            sharedTrayOption.Checked = current.TrayMode == TrayIconMode.Shared;
+            sharedTrayOption.CheckedChanged += delegate { UpdateStatus(); };
+            trayPage.Controls.Add(separate);
+            trayPage.Controls.Add(sharedTrayOption);
+            trayPage.Controls.Add(new NocturneSettingsNote {
+                Text = "Выбранный режим сохранится после перезапуска.",
+                Bounds = new Rectangle(25, 219, 470, 38)
+            });
+            Controls.Add(trayPage);
+        }
+
+        private void BuildAnimationsPage()
+        {
+            animationsPage = MakePage();
+            animationsPage.AutoScroll = true;
+            animationsPage.AutoScrollMinSize = new Size(0, 652);
+            animationsPage.Controls.Add(MakeLabel("Индикация связи", 25, 20, 460, 32, HeadingFont, NocturneTheme.Ink));
+            animationsPage.Controls.Add(MakeLabel("Эффекты Razer при разрыве и восстановлении соединения по 2,4 ГГц.",
+                25, 54, 450, 22, SecondaryFont, NocturneTheme.Muted));
+            animationsPage.Controls.Add(MakeLabel("НАУШНИКИ RAZER", 25, 86, 250, 20, SmallBoldFont, NocturneTheme.Muted));
+            animationsPage.Controls.Add(MakeLabel("длительность · 2 сек", 330, 86, 145, 20, SmallFont, Color.FromArgb(102, 114, 126), ContentAlignment.MiddleRight));
+
+            var disconnectCard = MakeAnimationCard(25, 111, "Потеря связи", false, disconnectPreview, disconnectAnimation);
+            disconnectAnimation.Items.AddRange(new[] { "Двойной импульс", "Сбой сигнала" });
+            disconnectAnimation.SelectedIndex = (int)current.HeadsetDisconnectAnimation;
+            disconnectPreview.Disconnect = current.HeadsetDisconnectAnimation;
+            animationsPage.Controls.Add(disconnectCard);
+
+            var restoreCard = MakeAnimationCard(25, 351, "Восстановление связи", true, restorePreview, restoreAnimation);
+            restoreAnimation.Items.AddRange(new[] { "Бегущий контур", "Зелёная волна" });
+            restoreAnimation.SelectedIndex = (int)current.HeadsetRestoreAnimation;
+            restorePreview.Restore = current.HeadsetRestoreAnimation;
+            animationsPage.Controls.Add(restoreCard);
+
+            disconnectAnimation.SelectedIndexChanged += delegate
+            {
+                disconnectPreview.Disconnect = (DisconnectAnimation)disconnectAnimation.SelectedIndex;
+                disconnectPreview.Play();
+                UpdateStatus();
+            };
+            restoreAnimation.SelectedIndexChanged += delegate
+            {
+                restorePreview.Restore = (RestoreAnimation)restoreAnimation.SelectedIndex;
+                restorePreview.Play();
+                UpdateStatus();
+            };
+            animationsPage.Controls.Add(new NocturneSettingsNote {
+                Text = "Чтобы повторить эффект, нажмите ↺ рядом с названием.\nПосле анимации панель снова покажет заряд.",
+                Bounds = new Rectangle(25, 592, 450, 50)
+            });
+            Controls.Add(animationsPage);
+        }
+
+        private Panel MakeAnimationCard(int x, int y, string title, bool restored,
+            NocturneSettingsAnimationPreview animationPreview, ComboBox picker)
+        {
+            var card = new NocturneSettingsCard { Bounds = new Rectangle(x, y, 450, 228), Radius = 14 };
+            card.Controls.Add(MakeLabel(title, 26, 11, 330, 28, BodyFont, NocturneTheme.Ink));
+            var dot = new NocturneSettingsStatusDot {
+                Color = restored ? NocturneTheme.Accent : Color.FromArgb(255, 133, 141), Bounds = new Rectangle(14, 21, 7, 7)
+            };
+            card.Controls.Add(dot);
+            var replay = new NocturneSettingsIconButton {
+                Icon = NocturneIcon.Replay, AccessibleName = "Повторить: " + title, Bounds = new Rectangle(408, 9, 28, 28)
+            };
+            replay.Click += delegate { animationPreview.Play(); };
+            card.Controls.Add(replay);
+            animationPreview.Bounds = new Rectangle(14, 47, 422, 86);
+            card.Controls.Add(animationPreview);
+            card.Controls.Add(MakeLabel(restored ? "Анимация восстановления связи" : "Анимация потери связи",
+                14, 138, 300, 19, SmallFont, NocturneTheme.Muted));
+            picker.Bounds = new Rectangle(14, 160, 422, 38);
+            card.Controls.Add(picker);
+            return card;
+        }
+
+        private void BuildHotkeysPage()
+        {
+            hotkeysPage = MakePage();
+            hotkeysPage.Controls.Add(MakeLabel("Горячие клавиши", 25, 20, 460, 32, HeadingFont, NocturneTheme.Ink));
+            hotkeysPage.Controls.Add(MakeLabel("Сочетания работают, даже когда активно другое приложение.",
+                25, 54, 460, 22, SecondaryFont, NocturneTheme.Muted));
+            var list = new NocturneSettingsCard { Bounds = new Rectangle(25, 84, 470, 237), Radius = 14 };
+            AddHotkeyRow(list, 0, "Показать / скрыть оверлей", "Переключить видимость панели", hotkey, "показа и скрытия");
+            AddHotkeyRow(list, 1, "Переместить оверлей", "Включить режим перетаскивания", moveHotkey, "перемещения");
+            AddHotkeyRow(list, 2, "Переключить режим оверлея", "Заряд / время работы Razer", modeHotkey, "переключения режима");
+            hotkeysPage.Controls.Add(list);
+
+            hotkeysPage.Controls.Add(new NocturneSettingsNote {
+                FirstLineIsTitle = true,
+                Text = "Как назначить сочетание\nЩёлкните по полю и нажмите нужные клавиши.\n" +
+                    "Для Ctrl + H + 6 удерживайте Ctrl и H, затем нажмите 6.",
+                Bounds = new Rectangle(25, 337, 470, 82)
+            });
+            hotkeysPage.Controls.Add(new NocturneSettingsNote {
+                Text = "Кнопка ↺ очищает только выбранное сочетание.\nИзменения вступят в силу после сохранения.",
+                Bounds = new Rectangle(25, 431, 470, 52)
+            });
+            Controls.Add(hotkeysPage);
+        }
+
+        private void AddHotkeyRow(Control list, int row, string title, string detail, HotkeyBox box, string resetName)
+        {
+            int y = row * 79;
+            list.Controls.Add(MakeLabel(title, 14, y + 12, 270, 23, BodyFont, NocturneTheme.Ink));
+            list.Controls.Add(MakeLabel(detail, 14, y + 36, 270, 20, SmallFont, NocturneTheme.Muted));
+            box.Bounds = new Rectangle(290, y + 21, 130, 36);
+            list.Controls.Add(box);
+            var reset = new NocturneSettingsIconButton {
+                Icon = NocturneIcon.Reset, AccessibleName = "Сбросить сочетание " + resetName,
+                Bounds = new Rectangle(426, y + 22, 30, 34)
+            };
+            reset.Click += delegate { box.Hotkey = Keys.None; };
+            list.Controls.Add(reset);
+            if (row == 0)
+                return;
+            list.Controls.Add(new NocturneSettingsDivider { Bounds = new Rectangle(14, y, 442, 1) });
+        }
+
+        private Panel MakePage()
+        {
+            return new Panel {
+                Bounds = new Rectangle(200, 75, 504, 537), BackColor = PageBack,
+                Visible = false, TabStop = false
+            };
+        }
+
+        private static Label MakeLabel(string text, int x, int y, int width, int height, Font font, Color color,
+            ContentAlignment align = ContentAlignment.MiddleLeft)
+        {
+            return new Label {
+                Text = text, Bounds = new Rectangle(x, y, width, height), Font = font,
+                ForeColor = color, BackColor = Color.Transparent, TextAlign = align,
+                AutoSize = false, AutoEllipsis = true, UseMnemonic = false
+            };
+        }
+
+        private void ShowPage(Panel selected)
+        {
+            if (selected == null)
+                return;
+            overlayPage.Visible = selected == overlayPage;
+            trayPage.Visible = selected == trayPage;
+            animationsPage.Visible = selected == animationsPage;
+            hotkeysPage.Visible = selected == hotkeysPage;
+            if (updatesPage != null)
+                updatesPage.Visible = selected == updatesPage;
+            overlayTab.Selected = selected == overlayPage;
+            trayTab.Selected = selected == trayPage;
+            animationsTab.Selected = selected == animationsPage;
+            hotkeysTab.Selected = selected == hotkeysPage;
+            updatesTab.Selected = selected == updatesPage;
+            if (selected.AutoScroll)
+                selected.AutoScrollPosition = Point.Empty;
+            selected.BringToFront();
+        }
+
+        private void UpdateNavigation()
+        {
+            updatesTab.Text = updates.State == UpdateState.Available ? "Обновления  •" : "Обновления";
+            updatesTab.Invalidate();
+        }
+
+        private void SetPositionMode(bool custom)
+        {
+            manual = custom;
+            cornerPanel.Visible = !custom;
+            manualCard.Visible = custom;
+            if (overlayPage.Tag is NocturneSettingsOption[])
+            {
+                var modes = (NocturneSettingsOption[])overlayPage.Tag;
+                modes[0].Selected = !custom;
+                modes[1].Selected = custom;
+            }
+        }
+
+        private void SetCorner(OverlayCorner corner)
+        {
+            selectedCorner = corner;
+            preview.Corner = corner;
+            foreach (NocturneSettingsOption button in cornerButtons)
+                if (button != null)
+                    button.Selected = button.Corner == corner;
+        }
+
+        private OverlaySettings ReadSettings()
+        {
+            Point location = Owner == null ? currentLocation : Owner.Location;
+            Point? customPosition = manual ? (current.CustomPosition ?? location) : (Point?)null;
+            return new OverlaySettings(manual ? current.Corner : selectedCorner, hotkey.Hotkey, moveHotkey.Hotkey,
+                modeHotkey.Hotkey, customPosition, (DisconnectAnimation)disconnectAnimation.SelectedIndex,
+                (RestoreAnimation)restoreAnimation.SelectedIndex,
+                sharedTrayOption.Checked ? TrayIconMode.Shared : TrayIconMode.Separate);
+        }
+
+        private bool ApplyCurrent()
+        {
+            savedTimer.Stop();
+            OverlaySettings updated = ReadSettings();
+            string problem = apply(updated);
+            if (problem == null)
+            {
+                current = updated;
+                shortcutWarning = null;
+                return true;
+            }
+            status.Text = problem;
+            status.ForeColor = NocturneTheme.Danger;
+            return false;
+        }
+
+        internal bool HasUnsavedChanges
+        {
+            get
+            {
+                OverlaySettings draft = ReadSettings();
+                return draft.Corner != current.Corner || draft.CustomPosition != current.CustomPosition ||
+                    draft.Hotkey != current.Hotkey || draft.MoveHotkey != current.MoveHotkey ||
+                    draft.ModeHotkey != current.ModeHotkey || draft.TrayMode != current.TrayMode ||
+                    draft.HeadsetDisconnectAnimation != current.HeadsetDisconnectAnimation ||
+                    draft.HeadsetRestoreAnimation != current.HeadsetRestoreAnimation;
+            }
+        }
+
+        private void UpdateStatus()
+        {
+            if (!ready)
+                return;
+            bool changed = HasUnsavedChanges;
+            if (!changed && savedTimer.Enabled)
+                return;
+            savedTimer.Stop();
+            save.Enabled = changed || !String.IsNullOrEmpty(shortcutWarning);
+            status.ForeColor = changed ? NocturneTheme.Muted : NocturneTheme.Danger;
+            status.Text = changed ? "Есть несохранённые изменения" : shortcutWarning ?? "";
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (updates != null)
+                    updates.Changed -= UpdateNavigation;
+                updatesTab.Dispose();
+                savedTimer.Dispose();
+                versionTooltip.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            UpdateRegion();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            UpdateRegion();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            using (var brush = new LinearGradientBrush(ClientRectangle,
+                Color.FromArgb(37, 42, 49), Color.FromArgb(20, 23, 29), 125f))
+                e.Graphics.FillRectangle(brush, ClientRectangle);
+            float scale = ClientSize.Width / (float)DesignWidth;
+            using (var brush = new SolidBrush(Color.FromArgb(37, 55, 30)))
+                NocturneTheme.FillRounded(e.Graphics, brush, Box(22, 19, 36, 36, scale), 11 * scale);
+            NocturneIcons.Draw(e.Graphics, NocturneIcon.Overlay, Box(30, 27, 20, 20, scale), NocturneTheme.Accent);
+            TextRenderer.DrawText(e.Graphics, "Настройки", TitleFont, Rect(70, 14, 300, 27, scale), NocturneTheme.Ink,
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(e.Graphics, "Peripheral Battery Overlay", SmallFont,
+                Rect(70, 39, 300, 19, scale), NocturneTheme.Muted,
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+            using (var pen = new Pen(Color.FromArgb(48, 53, 61)))
+            {
+                e.Graphics.DrawLine(pen, 0, 74 * scale, ClientSize.Width, 74 * scale);
+                e.Graphics.DrawLine(pen, 0, 612 * scale, ClientSize.Width, 612 * scale);
+                NocturneTheme.DrawRounded(e.Graphics, pen,
+                    new RectangleF(.5f, .5f, ClientSize.Width - 1.5f, ClientSize.Height - 1.5f), 18 * scale);
+            }
+        }
+
+        protected override void WndProc(ref Message message)
+        {
+            base.WndProc(ref message);
+            if (message.Msg != NcHitTestMessage || message.Result.ToInt32() != ClientArea)
+                return;
+            int raw = message.LParam.ToInt32();
+            var point = PointToClient(new Point((short)(raw & 0xffff), (short)(raw >> 16)));
+            if (point.Y < 75 * ClientSize.Width / DesignWidth)
+                message.Result = new IntPtr(CaptionArea);
+        }
+
+        private void UpdateRegion()
+        {
+            if (ClientSize.Width <= 0 || ClientSize.Height <= 0)
+                return;
+            Region previous = Region;
+            float scale = ClientSize.Width / (float)DesignWidth;
+            using (GraphicsPath path = NocturneTheme.Rounded(
+                new RectangleF(0, 0, ClientSize.Width, ClientSize.Height), 18 * scale))
+                Region = new Region(path);
+            if (previous != null)
+                previous.Dispose();
+        }
+
+        private static RectangleF Box(float x, float y, float width, float height, float scale)
+        {
+            return new RectangleF(x * scale, y * scale, width * scale, height * scale);
+        }
+
+        private static Rectangle Rect(float x, float y, float width, float height, float scale)
+        {
+            return new Rectangle((int)(x * scale), (int)(y * scale), (int)(width * scale), (int)(height * scale));
+        }
+    }
+
+    internal sealed class NocturneTrayOption : RadioButton
+    {
+        private readonly TrayIconMode mode;
+
+        public NocturneTrayOption(TrayIconMode mode)
+        {
+            this.mode = mode;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.Opaque, true);
+            Cursor = Cursors.Hand;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics graphics = e.Graphics;
+            graphics.Clear(BackColor);
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
+            using (var fill = new SolidBrush(Checked ? Color.FromArgb(29, 43, 25) : Color.FromArgb(27, 32, 38)))
+                NocturneTheme.FillRounded(graphics, fill, bounds, 10);
+            using (var border = new Pen(Focused ? NocturneTheme.Accent :
+                Checked ? Color.FromArgb(73, 104, 51) : Color.FromArgb(48, 54, 62)))
+                NocturneTheme.DrawRounded(graphics, border, bounds, 10);
+
+            float center = Height / 2f;
+            using (var outline = new Pen(Checked ? NocturneTheme.Accent : NocturneTheme.Muted, 1.15f))
+                graphics.DrawEllipse(outline, 15, center - 7, 14, 14);
+            if (Checked)
+            {
+                using (var dot = new SolidBrush(NocturneTheme.Accent))
+                    graphics.FillEllipse(dot, 19, center - 3, 6, 6);
+            }
+
+            TextRenderer.DrawText(graphics, Text, Font, new Rectangle(40, 0, Width - 112, Height),
+                NocturneTheme.Ink, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine |
+                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+            if (mode == TrayIconMode.Shared)
+                TrayIcons.DrawShared(graphics, new RectangleF(Width - 37, center - 10, 20, 20));
+            else
+            {
+                TrayIcons.DrawNumber(graphics, new RectangleF(Width - 59, center - 8, 16, 16), 58,
+                    TrayIcons.MouseNumberColor);
+                TrayIcons.DrawNumber(graphics, new RectangleF(Width - 35, center - 8, 16, 16), 40,
+                    TrayIcons.HeadsetNumberColor);
+            }
+        }
+    }
+
+    internal sealed class HotkeyBox : Control
+    {
+        private Keys hotkey;
+        private Keys lastKey;
+        private bool listening;
+
+        internal event EventHandler HotkeyChanged;
+
+        public HotkeyBox()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            Font = NocturneTheme.ActionFont;
+            AccessibleRole = AccessibleRole.Text;
+            TabStop = true;
+            Cursor = Cursors.Hand;
+        }
+
+        public Keys Hotkey
+        {
+            get { return hotkey; }
+            set
+            {
+                if (hotkey == value)
+                    return;
+                hotkey = value;
+                listening = false;
+                Text = Format(value);
+                AccessibleDescription = Text;
+                Invalidate();
+                EventHandler handler = HotkeyChanged;
+                if (handler != null)
+                    handler(this, EventArgs.Empty);
+            }
+        }
+
+        public void Record(Keys keyData)
+        {
+            if (!OverlaySettings.IsHotkey(keyData))
+                return;
+            Keys key = keyData & Keys.KeyCode;
+            Keys savedPrefix = OverlaySettings.PrefixKey(Hotkey);
+            if (key == lastKey && savedPrefix != Keys.None && GetKeyState((int)savedPrefix) < 0)
+                return;
+            Keys chord = keyData;
+            if (lastKey > Keys.XButton2 && lastKey != key && GetKeyState((int)lastKey) < 0)
+                chord = OverlaySettings.WithPrefix(keyData, lastKey);
+            Hotkey = chord;
+            lastKey = key;
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button == MouseButtons.Left)
+                Focus();
+        }
+
+        protected override void OnGotFocus(EventArgs e)
+        {
+            listening = true;
+            Invalidate();
+            base.OnGotFocus(e);
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            listening = false;
+            lastKey = Keys.None;
+            Invalidate();
+            base.OnLostFocus(e);
+        }
+
+        protected override bool ProcessCmdKey(ref Message message, Keys keyData)
+        {
+            if (keyData == Keys.Tab || keyData == (Keys.Shift | Keys.Tab) || keyData == Keys.Enter || keyData == Keys.Escape)
+                return base.ProcessCmdKey(ref message, keyData);
+            if ((message.LParam.ToInt64() & 0x40000000) == 0)
+                Record(keyData);
+            return true;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
+            using (var brush = new SolidBrush(listening ? Color.FromArgb(27, 37, 25) : Color.FromArgb(20, 24, 29)))
+                NocturneTheme.FillRounded(e.Graphics, brush, bounds, 9);
+            using (var pen = new Pen(listening ? NocturneTheme.Accent : Color.FromArgb(55, 61, 69)))
+                NocturneTheme.DrawRounded(e.Graphics, pen, bounds, 9);
+            TextRenderer.DrawText(e.Graphics, listening ? "Нажмите сочетание…" : Format(hotkey), Font,
+                new Rectangle(8, 0, Width - 16, Height), listening ? NocturneTheme.Accent : NocturneTheme.Ink,
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
+        }
+
+        private static string Format(Keys value)
+        {
+            if (value == Keys.None)
+                return "Не назначена";
+            var converter = new KeysConverter();
+            Keys prefix = OverlaySettings.PrefixKey(value);
+            Keys key = value & Keys.KeyCode;
+            Keys modifiers = value & (Keys.Control | Keys.Alt | Keys.Shift);
+            return prefix == Keys.None ? converter.ConvertToInvariantString(value) :
+                converter.ConvertToInvariantString(modifiers | prefix) + "+" + converter.ConvertToInvariantString(key);
+        }
+
+        [DllImport("user32.dll")]
+        private static extern short GetKeyState(int key);
+    }
+
+    internal abstract class NocturneSettingsClickable : Control
+    {
+        protected bool Hovered;
+        protected bool Pressed;
+
+        protected NocturneSettingsClickable()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            ForeColor = NocturneTheme.Ink;
+            AccessibleRole = AccessibleRole.PushButton;
+            TabStop = true;
+            Cursor = Cursors.Hand;
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            Hovered = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            Hovered = false;
+            Pressed = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left)
+                return;
+            Focus();
+            Pressed = true;
+            Invalidate();
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            bool click = Pressed && ClientRectangle.Contains(e.Location);
+            Pressed = false;
+            Invalidate();
+            if (click)
+                OnClick(EventArgs.Empty);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.KeyCode != Keys.Enter && e.KeyCode != Keys.Space)
+                return;
+            OnClick(EventArgs.Empty);
+            e.Handled = true;
+        }
+
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+        protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Invalidate(); }
+    }
+
+    internal sealed class NocturneSettingsNavButton : NocturneSettingsClickable
+    {
+        internal NocturneIcon Icon { get; set; }
+        private bool selected;
+        internal bool Selected
+        {
+            get { return selected; }
+            set { selected = value; AccessibleDescription = value ? "Открытый раздел" : ""; Invalidate(); }
+        }
+
+        public NocturneSettingsNavButton()
+        {
+            Font = new Font("Segoe UI Variable Text", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+            AccessibleRole = AccessibleRole.PageTab;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
+            if (Selected || Hovered || Focused)
+            {
+                using (var brush = new SolidBrush(Selected ? Color.FromArgb(31, 45, 25) : Color.FromArgb(35, 40, 47)))
+                    NocturneTheme.FillRounded(e.Graphics, brush, bounds, 10);
+                if (Selected || Focused)
+                {
+                    using (var pen = new Pen(Focused ? NocturneTheme.Accent : Color.FromArgb(46, 66, 35)))
+                        NocturneTheme.DrawRounded(e.Graphics, pen, bounds, 10);
+                }
+            }
+            NocturneIcons.Draw(e.Graphics, Icon, new RectangleF(12, (Height - 18) / 2f, 18, 18),
+                Selected ? NocturneTheme.Accent : NocturneTheme.Muted);
+            TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(40, 0, Width - 48, Height),
+                Selected ? Color.FromArgb(220, 247, 196) : NocturneTheme.Muted,
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    internal sealed class NocturneSettingsOption : NocturneSettingsClickable
+    {
+        internal bool Segment { get; set; }
+        internal OverlayCorner Corner { get; set; }
+        internal bool HasCorner { get; set; }
+        private bool selected;
+        internal bool Selected
+        {
+            get { return selected; }
+            set { selected = value; AccessibleDescription = value ? "Выбрано" : ""; Invalidate(); }
+        }
+
+        public NocturneSettingsOption()
+        {
+            Font = new Font("Segoe UI Variable Text", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            bool hasCorner = HasCorner || Segment == false;
+            var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
+            Color background = Selected ? hasCorner ? Color.FromArgb(29, 43, 25) : Color.FromArgb(51, 56, 64) :
+                Hovered ? Color.FromArgb(39, 44, 52) : hasCorner ? Color.FromArgb(27, 32, 38) : Color.Transparent;
+            if (background.A > 0)
+            {
+                using (var brush = new SolidBrush(background))
+                    NocturneTheme.FillRounded(e.Graphics, brush, bounds, Segment ? 8 : 10);
+            }
+            if (!Segment || Selected || Focused)
+            {
+                Color border = Focused ? NocturneTheme.Accent : Selected && hasCorner ? Color.FromArgb(73, 104, 51) : Color.FromArgb(48, 54, 62);
+                using (var pen = new Pen(border))
+                    NocturneTheme.DrawRounded(e.Graphics, pen, bounds, Segment ? 8 : 10);
+            }
+            Color foreground = Selected && hasCorner ? Color.FromArgb(220, 247, 196) :
+                Selected || Hovered ? NocturneTheme.Ink : NocturneTheme.Muted;
+            if (hasCorner)
+            {
+                DrawMonitor(e.Graphics, new RectangleF(11, (Height - 14) / 2f, 18, 14), Corner,
+                    Selected ? NocturneTheme.Accent : NocturneTheme.Muted);
+                TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(39, 0, Width - 47, Height), foreground,
+                    TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            }
+            else
+            {
+                TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, foreground,
+                    TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+            }
+        }
+
+        private static void DrawMonitor(Graphics graphics, RectangleF bounds, OverlayCorner corner, Color color)
+        {
+            using (var pen = new Pen(color, 1.1f))
+                graphics.DrawRectangle(pen, bounds.X, bounds.Y, bounds.Width, bounds.Height);
+            float x = corner == OverlayCorner.TopLeft || corner == OverlayCorner.BottomLeft ? bounds.X + 3 : bounds.Right - 8;
+            float y = corner == OverlayCorner.TopLeft || corner == OverlayCorner.TopRight ? bounds.Y + 3 : bounds.Bottom - 6;
+            using (var brush = new SolidBrush(color))
+                graphics.FillRectangle(brush, x, y, 5, 3);
+        }
+    }
+
+    internal sealed class NocturneSettingsIconButton : NocturneSettingsClickable
+    {
+        internal NocturneIcon Icon { get; set; }
+        public DialogResult DialogResult { get; set; }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            if (Hovered || Pressed || Focused)
+            {
+                using (var brush = new SolidBrush(Pressed ? Color.FromArgb(54, 60, 69) : Color.FromArgb(43, 49, 57)))
+                    NocturneTheme.FillRounded(e.Graphics, brush, new RectangleF(1, 1, Width - 2, Height - 2), 8);
+                if (Focused)
+                {
+                    using (var pen = new Pen(NocturneTheme.Accent))
+                        NocturneTheme.DrawRounded(e.Graphics, pen, new RectangleF(.5f, .5f, Width - 1, Height - 1), 8);
+                }
+            }
+            float size = Math.Min(18, Math.Min(Width, Height) - 10);
+            NocturneIcons.Draw(e.Graphics, Icon, new RectangleF((Width - size) / 2f, (Height - size) / 2f, size, size),
+                Hovered || Focused ? NocturneTheme.Ink : NocturneTheme.Muted);
+        }
+    }
+
+    internal sealed class NocturneSettingsGlyph : Control
+    {
+        internal NocturneIcon Icon { get; set; }
+        public NocturneSettingsGlyph()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            TabStop = false;
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            NocturneIcons.Draw(e.Graphics, Icon, ClientRectangle, ForeColor);
+        }
+    }
+
+    internal sealed class NocturneSettingsStatusDot : Control
+    {
+        internal Color Color { get; set; }
+        public NocturneSettingsStatusDot()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            TabStop = false;
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var brush = new SolidBrush(Color.FromArgb(24, Color)))
+                e.Graphics.FillEllipse(brush, -4, -4, Width + 8, Height + 8);
+            using (var brush = new SolidBrush(Color))
+                e.Graphics.FillEllipse(brush, 0, 0, Width, Height);
+        }
+    }
+
+    internal sealed class NocturneSettingsDivider : Control
+    {
+        public NocturneSettingsDivider()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            TabStop = false;
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            using (var pen = new Pen(Color.FromArgb(48, 53, 61)))
+                e.Graphics.DrawLine(pen, 0, 0, Width, 0);
+        }
+    }
+
+    internal class NocturneSettingsCard : Panel
+    {
+        internal int Radius { get; set; }
+        internal bool Dark { get; set; }
+        public NocturneSettingsCard()
+        {
+            Radius = 12;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.FromArgb(23, 27, 33);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
+            using (var brush = new SolidBrush(Dark ? Color.FromArgb(17, 21, 26) : Color.FromArgb(28, 33, 39)))
+                NocturneTheme.FillRounded(e.Graphics, brush, bounds, Radius);
+            using (var pen = new Pen(Color.FromArgb(48, 53, 61)))
+                NocturneTheme.DrawRounded(e.Graphics, pen, bounds, Radius);
+        }
+    }
+
+    internal sealed class NocturneSettingsPreview : Control
+    {
+        private OverlayCorner corner;
+        internal OverlayCorner Corner
+        {
+            get { return corner; }
+            set { corner = value; Invalidate(); }
+        }
+
+        public NocturneSettingsPreview()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            TabStop = false;
+            AccessibleRole = AccessibleRole.Graphic;
+            AccessibleName = "Предпросмотр положения оверлея";
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            float sx = Width / 470f;
+            float sy = Height / 158f;
+            using (var brush = new SolidBrush(Color.FromArgb(14, 18, 23)))
+                NocturneTheme.FillRounded(e.Graphics, brush, new RectangleF(.5f, .5f, Width - 1, Height - 1), 14 * sx);
+            using (var pen = new Pen(Color.FromArgb(45, 51, 59)))
+                NocturneTheme.DrawRounded(e.Graphics, pen, new RectangleF(.5f, .5f, Width - 1, Height - 1), 14 * sx);
+            using (var brush = new SolidBrush(Color.FromArgb(32, 53, 63, 70)))
+                for (int dotY = 14; dotY < Height - 8; dotY += Math.Max(8, (int)(14 * sy)))
+                    for (int dotX = 14; dotX < Width - 8; dotX += Math.Max(8, (int)(14 * sx)))
+                        e.Graphics.FillEllipse(brush, dotX, dotY, 1, 1);
+            TextRenderer.DrawText(e.Graphics, "Предпросмотр", NocturneTheme.SecondaryFont,
+                new Rectangle((int)(24 * sx), (int)(7 * sy), (int)(150 * sx), (int)(22 * sy)), Color.FromArgb(117, 129, 140),
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+            using (var brush = new SolidBrush(NocturneTheme.Accent))
+                e.Graphics.FillEllipse(brush, 13 * sx, 15 * sy, 5 * sx, 5 * sy);
+            TextRenderer.DrawText(e.Graphics, "Масштаб 1:1", NocturneTheme.SecondaryFont,
+                new Rectangle((int)(13 * sx), (int)(132 * sy), (int)(120 * sx), (int)(18 * sy)), Color.FromArgb(86, 98, 109),
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+
+            float overlayWidth = 132 * sx;
+            float overlayHeight = 68 * sy;
+            bool left = corner == OverlayCorner.TopLeft || corner == OverlayCorner.BottomLeft;
+            bool bottom = corner == OverlayCorner.BottomLeft || corner == OverlayCorner.BottomRight;
+            float x = left ? 19 * sx : Width - 19 * sx - overlayWidth;
+            float y = bottom ? Height - 23 * sy - overlayHeight : 31 * sy;
+            var overlay = new RectangleF(x, y, overlayWidth, overlayHeight);
+            using (var brush = new SolidBrush(Color.FromArgb(15, 19, 26)))
+                NocturneTheme.FillRounded(e.Graphics, brush, overlay, 9 * sx);
+            using (var pen = new Pen(Color.FromArgb(62, 72, 85)))
+                NocturneTheme.DrawRounded(e.Graphics, pen, overlay, 9 * sx);
+            using (var pen = new Pen(Color.FromArgb(52, 60, 71)))
+                e.Graphics.DrawLine(pen, x + 1, y + 33 * sy, x + overlayWidth - 1, y + 33 * sy);
+            NocturneIcons.Draw(e.Graphics, NocturneIcon.Headset, new RectangleF(x + 10 * sx, y + 7 * sy, 19 * sx, 19 * sy), Color.FromArgb(129, 203, 255));
+            NocturneIcons.Draw(e.Graphics, NocturneIcon.Mouse, new RectangleF(x + 12 * sx, y + 40 * sy, 17 * sx, 19 * sy), Color.FromArgb(117, 230, 169));
+            TextRenderer.DrawText(e.Graphics, "≈19 ч", NocturneTheme.SecondaryFont,
+                new Rectangle((int)(x + 44 * sx), (int)(y + 2 * sy), (int)(43 * sx), (int)(30 * sy)), Color.FromArgb(168, 218, 250),
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+            TextRenderer.DrawText(e.Graphics, "57%", NocturneTheme.DeviceFont,
+                new Rectangle((int)(x + 89 * sx), (int)(y + 2 * sy), (int)(34 * sx), (int)(30 * sy)), NocturneTheme.Ink,
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+            TextRenderer.DrawText(e.Graphics, "76%", NocturneTheme.PercentFont,
+                new Rectangle((int)(x + 80 * sx), (int)(y + 35 * sy), (int)(43 * sx), (int)(30 * sy)), NocturneTheme.Ink,
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+        }
+    }
+
+    internal sealed class NocturneSettingsAnimationPreview : Control
+    {
+        private const int OverlayWidth = 103;
+        private const int OverlayHeight = 68;
+        private static readonly Color Ink = Color.FromArgb(240, 244, 249);
+        private static readonly Font Digits = new Font("Segoe UI Semibold", 18, FontStyle.Regular, GraphicsUnit.Pixel);
+        private readonly bool restored;
+        private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 16 };
+        private readonly Stopwatch clock = new Stopwatch();
+        private DisconnectAnimation disconnect;
+        private RestoreAnimation restore;
+
+        internal DisconnectAnimation Disconnect
+        {
+            get { return disconnect; }
+            set { disconnect = value; Invalidate(); }
+        }
+        internal RestoreAnimation Restore
+        {
+            get { return restore; }
+            set { restore = value; Invalidate(); }
+        }
+
+        public NocturneSettingsAnimationPreview(bool restored)
+        {
+            this.restored = restored;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            TabStop = false;
+            AccessibleRole = AccessibleRole.Graphic;
+            AccessibleName = restored ? "Оверлей: предпросмотр восстановления связи" : "Оверлей: предпросмотр потери связи";
+            timer.Tick += delegate
+            {
+                if (clock.ElapsedMilliseconds >= HeadsetLinkVisuals.AnimationMs)
+                {
+                    timer.Stop();
+                    clock.Stop();
+                }
+                Invalidate();
+            };
+        }
+
+        internal void Play()
+        {
+            clock.Restart();
+            timer.Start();
+            Invalidate();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                timer.Dispose();
+            base.Dispose(disposing);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            var bounds = new RectangleF(.5f, .5f, Width - 1, Height - 1);
+            using (var brush = new SolidBrush(Color.FromArgb(20, 24, 29)))
+                NocturneTheme.FillRounded(e.Graphics, brush, bounds, 10);
+
+            float progress = clock.IsRunning ? Math.Min(1f, clock.ElapsedMilliseconds / (float)HeadsetLinkVisuals.AnimationMs) : 1f;
+            GraphicsState state = e.Graphics.Save();
+            e.Graphics.TranslateTransform((Width - OverlayWidth) / 2f, (Height - OverlayHeight) / 2f);
+            using (var brush = new SolidBrush(Color.FromArgb(21, 26, 34)))
+                NocturneTheme.FillRounded(e.Graphics, brush, new RectangleF(0, 0, OverlayWidth, OverlayHeight), 8);
+            using (GraphicsPath edge = NocturneTheme.Rounded(new RectangleF(1, 1, OverlayWidth - 2, OverlayHeight - 2), 8))
+            using (var border = new Pen(Color.FromArgb(62, 72, 85)))
+            {
+                e.Graphics.DrawPath(border, edge);
+                e.Graphics.DrawLine(border, 12, 34, OverlayWidth - 12, 34);
+            }
+
+            if (restored && !clock.IsRunning)
+                DrawHeadsetReading(e.Graphics);
+            else
+                HeadsetLinkVisuals.Draw(e.Graphics, OverlayWidth, !restored, progress, disconnect, restore);
+            DrawMouseReading(e.Graphics);
+            e.Graphics.Restore(state);
+        }
+
+        private static void DrawHeadsetReading(Graphics graphics)
+        {
+            Color accent = Color.FromArgb(129, 203, 255);
+            using (var pen = new Pen(accent, 1.55f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var fill = new SolidBrush(accent))
+                HeadsetLinkVisuals.DrawHeadset(graphics, pen, fill, 12);
+            DrawPercent(graphics, "57%", 0);
+        }
+
+        private static void DrawMouseReading(Graphics graphics)
+        {
+            GraphicsState state = graphics.Save();
+            graphics.TranslateTransform(0, 34);
+            Color accent = Color.FromArgb(117, 230, 169);
+            using (var pen = new Pen(accent, 1.55f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (GraphicsPath body = NocturneTheme.Rounded(new RectangleF(0, 0, 15, 23), 7.5f))
+            {
+                graphics.TranslateTransform(16.5f, 5, MatrixOrder.Prepend);
+                graphics.DrawPath(pen, body);
+                graphics.DrawLine(pen, 7.5f, 4, 7.5f, 8);
+                graphics.TranslateTransform(-16.5f, -5, MatrixOrder.Prepend);
+            }
+            DrawPercent(graphics, "76%", 0);
+            graphics.Restore(state);
+        }
+
+        private static void DrawPercent(Graphics graphics, string value, float y)
+        {
+            using (var brush = new SolidBrush(Ink))
+            using (var align = new StringFormat())
+            {
+                align.Alignment = StringAlignment.Far;
+                align.LineAlignment = StringAlignment.Center;
+                graphics.DrawString(value, Digits, brush, new RectangleF(42, y, 53, 34), align);
+            }
+        }
+    }
+
+    internal sealed class NocturneSettingsNote : Control
+    {
+        private static readonly Font NoteFont = new Font("Segoe UI Variable Text", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font TitleFont = new Font(NoteFont, FontStyle.Bold);
+        public bool FirstLineIsTitle { get; set; }
+
+        public NocturneSettingsNote()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.Opaque | ControlStyles.ResizeRedraw, true);
+            Font = NoteFont;
+            ForeColor = Color.FromArgb(208, 228, 246);
+            AccessibleRole = AccessibleRole.StaticText;
+            TabStop = false;
+        }
+
+        protected override void OnTextChanged(EventArgs e)
+        {
+            base.OnTextChanged(e);
+            AccessibleName = Text.Replace("нажмите ↺", "нажмите стрелку").Replace("Кнопка ↺", "Кнопка со стрелкой");
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            Graphics graphics = e.Graphics;
+            graphics.Clear(BackColor);
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            var bounds = new RectangleF(.5f, .5f, Width - 1, Height - 1);
+            using (var fill = new SolidBrush(Color.FromArgb(27, 42, 58)))
+                NocturneTheme.FillRounded(graphics, fill, bounds, 10);
+            using (var border = new Pen(Color.FromArgb(48, 73, 96)))
+                NocturneTheme.DrawRounded(graphics, border, bounds, 10);
+            NocturneIcons.Draw(graphics, NocturneIcon.Info, new RectangleF(12, (Height - 21) / 2f, 21, 21),
+                Color.FromArgb(132, 199, 255));
+
+            const TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine |
+                TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter;
+            string[] lines = Text.Split('\n');
+            int titleGap = FirstLineIsTitle ? 4 : 0;
+            int y = (Height - lines.Length * Font.Height - titleGap) / 2;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                var row = new Rectangle(44, y, Width - 56, Font.Height);
+                int arrow = line.IndexOf('↺');
+                if (FirstLineIsTitle && i == 0)
+                {
+                    TextRenderer.DrawText(graphics, line, TitleFont, row, ForeColor, flags);
+                    y += titleGap;
+                }
+                else if (arrow < 0)
+                    TextRenderer.DrawText(graphics, line, Font, row, ForeColor, flags);
+                else
+                {
+                    string start = line.Substring(0, arrow).TrimEnd();
+                    int x = row.X + TextRenderer.MeasureText(graphics, start, Font, row.Size, flags).Width + 4;
+                    TextRenderer.DrawText(graphics, start, Font, row, ForeColor, flags);
+                    NocturneIcons.Draw(graphics, NocturneIcon.Replay, new RectangleF(x, y + (Font.Height - 16) / 2f, 16, 16), ForeColor);
+                    var end = Rectangle.FromLTRB(x + 20, y, row.Right, row.Bottom);
+                    TextRenderer.DrawText(graphics, line.Substring(arrow + 1).TrimStart(), Font, end, ForeColor, flags);
+                }
+                y += Font.Height;
+            }
+        }
+    }
+
+    internal sealed class NocturneSettingsComboBox : ComboBox
+    {
+        private const int WmPaint = 0x000F;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PaintStruct
+        {
+            internal IntPtr Hdc;
+            internal bool Erase;
+            internal Rectangle PaintBounds;
+            internal bool Restore;
+            internal bool IncUpdate;
+            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
+            internal byte[] Reserved;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr BeginPaint(IntPtr window, out PaintStruct paint);
+
+        [DllImport("user32.dll")]
+        private static extern bool EndPaint(IntPtr window, ref PaintStruct paint);
+
+        public NocturneSettingsComboBox()
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList;
+            DrawMode = DrawMode.OwnerDrawFixed;
+            FlatStyle = FlatStyle.Flat;
+            BackColor = Color.FromArgb(32, 37, 44);
+            ForeColor = NocturneTheme.Ink;
+            Font = new Font("Segoe UI Variable Text", 14, FontStyle.Regular, GraphicsUnit.Pixel);
+            ItemHeight = 34;
+            IntegralHeight = false;
+            DropDownHeight = 82;
+        }
+
+        protected override void OnDrawItem(DrawItemEventArgs e)
+        {
+            if (e.Index < 0)
+                return;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+            using (var brush = new SolidBrush(selected ? Color.FromArgb(48, 55, 48) : BackColor))
+                e.Graphics.FillRectangle(brush, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, Items[e.Index].ToString(), Font,
+                new Rectangle(e.Bounds.X + 10, e.Bounds.Y, e.Bounds.Width - 20, e.Bounds.Height),
+                selected ? Color.FromArgb(220, 247, 196) : ForeColor,
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+        }
+
+        protected override void WndProc(ref Message message)
+        {
+            if (message.Msg == WmPaint && IsHandleCreated && Width > 0 && Height > 0)
+            {
+                var paint = new PaintStruct();
+                IntPtr hdc = BeginPaint(Handle, out paint);
+                try
+                {
+                    using (Graphics graphics = Graphics.FromHdc(hdc))
+                        PaintControl(graphics);
+                }
+                finally
+                {
+                    EndPaint(Handle, ref paint);
+                }
+                return;
+            }
+            base.WndProc(ref message);
+        }
+
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+        protected override void OnDropDownClosed(EventArgs e) { base.OnDropDownClosed(e); Invalidate(); }
+
+        private void PaintControl(Graphics graphics)
+        {
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
+            using (var brush = new SolidBrush(BackColor))
+                NocturneTheme.FillRounded(graphics, brush, bounds, 8);
+            using (var pen = new Pen(Focused ? NocturneTheme.Accent : Color.FromArgb(55, 61, 69)))
+                NocturneTheme.DrawRounded(graphics, pen, bounds, 8);
+            string text = SelectedIndex >= 0 && SelectedIndex < Items.Count ? Items[SelectedIndex].ToString() : "";
+            TextRenderer.DrawText(graphics, text, Font, new Rectangle(10, 0, Width - 42, Height), ForeColor,
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            using (var pen = new Pen(NocturneTheme.Muted, 1.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            {
+                float x = Width - 20;
+                float y = Height / 2f - 2;
+                graphics.DrawLines(pen, new[] { new PointF(x - 3, y), new PointF(x, y + 3), new PointF(x + 3, y) });
+            }
+        }
+    }
+}

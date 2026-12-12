@@ -1,0 +1,8 @@
+/dist/
+/diagnostics/
+/verification/
+/PROJECT_STATE.md
+/AGENTS.md
+*.previous
+*.dpapi
+.not-synapse-update-*

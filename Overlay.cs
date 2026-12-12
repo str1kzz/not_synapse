@@ -1,0 +1,1470 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace BarracudaOverlay
+{
+    internal static class Program
+    {
+        [STAThread]
+        private static void Main(string[] args)
+        {
+            if (UpdateInstaller.TryRunWorker(args))
+                return;
+            UpdateInstaller startup = UpdateInstaller.ReadStartup(args);
+            bool firstInstance;
+            Mutex instance;
+            using (var updateGate = new Mutex(false, UpdateInstaller.GateName))
+            {
+                if (startup == null && !UpdateInstaller.TryEnter(updateGate))
+                    return;
+                try { instance = new Mutex(true, @"Local\PeripheralBatteryOverlay", out firstInstance); }
+                finally { if (startup == null) updateGate.ReleaseMutex(); }
+            }
+            using (instance)
+            {
+                if (!firstInstance)
+                    return;
+
+                SetProcessDPIAware();
+                Application.EnableVisualStyles();
+                using (var overlay = new BatteryOverlay(startup == null ? UpdateState.Idle : startup.State))
+                {
+                    if (startup != null)
+                        overlay.Shown += delegate { overlay.BeginInvoke((Action)startup.ConfirmStartup); };
+                    Application.Run(overlay);
+                }
+            }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool SetProcessDPIAware();
+    }
+
+    internal sealed class BatteryOverlay : Form
+    {
+        private const int CompactWidth = 103;
+        private const int RuntimeMinWidth = 132;
+        private const int OverlayHeight = 68;
+        private const float ReadingRightInset = 8.5f;
+        private const float RuntimeGap = 5f;
+        private const int HotkeyMessage = 0x0312;
+        private const int ChordMessage = 0x8001;
+        private const int NcHitTestMessage = 0x0084;
+        private const int ExitSizeMoveMessage = 0x0232;
+        private const int ExtendedStyle = -20;
+        private const int Transparent = 0x20;
+        private static readonly Color Ink = Color.FromArgb(240, 244, 249);
+        private static readonly Color Muted = Color.FromArgb(164, 176, 191);
+        private static readonly Color RuntimeInk = Color.FromArgb(168, 218, 250);
+        private const string SynMusicName = "Музыка Syn";
+        private readonly CancellationTokenSource cancellation = new CancellationTokenSource();
+        private readonly System.Windows.Forms.Timer headsetLinkTimer = new System.Windows.Forms.Timer { Interval = 16 };
+        private readonly Stopwatch headsetLinkClock = new Stopwatch();
+        private readonly ContextMenuStrip menu = new ContextMenuStrip();
+        private readonly ToolStripMenuItem visibilityItem;
+        private readonly ToolStripMenuItem moveItem;
+        private readonly ToolStripMenuItem runtimeItem;
+        private readonly ToolStripMenuItem equalizerItem;
+        private readonly ToolStripMenuItem equalizerStatus = new ToolStripMenuItem { Enabled = false };
+        private readonly NocturneSynapseActionItem synapseAction = new NocturneSynapseActionItem();
+        private readonly ToolStripSeparator synapseSeparator = new ToolStripSeparator();
+        private readonly HeadsetEqualizer equalizer = new HeadsetEqualizer();
+        private readonly HeadsetPresetStore presets = HeadsetPresetStore.Load();
+        private readonly List<NocturnePresetItem> equalizerPresets = new List<NocturnePresetItem>();
+        private readonly NocturnePresetItem[] customPresetItems = new NocturnePresetItem[HeadsetPresetStore.MaximumCustomPresets];
+        private NocturneMenuSectionItem customPresetSection;
+        private NocturneActionItem createPresetItem;
+        private readonly HeadsetAutoOff autoOff = new HeadsetAutoOff();
+        private readonly HeadsetMicrophone microphone = new HeadsetMicrophone();
+        private readonly HeadsetAutoOffMenu autoOffMenu;
+#if EXPERIMENTAL_HEADSET_LIGHTING
+        private readonly ToolStripMenuItem headsetLightingItem;
+        private Task<string> headsetLightingWrite;
+#endif
+        private readonly Font digits = new Font("Segoe UI Semibold", 18, FontStyle.Regular, GraphicsUnit.Pixel);
+        private readonly Font runtimeDigits = new Font("Segoe UI Semibold", 11, FontStyle.Regular, GraphicsUnit.Pixel);
+        private readonly float runtimeHintOffset;
+        private readonly DeviceIndicator headset;
+        private readonly DeviceIndicator mouse;
+        private readonly NotifyIcon sharedTray;
+        private readonly Icon sharedTrayIcon;
+        private OverlaySettings settings = OverlaySettings.Load();
+        private Dictionary<Keys, int> registeredShortcuts = new Dictionary<Keys, int>();
+        private IntPtr hotkeyWindow;
+        private IntPtr keyboardHook;
+        private KeyboardHookProc keyboardHookProc;
+        private readonly HashSet<Keys> consumedKeys = new HashSet<Keys>();
+        private SettingsDialog settingsDialog;
+        private HeadsetEqualizerDialog equalizerDialog;
+        private NocturneAudioDialog audioDialog;
+        private Task headsetWatch;
+        private Task mouseWatch;
+        private bool canClose;
+        private bool closing;
+        private bool moveMode;
+        private bool showRuntime;
+        private bool equalizerBusy;
+        private bool synapseClosing;
+        private Task<SynapseCloseResult> synapseCloseRequest;
+        private readonly float overlayScale;
+        private int overlayWidth = CompactWidth;
+        private HeadsetLink lastKnownHeadsetLink;
+        private readonly AppUpdates updates;
+
+        public BatteryOverlay() : this(UpdateState.Idle) { }
+
+        internal BatteryOverlay(UpdateState updateState)
+        {
+#if EXPERIMENTAL_HEADSET_LIGHTING
+            updates = null;
+#else
+            updates = new AppUpdates(updateState, UpdateRestartBlocker, CloseForUpdate);
+#endif
+            runtimeHintOffset = CenteredBaseline(digits) - CenteredBaseline(runtimeDigits);
+            Text = "Peripheral Battery Overlay";
+            AccessibleName = "Заряд наушников и мыши";
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            TopMost = true;
+            Opacity = 0.94;
+            BackColor = Color.FromArgb(21, 26, 34);
+            DoubleBuffered = true;
+
+            using (Graphics display = CreateGraphics())
+                overlayScale = display.DpiX / 96f;
+            ResizeOverlay(CompactWidth);
+            PlaceOverlay();
+
+            NocturneMenuRenderer.Apply(menu);
+            menu.Items.Add(new NocturneCaptionItem());
+            headset = new DeviceIndicator("Barracuda X Chroma", NocturneIcon.Headset, TrayIcons.HeadsetNumberColor, menu, Toggle);
+            mouse = new DeviceIndicator("Мышь Bloody", NocturneIcon.Mouse, TrayIcons.MouseNumberColor, menu, Toggle);
+            sharedTrayIcon = TrayIcons.CreateShared();
+            sharedTray = CreateTray(menu, Toggle);
+            sharedTray.Icon = sharedTrayIcon;
+            sharedTray.Text = Text;
+            visibilityItem = new NocturneActionItem("Скрыть оверлей", NocturneIcon.EyeOff, delegate { Toggle(); });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(visibilityItem);
+            var runtimeAction = new NocturneActionItem("Показывать время работы Razer", NocturneIcon.Clock, delegate { ToggleRuntime(); });
+            runtimeAction.ShowCheck = true;
+            runtimeItem = runtimeAction;
+            menu.Items.Add(runtimeItem);
+            equalizerItem = new NocturneActionItem("Эквалайзер Razer", NocturneIcon.Equalizer);
+            equalizerItem.DropDownItems.Add(equalizerStatus);
+            synapseAction.Visible = synapseSeparator.Visible = false;
+            equalizerItem.DropDownItems.Add(synapseAction);
+            equalizerItem.DropDownItems.Add(synapseSeparator);
+            synapseAction.MouseDown += delegate { menu.AutoClose = equalizerItem.DropDown.AutoClose = false; };
+            synapseAction.Click += async delegate { await CloseSynapseFromMenu(); };
+            BuildEqualizerMenu();
+            equalizerItem.DropDownOpening += async delegate { await UpdateEqualizer(null); };
+            NocturneMenuRenderer.StyleDropDown(equalizerItem.DropDown, 220);
+            menu.Closed += delegate { RestoreMenuAutoClose(); ResetSynapseMenu(); };
+            equalizerItem.DropDownClosed += delegate { RestoreMenuAutoClose(); };
+            menu.Items.Add(equalizerItem);
+            autoOffMenu = new HeadsetAutoOffMenu(menu, autoOff, () => headset.Status.Link, CloseSynapseAsync, cancellation.Token);
+            menu.Items.Add(autoOffMenu);
+            menu.Items.Add(new NocturneActionItem("Микрофон и громкость…", NocturneIcon.Volume, delegate { OpenAudio(); }));
+#if EXPERIMENTAL_HEADSET_LIGHTING
+            headsetLightingItem = new NocturneActionItem("Подсветка Razer", NocturneIcon.Overlay);
+            headsetLightingItem.DropDownItems.Add("Включить", null, async delegate { await SetHeadsetLighting(true); });
+            headsetLightingItem.DropDownItems.Add("Выключить", null, async delegate { await SetHeadsetLighting(false); });
+            NocturneMenuRenderer.StyleDropDown(headsetLightingItem.DropDown, 160);
+            menu.Items.Add(headsetLightingItem);
+#endif
+            moveItem = new NocturneActionItem("Переместить оверлей", NocturneIcon.Move, delegate { SetMoveMode(!moveMode); });
+            menu.Items.Add(moveItem);
+            menu.Items.Add(new NocturneActionItem("Настройки…", NocturneIcon.Settings, delegate { OpenSettings(); }));
+            menu.Items.Add(new NocturneActionItem("Скопировать диагностику мыши", NocturneIcon.Copy, async delegate { await CopyMouseDiagnostics(); }));
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(new NocturneActionItem("Выход", NocturneIcon.Exit, delegate { Close(); }) { Danger = true });
+            ApplyTrayMode();
+
+            headsetLinkTimer.Tick += delegate
+            {
+                if (headsetLinkClock.ElapsedMilliseconds >= HeadsetLinkVisuals.AnimationMs)
+                    headsetLinkTimer.Stop();
+                Invalidate();
+            };
+            Shown += StartReading;
+            if (updates != null)
+                Shown += delegate { updates.Start(); };
+            FormClosing += StopReading;
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            hotkeyWindow = Handle;
+            TryStageShortcut(settings.Hotkey, registeredShortcuts);
+            TryStageShortcut(settings.MoveHotkey, registeredShortcuts);
+            TryStageShortcut(settings.ModeHotkey, registeredShortcuts);
+            if (HasChord(settings))
+                StartKeyboardHook();
+        }
+
+        protected override void OnHandleDestroyed(EventArgs e)
+        {
+            StopKeyboardHook();
+            foreach (int id in registeredShortcuts.Values)
+                UnregisterHotKey(hotkeyWindow, id);
+            registeredShortcuts.Clear();
+            hotkeyWindow = IntPtr.Zero;
+            base.OnHandleDestroyed(e);
+        }
+
+        protected override void WndProc(ref Message message)
+        {
+            if (message.Msg == ChordMessage)
+            {
+                if (settingsDialog == null && !cancellation.IsCancellationRequested)
+                    RunShortcut((Keys)message.LParam.ToInt32());
+                return;
+            }
+            if (message.Msg == HotkeyMessage)
+            {
+                if (!cancellation.IsCancellationRequested)
+                {
+                    int id = message.WParam.ToInt32();
+                    foreach (var binding in registeredShortcuts)
+                    {
+                        if (binding.Value != id)
+                            continue;
+                        if (settingsDialog != null)
+                            settingsDialog.CaptureRegisteredShortcut(binding.Key);
+                        else
+                            RunShortcut(binding.Key);
+                        break;
+                    }
+                }
+                return;
+            }
+            if (moveMode && message.Msg == NcHitTestMessage)
+            {
+                message.Result = new IntPtr(2);
+                return;
+            }
+            base.WndProc(ref message);
+            if (moveMode && message.Msg == ExitSizeMoveMessage)
+                SaveCurrentPosition();
+        }
+
+        private void RunShortcut(Keys shortcut)
+        {
+            if (shortcut == Keys.None)
+                return;
+            if (shortcut == settings.Hotkey)
+                Toggle();
+            else if (shortcut == settings.MoveHotkey)
+                SetMoveMode(!moveMode);
+            else if (shortcut == settings.ModeHotkey)
+                ToggleRuntime();
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                const int toolWindow = 0x80;
+                const int noActivate = 0x08000000;
+                CreateParams parameters = base.CreateParams;
+                parameters.ExStyle |= toolWindow | noActivate;
+                if (!moveMode)
+                    parameters.ExStyle |= Transparent;
+                return parameters;
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            Graphics g = e.Graphics;
+            g.ScaleTransform(ClientSize.Width / (float)overlayWidth, ClientSize.Height / (float)OverlayHeight);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+
+            using (GraphicsPath edge = RoundedRect(overlayWidth - 2, OverlayHeight - 2, 8))
+            using (var border = new Pen(moveMode ? Color.FromArgb(255, 200, 125) : Color.FromArgb(62, 72, 85), moveMode ? 2 : 1))
+            {
+                g.TranslateTransform(1, 1);
+                g.DrawPath(border, edge);
+                g.TranslateTransform(-1, -1);
+                g.DrawLine(border, 12, 34, overlayWidth - 12, 34);
+            }
+
+            DrawReading(g, headset, DeviceGlyph.Headset, 0);
+            DrawReading(g, mouse, DeviceGlyph.Mouse, 34);
+        }
+
+        private void DrawReading(Graphics g, DeviceIndicator device, DeviceGlyph glyph, int y)
+        {
+            BatteryStatus reading = device.Status;
+            if (glyph == DeviceGlyph.Headset && (reading.Link == HeadsetLink.Disconnected || headsetLinkTimer.Enabled))
+            {
+                DrawHeadsetLink(g, reading.Link == HeadsetLink.Disconnected);
+                return;
+            }
+
+            Color accent = device.DisplayColor;
+            g.TranslateTransform(0, y);
+            using (var pen = new Pen(accent, 1.55f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var fill = new SolidBrush(accent))
+            {
+                if (glyph == DeviceGlyph.Headset)
+                    DrawHeadset(g, pen, fill, 12);
+                else
+                {
+                    using (GraphicsPath body = RoundedRect(15, 23, 7.5f))
+                    {
+                        g.TranslateTransform(16.5f, 5, MatrixOrder.Prepend);
+                        g.DrawPath(pen, body);
+                        g.DrawLine(pen, 7.5f, 4, 7.5f, 8);
+                        g.TranslateTransform(-16.5f, -5, MatrixOrder.Prepend);
+                    }
+                }
+                if (reading.Charging)
+                {
+                    g.FillPolygon(fill, new[] {
+                        new PointF(39, 10), new PointF(35, 17), new PointF(38, 17),
+                        new PointF(37, 23), new PointF(42, 15), new PointF(39, 15)
+                    });
+                }
+                else if (reading.IsLastKnown)
+                {
+                    using (var history = new Pen(Muted, 1.15f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    {
+                        g.DrawEllipse(history, 36, 12, 10, 10);
+                        g.DrawLine(history, 41, 14.5f, 41, 17);
+                        g.DrawLine(history, 41, 17, 43, 18);
+                    }
+                }
+            }
+
+            string value = PercentText(reading);
+            using (var brush = new SolidBrush(reading.Percent.HasValue && !reading.IsLastKnown ? Ink : Muted))
+            using (var align = showRuntime ? StringFormat.GenericTypographic : new StringFormat())
+            {
+                align.Alignment = StringAlignment.Far;
+                align.LineAlignment = StringAlignment.Center;
+                if (!showRuntime)
+                    g.DrawString(value, digits, brush, new RectangleF(42, 0, 53, 34), align);
+                else
+                {
+                    float right = overlayWidth - ReadingRightInset;
+                    g.DrawString(value, digits, brush, new RectangleF(0, 0, right, 34), align);
+                    string runtime = glyph == DeviceGlyph.Headset ? RuntimeText(reading) : null;
+                    if (runtime != null)
+                    {
+                        float timeRight = right - MeasureReading(g, value, digits) - RuntimeGap;
+                        bool hasEstimate = reading.RemainingMinutes.HasValue;
+                        float yOffset = hasEstimate ? 0f : runtimeHintOffset;
+                        using (var timeBrush = new SolidBrush(hasEstimate ? RuntimeInk : Muted))
+                            g.DrawString(runtime, runtimeDigits, timeBrush, new RectangleF(0, yOffset, timeRight, 34), align);
+                    }
+                }
+            }
+            g.TranslateTransform(0, -y);
+        }
+
+        private void DrawHeadsetLink(Graphics g, bool disconnected)
+        {
+            float progress = headsetLinkTimer.Enabled
+                ? (float)Math.Min(1, headsetLinkClock.Elapsed.TotalMilliseconds / HeadsetLinkVisuals.AnimationMs) : 1f;
+            HeadsetLinkVisuals.Draw(g, overlayWidth, disconnected, progress,
+                settings.HeadsetDisconnectAnimation, settings.HeadsetRestoreAnimation);
+        }
+
+        private static void DrawHeadset(Graphics g, Pen pen, Brush fill, float x)
+        {
+            HeadsetLinkVisuals.DrawHeadset(g, pen, fill, x);
+        }
+
+        private static string PercentText(BatteryStatus reading)
+        {
+            return reading.Percent.HasValue ? reading.Percent.Value.ToString(CultureInfo.InvariantCulture) + "%" : "—";
+        }
+
+        private static string RuntimeText(BatteryStatus reading)
+        {
+            if (!reading.Percent.HasValue || reading.Charging || reading.Link == HeadsetLink.Disconnected)
+                return null;
+            if (!reading.RemainingMinutes.HasValue)
+                return "Замер";
+            int minutes = reading.RemainingMinutes.Value;
+            return minutes < 120 ? "≈" + minutes + " мин" : "≈" + minutes / 60 + " ч";
+        }
+
+        private static float CenteredBaseline(Font font)
+        {
+            FontFamily family = font.FontFamily;
+            float baseline = family.GetCellAscent(font.Style) - family.GetLineSpacing(font.Style) / 2f;
+            return font.Size * baseline / family.GetEmHeight(font.Style);
+        }
+
+        private static float MeasureReading(Graphics graphics, string text, Font font)
+        {
+            using (var format = StringFormat.GenericTypographic)
+                return graphics.MeasureString(text, font, PointF.Empty, format).Width;
+        }
+
+        private void ResizeOverlay(int width)
+        {
+            var size = new Size((int)Math.Round(width * overlayScale), (int)Math.Round(OverlayHeight * overlayScale));
+            if (overlayWidth == width && ClientSize == size)
+                return;
+            overlayWidth = width;
+            ClientSize = size;
+            using (GraphicsPath path = RoundedRect(size.Width, size.Height, 8 * overlayScale))
+                Region = new Region(path);
+        }
+
+        private void UpdateOverlaySize()
+        {
+            if (!showRuntime)
+            {
+                ResizeOverlay(CompactWidth);
+                return;
+            }
+
+            int width = RuntimeMinWidth;
+            BatteryStatus reading = headset.Status;
+            string runtime = RuntimeText(reading);
+            if (runtime != null)
+            {
+                using (Graphics graphics = CreateGraphics())
+                {
+                    float contentWidth = MeasureReading(graphics, runtime, runtimeDigits) +
+                        MeasureReading(graphics, PercentText(reading), digits);
+                    width = Math.Max(width, (int)Math.Ceiling(40 + contentWidth + RuntimeGap + ReadingRightInset));
+                }
+            }
+            ResizeOverlay(width);
+        }
+
+        private void ToggleRuntime()
+        {
+            showRuntime = !showRuntime;
+            runtimeItem.Checked = showRuntime;
+            UpdateOverlaySize();
+            if (!moveMode)
+                PlaceOverlay();
+            Invalidate();
+        }
+
+        private void StartReading(object sender, EventArgs e)
+        {
+            var headsetProgress = new Progress<BatteryStatus>(reading => SetReading(headset, reading));
+            var mouseProgress = new Progress<BatteryStatus>(reading => SetReading(mouse, reading));
+            IProgress<bool?> microphoneProgress = new Progress<bool?>(reading =>
+            {
+                if (!IsDisposed && !Disposing && !cancellation.IsCancellationRequested)
+                {
+                    headset.UpdateMicrophone(microphone.Muted);
+                    if (audioDialog != null)
+                        audioDialog.RefreshHeadset();
+                }
+            });
+            microphone.HardwareMuteChanged += delegate { microphoneProgress.Report(microphone.Muted); };
+            CancellationToken token = cancellation.Token;
+            headsetWatch = Task.Run(() => Battery.Watch(headsetProgress, equalizer, autoOff, microphone, token));
+            mouseWatch = Task.Run(() => MouseCharge.Watch(mouseProgress, token));
+        }
+
+        private void SetReading(DeviceIndicator device, BatteryStatus reading)
+        {
+            if (IsDisposed || Disposing || cancellation.IsCancellationRequested)
+                return;
+            BatteryStatus previous = device.Status;
+            if (!device.Update(reading))
+                return;
+
+            if (device == headset)
+            {
+                if (audioDialog != null && previous.Link != reading.Link)
+                    audioDialog.RefreshHeadset();
+                autoOffMenu.ObserveLink(previous.Link, reading.Link);
+                bool linkChanged = reading.Link != lastKnownHeadsetLink;
+                bool lostLink = linkChanged && reading.Link == HeadsetLink.Disconnected &&
+                    (lastKnownHeadsetLink == HeadsetLink.Connected || previous.Percent.HasValue);
+                bool restoredLink = reading.Link == HeadsetLink.Connected && lastKnownHeadsetLink == HeadsetLink.Disconnected;
+                if (lostLink || restoredLink)
+                {
+                    headsetLinkClock.Restart();
+                    headsetLinkTimer.Start();
+                }
+                else if (linkChanged || reading.Link == HeadsetLink.Unknown)
+                    headsetLinkTimer.Stop();
+                if (reading.Link != HeadsetLink.Unknown)
+                    lastKnownHeadsetLink = reading.Link;
+                if (showRuntime)
+                    UpdateOverlaySize();
+            }
+
+            AccessibleDescription = headset.Description + ". " + mouse.Description;
+            if (!moveMode)
+                PlaceOverlay();
+            Invalidate();
+        }
+
+        private void BuildEqualizerMenu()
+        {
+            equalizerItem.DropDownItems.Add(new NocturneMenuSectionItem("Эквалайзер Razer", "10 полос", NocturneIcon.Equalizer));
+            equalizerItem.DropDownItems.Add(new ToolStripSeparator());
+            equalizerItem.DropDownItems.Add(new NocturneMenuSectionItem("Встроенные"));
+            AddBuiltInEqualizerPreset("game", "Game", NocturneIcon.Game, HeadsetEqPreset.Game);
+            AddBuiltInEqualizerPreset("music", "Music", NocturneIcon.Music, HeadsetEqPreset.Music);
+            AddBuiltInEqualizerPreset("movie", "Movie", NocturneIcon.Movie, HeadsetEqPreset.Movie);
+            AddBuiltInEqualizerPreset("syn", SynMusicName, NocturneIcon.Music, HeadsetEqPreset.Custom);
+            equalizerItem.DropDownItems.Add(new ToolStripSeparator());
+            customPresetSection = new NocturneMenuSectionItem("Мои пресеты", "0 / 2");
+            equalizerItem.DropDownItems.Add(customPresetSection);
+            for (int i = 0; i < customPresetItems.Length; i++)
+            {
+                int slot = i;
+                var item = new NocturnePresetItem(String.Empty, NocturneIcon.Star, NocturneIcon.Pencil) {
+                    Tag = "custom:" + i.ToString(CultureInfo.InvariantCulture), Visible = false
+                };
+                item.Click += async delegate { await ApplyCustomPreset(slot); };
+                item.SecondaryClick += delegate { OpenCustomPresetEditor(slot); };
+                customPresetItems[i] = item;
+                equalizerPresets.Add(item);
+                equalizerItem.DropDownItems.Add(item);
+            }
+            createPresetItem = new NocturneActionItem("Создать пресет", NocturneIcon.Plus,
+                delegate { OpenEqualizerEditor(String.Empty, new sbyte[HeadsetEqualizer.BandCount], false, -1); });
+            equalizerItem.DropDownItems.Add(createPresetItem);
+            RefreshCustomPresetMenu();
+        }
+
+        private void AddBuiltInEqualizerPreset(string key, string name, NocturneIcon icon, HeadsetEqPreset preset)
+        {
+            sbyte[] curve = preset == HeadsetEqPreset.Custom ?
+                HeadsetPresetStore.BuiltInCurve(HeadsetEqPreset.Music) : HeadsetPresetStore.BuiltInCurve(preset);
+            var item = new NocturnePresetItem(name, icon, NocturneIcon.Eye) { Tag = key };
+            item.Click += async delegate
+            {
+                if (key == "syn")
+                    await UpdateEqualizer(HeadsetEqPreset.Custom, curve, "syn");
+                else
+                    await UpdateEqualizer(preset);
+            };
+            item.SecondaryClick += delegate { OpenEqualizerEditor(name, curve, true, -1); };
+            equalizerPresets.Add(item);
+            equalizerItem.DropDownItems.Add(item);
+        }
+
+        private void RefreshCustomPresetMenu()
+        {
+            customPresetSection.TrailingText = presets.Count + " / " + HeadsetPresetStore.MaximumCustomPresets;
+            for (int i = 0; i < customPresetItems.Length; i++)
+            {
+                customPresetItems[i].Visible = i < presets.Count;
+                if (i < presets.Count)
+                    customPresetItems[i].Text = presets.Get(i).Name;
+            }
+            createPresetItem.Enabled = presets.Count < HeadsetPresetStore.MaximumCustomPresets;
+            createPresetItem.Text = createPresetItem.Enabled ? "Создать пресет" : "Оба слота заняты";
+        }
+
+        private async Task ApplyCustomPreset(int slot)
+        {
+            if (slot < 0 || slot >= presets.Count)
+                return;
+            await UpdateEqualizer(HeadsetEqPreset.Custom, presets.Get(slot).Curve,
+                "custom:" + slot.ToString(CultureInfo.InvariantCulture));
+        }
+
+        private void OpenCustomPresetEditor(int slot)
+        {
+            if (slot < 0 || slot >= presets.Count)
+                return;
+            HeadsetCustomPreset preset = presets.Get(slot);
+            OpenEqualizerEditor(preset.Name, preset.Curve, false, slot);
+        }
+
+        private async Task UpdateEqualizer(HeadsetEqPreset? desired, sbyte[] curve = null, string localProfile = null)
+        {
+            if (equalizerBusy || equalizerDialog != null || cancellation.IsCancellationRequested)
+                return;
+
+            string unavailable = EqualizerUnavailable();
+            if (unavailable != null)
+            {
+                SetEqualizerMenu(null, unavailable, false);
+                if (desired.HasValue)
+                    MessageBox.Show(unavailable, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            equalizerBusy = true;
+            SetEqualizerMenu(null, desired.HasValue ? "Применение пресета…" : "Чтение пресета…", false);
+            HeadsetEqualizer.Snapshot snapshot = await equalizer.RequestAsync(desired, cancellation.Token,
+                includeCurve: curve != null, curve: curve);
+            HeadsetEqPreset? confirmed = snapshot == null ? null : snapshot.Preset;
+            equalizerBusy = false;
+            if (IsDisposed || Disposing || cancellation.IsCancellationRequested)
+                return;
+
+            bool curveConfirmed = curve == null || snapshot != null && snapshot.Curve != null && snapshot.Curve.SequenceEqual(curve);
+            bool requestConfirmed = !desired.HasValue || confirmed == desired && curveConfirmed;
+            unavailable = EqualizerUnavailable();
+            string status = unavailable ?? (!confirmed.HasValue ? "Гарнитура не подтвердила пресет" :
+                !curveConfirmed ? "Гарнитура не подтвердила кривую" : null);
+            if (desired.HasValue && requestConfirmed && unavailable == null)
+            {
+                try
+                {
+                    presets.SetActiveProfile(desired.Value == HeadsetEqPreset.Custom ? localProfile : null);
+                }
+                catch (Exception error)
+                {
+                    MessageBox.Show("Пресет применён, но выбор не сохранён: " + error.Message, Text,
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+            SetEqualizerMenu(unavailable == null && requestConfirmed ? confirmed : null, status, unavailable == null);
+            if (desired.HasValue && (unavailable != null || !requestConfirmed))
+                MessageBox.Show(status ?? "Гарнитура не подтвердила изменение.", Text,
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        private int SaveEqualizerPreset(int slot, string name, sbyte[] curve)
+        {
+            int savedSlot = presets.Save(slot, name, curve);
+            RefreshCustomPresetMenu();
+            return savedSlot;
+        }
+
+        private void DeleteEqualizerPreset(int slot)
+        {
+            presets.Remove(slot);
+            RefreshCustomPresetMenu();
+        }
+
+        private void EqualizerPresetApplied(int slot)
+        {
+            try { presets.SetActiveProfile("custom:" + slot.ToString(CultureInfo.InvariantCulture)); }
+            catch (Exception error)
+            {
+                MessageBox.Show("Пресет применён, но выбор не сохранён: " + error.Message, Text,
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            RefreshCustomPresetMenu();
+            SetEqualizerMenu(HeadsetEqPreset.Custom, null, EqualizerUnavailable() == null);
+        }
+
+        private void OpenEqualizerEditor(string presetName, sbyte[] presetCurve, bool readOnly, int presetSlot)
+        {
+            if ((equalizerBusy && !readOnly) || equalizerDialog != null || cancellation.IsCancellationRequested)
+                return;
+
+            using (var dialog = new HeadsetEqualizerDialog(curve =>
+                equalizer.RequestAsync(curve == null ? (HeadsetEqPreset?)null : HeadsetEqPreset.Custom,
+                    cancellation.Token, includeCurve: true, curve: curve),
+                () => equalizerBusy ? "Дождитесь ответа гарнитуры" : EqualizerUnavailable(), presetName, presetCurve,
+                () => headset.Status, CloseSynapseAsync, readOnly, presetSlot,
+                SaveEqualizerPreset, DeleteEqualizerPreset, EqualizerPresetApplied))
+            {
+                equalizerDialog = dialog;
+                try { dialog.ShowDialog(this); }
+                finally { equalizerDialog = null; }
+            }
+        }
+
+        private string EqualizerUnavailable()
+        {
+            if (Battery.SynapseRunning())
+                return "Закройте Razer Synapse";
+            if (headset.Status.Link != HeadsetLink.Connected)
+                return "Подключите наушники через USB-приёмник 2,4 ГГц";
+            return null;
+        }
+
+        private void SetEqualizerMenu(HeadsetEqPreset? active, string status, bool choicesEnabled)
+        {
+            bool blocked = status == "Закройте Razer Synapse";
+            if (blocked)
+            {
+                if (!synapseClosing && synapseAction.State != NocturneSynapseState.Error)
+                    ShowSynapseAction(NocturneSynapseState.Action, "Закрыть Synapse", "Пресеты станут доступны", true);
+                synapseAction.Visible = synapseSeparator.Visible = true;
+            }
+            else if (synapseAction.State != NocturneSynapseState.Success && !synapseClosing)
+                synapseAction.Visible = synapseSeparator.Visible = false;
+
+            if (synapseAction.Available)
+            {
+                if (equalizerItem.DropDownItems.Contains(equalizerStatus))
+                    equalizerItem.DropDownItems.Remove(equalizerStatus);
+            }
+            else if (status != null && !equalizerItem.DropDownItems.Contains(equalizerStatus))
+                equalizerItem.DropDownItems.Insert(0, equalizerStatus);
+            equalizerStatus.Text = status ?? String.Empty;
+            equalizerStatus.Available = status != null && !synapseAction.Available;
+            foreach (NocturnePresetItem item in equalizerPresets)
+            {
+                string key = (string)item.Tag;
+                if (key == "game" || key == "music" || key == "movie")
+                {
+                    HeadsetEqPreset preset = key == "game" ? HeadsetEqPreset.Game : key == "music" ? HeadsetEqPreset.Music : HeadsetEqPreset.Movie;
+                    item.Checked = active == preset;
+                }
+                else
+                    item.Checked = active == HeadsetEqPreset.Custom && presets.ActiveProfile == key;
+                item.ApplyEnabled = choicesEnabled;
+                item.Invalidate();
+            }
+        }
+
+        private void ShowSynapseAction(NocturneSynapseState state, string title, string detail, bool enabled)
+        {
+            synapseAction.State = state;
+            synapseAction.Text = title;
+            synapseAction.Detail = detail;
+            synapseAction.Enabled = enabled;
+            synapseAction.Visible = synapseSeparator.Visible = true;
+            equalizerStatus.Available = false;
+        }
+
+        private async Task CloseSynapseFromMenu()
+        {
+            if (synapseClosing || equalizerBusy || cancellation.IsCancellationRequested)
+                return;
+            synapseClosing = equalizerBusy = true;
+            menu.AutoClose = equalizerItem.DropDown.AutoClose = false;
+            ShowSynapseAction(NocturneSynapseState.Closing, "Закрываем Synapse…", "Ждём завершения процесса", false);
+            SetEqualizerMenu(null, "Закройте Razer Synapse", false);
+
+            SynapseCloseResult result = await CloseSynapseAsync();
+            synapseClosing = equalizerBusy = false;
+            if (!IsDisposed && !Disposing)
+                BeginInvoke((Action)RestoreMenuAutoClose);
+            if (IsDisposed || Disposing || cancellation.IsCancellationRequested)
+                return;
+
+            if (result.Success)
+            {
+                ShowSynapseAction(NocturneSynapseState.Success, result.Title, result.Detail, false);
+                await UpdateEqualizer(null);
+            }
+            else
+            {
+                ShowSynapseAction(NocturneSynapseState.Error, result.Title, result.Detail, true);
+                SetEqualizerMenu(null, "Закройте Razer Synapse", false);
+            }
+        }
+
+        private async Task<SynapseCloseResult> CloseSynapseAsync()
+        {
+            if (synapseCloseRequest != null)
+                return await synapseCloseRequest;
+            try
+            {
+                synapseCloseRequest = CloseSynapseCore();
+                return await synapseCloseRequest;
+            }
+            finally { synapseCloseRequest = null; }
+        }
+
+        private async Task<SynapseCloseResult> CloseSynapseCore()
+        {
+            try { return await SynapseCloser.CloseAsync(cancellation.Token); }
+            catch (Exception error)
+            {
+                return new SynapseCloseResult(false, "Synapse ещё запущен",
+                    "Не удалось закрыть автоматически: " + error.Message);
+            }
+        }
+
+        private void RestoreMenuAutoClose()
+        {
+            menu.AutoClose = equalizerItem.DropDown.AutoClose = true;
+        }
+
+        private void ResetSynapseMenu()
+        {
+            if (synapseClosing)
+                return;
+            synapseAction.State = NocturneSynapseState.Action;
+            synapseAction.Visible = synapseSeparator.Visible = false;
+        }
+
+#if EXPERIMENTAL_HEADSET_LIGHTING
+        private async Task SetHeadsetLighting(bool enabled)
+        {
+            if (headsetLightingWrite != null || cancellation.IsCancellationRequested)
+                return;
+            if (headset.Status.Link != HeadsetLink.Connected)
+            {
+                MessageBox.Show("Дождитесь подключения наушников Barracuda X Chroma к USB-приёмнику 2,4 ГГц.", Text,
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            headsetLightingItem.Enabled = false;
+            CancellationToken token = cancellation.Token;
+            headsetLightingWrite = Task.Run(() => HeadsetLighting.SetEnabled(enabled, token));
+            string error = await headsetLightingWrite;
+            headsetLightingWrite = null;
+            if (IsDisposed || Disposing || cancellation.IsCancellationRequested)
+                return;
+
+            headsetLightingItem.Enabled = true;
+            if (error != null)
+                MessageBox.Show(error, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+#endif
+
+        private async Task CopyMouseDiagnostics()
+        {
+            try
+            {
+                CancellationToken token = cancellation.Token;
+                string devices = await Task.Run(() => MouseCharge.DescribeReceivers(token));
+                if (IsDisposed || Disposing || cancellation.IsCancellationRequested)
+                    return;
+
+                Clipboard.SetText(mouse.Description + Environment.NewLine + devices);
+                MessageBox.Show("Диагностика мыши скопирована в буфер обмена.", Text,
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (ExternalException)
+            {
+                if (!IsDisposed && !Disposing && !cancellation.IsCancellationRequested)
+                    MessageBox.Show("Не удалось скопировать диагностику мыши.", Text,
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private async void StopReading(object sender, FormClosingEventArgs e)
+        {
+            if (canClose || mouseWatch == null)
+                return;
+
+            if (e.CloseReason == CloseReason.WindowsShutDown)
+            {
+                cancellation.Cancel();
+                return;
+            }
+
+            e.Cancel = true;
+            if (closing || cancellation.IsCancellationRequested)
+                return;
+            closing = true;
+            if (audioDialog != null)
+                audioDialog.Close();
+            microphone.SetTestLevel(null);
+            await microphone.WaitForRestoreAsync();
+            cancellation.Cancel();
+            await Task.Yield();
+            await Task.WhenAll(headsetWatch, mouseWatch);
+#if EXPERIMENTAL_HEADSET_LIGHTING
+            if (headsetLightingWrite != null)
+                await headsetLightingWrite;
+#endif
+            canClose = true;
+            if (!IsDisposed)
+                Close();
+        }
+
+        private void PlaceOverlay()
+        {
+            Point location = settings.Locate(Screen.PrimaryScreen.WorkingArea, Size);
+            if (Location != location)
+                Location = location;
+        }
+
+        private void SetMoveMode(bool enabled)
+        {
+            if (moveMode == enabled || cancellation.IsCancellationRequested)
+                return;
+            if (enabled && !Visible)
+                Toggle();
+
+            moveMode = enabled;
+            int style = GetWindowLong(Handle, ExtendedStyle);
+            SetWindowLong(Handle, ExtendedStyle, enabled ? style & ~Transparent : style | Transparent);
+            moveItem.Checked = enabled;
+            moveItem.Text = enabled ? "Завершить перемещение" : "Переместить оверлей";
+            Cursor = enabled ? Cursors.SizeAll : Cursors.Default;
+            if (!enabled)
+                PlaceOverlay();
+            Invalidate();
+        }
+
+        private void SaveCurrentPosition()
+        {
+            var desired = new OverlaySettings(settings.Corner, settings.Hotkey, settings.MoveHotkey,
+                settings.ModeHotkey, Location, settings.HeadsetDisconnectAnimation, settings.HeadsetRestoreAnimation,
+                settings.TrayMode);
+            Point location = desired.Locate(Screen.PrimaryScreen.WorkingArea, Size);
+            Location = location;
+            settings = new OverlaySettings(settings.Corner, settings.Hotkey, settings.MoveHotkey,
+                settings.ModeHotkey, location, settings.HeadsetDisconnectAnimation, settings.HeadsetRestoreAnimation,
+                settings.TrayMode);
+            try { settings.Save(); }
+            catch (IOException)
+            {
+                MessageBox.Show("Положение изменено, но не удалось сохранить его в настройках.", Text,
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                MessageBox.Show("Положение изменено, но нет доступа к файлу настроек.", Text,
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void OpenSettings()
+        {
+            if (settingsDialog != null || cancellation.IsCancellationRequested)
+                return;
+            string warning = null;
+            if (!ShortcutAvailable(settings.Hotkey))
+                warning = "Сочетание для показа и скрытия сейчас недоступно.";
+            if (!ShortcutAvailable(settings.MoveHotkey))
+                warning = (warning == null ? "" : warning + Environment.NewLine) +
+                    "Сочетание для перемещения сейчас недоступно.";
+            if (!ShortcutAvailable(settings.ModeHotkey))
+                warning = (warning == null ? "" : warning + Environment.NewLine) +
+                    "Сочетание для переключения режима сейчас недоступно.";
+
+            try
+            {
+                using (var dialog = new SettingsDialog(settings, Location, warning, ApplySettings,
+                    delegate { SetMoveMode(true); }, updates))
+                {
+                    settingsDialog = dialog;
+                    dialog.ShowDialog(this);
+                }
+            }
+            finally
+            {
+                settingsDialog = null;
+            }
+        }
+
+        private string UpdateRestartBlocker()
+        {
+            if (settingsDialog != null && settingsDialog.HasUnsavedChanges)
+                return "Сохраните изменения перед обновлением.";
+            if (audioDialog != null || equalizerDialog != null)
+                return "Закройте окно звука или эквалайзера и повторите установку.";
+            if (microphone.HasChanges)
+                return "Дождитесь восстановления настроек прослушивания и повторите установку.";
+            if (closing || cancellation.IsCancellationRequested)
+                return "Оверлей завершает работу. Повторите установку после запуска.";
+            return null;
+        }
+
+        private void CloseForUpdate()
+        {
+            if (settingsDialog != null)
+                settingsDialog.Close();
+            BeginInvoke((Action)Close);
+        }
+
+        private void OpenAudio()
+        {
+            if (closing || cancellation.IsCancellationRequested)
+                return;
+            if (audioDialog == null)
+            {
+                audioDialog = new NocturneAudioDialog(microphone, () => headset.Status.Link);
+                audioDialog.FormClosed += delegate { audioDialog = null; };
+                audioDialog.Show();
+            }
+            audioDialog.Activate();
+        }
+
+        private string ApplySettings(OverlaySettings updated)
+        {
+            if (updated.Hotkey != Keys.None && updated.Hotkey == updated.MoveHotkey)
+                return "Для показа и перемещения нужны разные сочетания.";
+            if (updated.ModeHotkey != Keys.None &&
+                (updated.ModeHotkey == updated.Hotkey || updated.ModeHotkey == updated.MoveHotkey))
+                return "Для переключения режима нужно отдельное сочетание.";
+
+            var nextShortcuts = new Dictionary<Keys, int>();
+            bool hadKeyboardHook = keyboardHook != IntPtr.Zero;
+            try
+            {
+                if (!TryStageShortcut(updated.Hotkey, nextShortcuts))
+                    return "Сочетание для показа и скрытия занято или недоступно.";
+                if (!TryStageShortcut(updated.MoveHotkey, nextShortcuts))
+                    return "Сочетание для перемещения занято или недоступно.";
+                if (!TryStageShortcut(updated.ModeHotkey, nextShortcuts))
+                    return "Сочетание для переключения режима занято или недоступно.";
+                if (HasChord(updated) && !StartKeyboardHook())
+                    return "Windows не приняла сочетание с двумя обычными клавишами.";
+                updated.Save();
+                ReleaseUnusedShortcuts(registeredShortcuts, nextShortcuts);
+                registeredShortcuts = nextShortcuts;
+            }
+            catch (IOException)
+            {
+                return "Не удалось сохранить настройки.";
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return "Нет доступа к файлу настроек.";
+            }
+            finally
+            {
+                if (nextShortcuts != registeredShortcuts)
+                {
+                    ReleaseUnusedShortcuts(nextShortcuts, registeredShortcuts);
+                    if (!hadKeyboardHook)
+                        StopKeyboardHook();
+                }
+            }
+
+            settings = updated;
+            ApplyTrayMode();
+            if (!HasChord(settings))
+                StopKeyboardHook();
+            PlaceOverlay();
+            return null;
+        }
+
+        private void ApplyTrayMode()
+        {
+            bool useShared = settings.TrayMode == TrayIconMode.Shared;
+            headset.TrayVisible = !useShared;
+            mouse.TrayVisible = !useShared;
+            sharedTray.Visible = useShared;
+        }
+
+        private static NotifyIcon CreateTray(ContextMenuStrip menu, Action toggle)
+        {
+            var tray = new NotifyIcon { ContextMenuStrip = menu };
+            tray.MouseClick += delegate(object sender, MouseEventArgs e)
+            {
+                if (e.Button == MouseButtons.Left)
+                    toggle();
+            };
+            return tray;
+        }
+
+        private bool TryStageShortcut(Keys shortcut, Dictionary<Keys, int> nextShortcuts)
+        {
+            if (shortcut == Keys.None || OverlaySettings.PrefixKey(shortcut) != Keys.None || nextShortcuts.ContainsKey(shortcut))
+                return true;
+
+            int id;
+            if (!registeredShortcuts.TryGetValue(shortcut, out id))
+            {
+                // Keep the current bindings active until the new settings have been saved.
+                id = 1;
+                while (registeredShortcuts.ContainsValue(id) || nextShortcuts.ContainsValue(id))
+                    id++;
+                if (!RegisterShortcut(hotkeyWindow, id, shortcut))
+                    return false;
+            }
+            nextShortcuts.Add(shortcut, id);
+            return true;
+        }
+
+        private bool ShortcutAvailable(Keys shortcut)
+        {
+            return shortcut == Keys.None || (OverlaySettings.PrefixKey(shortcut) != Keys.None
+                ? keyboardHook != IntPtr.Zero : registeredShortcuts.ContainsKey(shortcut));
+        }
+
+        private static bool HasChord(OverlaySettings configuration)
+        {
+            return OverlaySettings.PrefixKey(configuration.Hotkey) != Keys.None ||
+                OverlaySettings.PrefixKey(configuration.MoveHotkey) != Keys.None ||
+                OverlaySettings.PrefixKey(configuration.ModeHotkey) != Keys.None;
+        }
+
+        private bool StartKeyboardHook()
+        {
+            if (keyboardHook == IntPtr.Zero)
+            {
+                const int lowLevelKeyboard = 13;
+                keyboardHookProc = HandleKeyboard;
+                keyboardHook = SetWindowsHookEx(lowLevelKeyboard, keyboardHookProc, GetModuleHandle(null), 0);
+            }
+            return keyboardHook != IntPtr.Zero;
+        }
+
+        private void StopKeyboardHook()
+        {
+            if (keyboardHook != IntPtr.Zero)
+                UnhookWindowsHookEx(keyboardHook);
+            keyboardHook = IntPtr.Zero;
+            consumedKeys.Clear();
+        }
+
+        private IntPtr HandleKeyboard(int code, IntPtr message, IntPtr data)
+        {
+            if (code == 0)
+            {
+                Keys key = (Keys)Marshal.ReadInt32(data);
+                bool released = (Marshal.ReadInt32(data, 8) & 0x80) != 0;
+                if (consumedKeys.Contains(key))
+                {
+                    if (released)
+                        consumedKeys.Remove(key);
+                    return new IntPtr(1);
+                }
+                if (!released && settingsDialog == null && !cancellation.IsCancellationRequested)
+                {
+                    Keys shortcut = MatchesChord(settings.MoveHotkey, key) ? settings.MoveHotkey
+                        : MatchesChord(settings.Hotkey, key) ? settings.Hotkey
+                        : MatchesChord(settings.ModeHotkey, key) ? settings.ModeHotkey : Keys.None;
+                    if (shortcut != Keys.None && !IsKeyPressed(key) &&
+                        PostMessage(hotkeyWindow, ChordMessage, IntPtr.Zero, new IntPtr((int)shortcut)))
+                    {
+                        consumedKeys.Add(key);
+                        return new IntPtr(1);
+                    }
+                }
+            }
+            return CallNextHookEx(keyboardHook, code, message, data);
+        }
+
+        private static bool MatchesChord(Keys shortcut, Keys key)
+        {
+            Keys prefix = OverlaySettings.PrefixKey(shortcut);
+            return prefix != Keys.None && (shortcut & Keys.KeyCode) == key && IsKeyPressed(prefix) &&
+                IsKeyPressed(Keys.ControlKey) == ((shortcut & Keys.Control) != 0) &&
+                IsKeyPressed(Keys.ShiftKey) == ((shortcut & Keys.Shift) != 0) &&
+                IsKeyPressed(Keys.Menu) == ((shortcut & Keys.Alt) != 0) &&
+                !IsKeyPressed(Keys.LWin) && !IsKeyPressed(Keys.RWin);
+        }
+
+        private static bool IsKeyPressed(Keys key) { return GetAsyncKeyState((int)key) < 0; }
+
+        private delegate IntPtr KeyboardHookProc(int code, IntPtr message, IntPtr data);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SetWindowsHookEx(int type, KeyboardHookProc callback, IntPtr module, uint thread);
+
+        [DllImport("user32.dll")]
+        private static extern bool UnhookWindowsHookEx(IntPtr hook);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr message, IntPtr data);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr GetModuleHandle(string name);
+
+        [DllImport("user32.dll")]
+        private static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(int key);
+
+        private void ReleaseUnusedShortcuts(Dictionary<Keys, int> shortcuts, Dictionary<Keys, int> keep)
+        {
+            foreach (var binding in shortcuts)
+                if (!keep.ContainsKey(binding.Key))
+                    UnregisterHotKey(hotkeyWindow, binding.Value);
+        }
+
+        private static bool RegisterShortcut(IntPtr window, int id, Keys hotkey)
+        {
+            uint modifiers = 0x4000; // MOD_NOREPEAT
+            if ((hotkey & Keys.Alt) != 0)
+                modifiers |= 0x0001;
+            if ((hotkey & Keys.Control) != 0)
+                modifiers |= 0x0002;
+            if ((hotkey & Keys.Shift) != 0)
+                modifiers |= 0x0004;
+            return RegisterHotKey(window, id, modifiers, (uint)(hotkey & Keys.KeyCode));
+        }
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool UnregisterHotKey(IntPtr window, int id);
+
+        [DllImport("user32.dll")]
+        private static extern int GetWindowLong(IntPtr window, int index);
+
+        [DllImport("user32.dll")]
+        private static extern int SetWindowLong(IntPtr window, int index, int value);
+
+        private void Toggle()
+        {
+            if (Visible)
+                Hide();
+            else
+            {
+                PlaceOverlay();
+                Show();
+            }
+            visibilityItem.Text = Visible ? "Скрыть оверлей" : "Показать оверлей";
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && !IsDisposed)
+            {
+                if (updates != null)
+                    updates.Dispose();
+                if (audioDialog != null)
+                    audioDialog.Dispose();
+                headsetLinkTimer.Dispose();
+                headset.Dispose();
+                mouse.Dispose();
+                sharedTray.Dispose();
+                sharedTrayIcon.Dispose();
+                menu.Dispose();
+                digits.Dispose();
+                runtimeDigits.Dispose();
+                if (mouseWatch == null || (mouseWatch.IsCompleted && headsetWatch.IsCompleted))
+                    cancellation.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        private static GraphicsPath RoundedRect(float width, float height, float radius)
+        {
+            float diameter = radius * 2;
+            var path = new GraphicsPath();
+            path.AddArc(0, 0, diameter, diameter, 180, 90);
+            path.AddArc(width - diameter, 0, diameter, diameter, 270, 90);
+            path.AddArc(width - diameter, height - diameter, diameter, diameter, 0, 90);
+            path.AddArc(0, height - diameter, diameter, diameter, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        private enum DeviceGlyph { Headset, Mouse }
+
+        private sealed class DeviceIndicator : IDisposable
+        {
+            private readonly string name;
+            private readonly Color accent;
+            private readonly NotifyIcon tray;
+            private readonly NocturneDeviceItem menuItem;
+            private Icon icon;
+
+            public BatteryStatus Status { get; private set; }
+            public string Description { get; private set; }
+            public bool TrayVisible { set { tray.Visible = value; } }
+
+            public Color DisplayColor
+            {
+                get
+                {
+                    if (!Status.Percent.HasValue)
+                        return Muted;
+                    if (Status.Charging || Status.Percent.Value > 30)
+                        return accent;
+                    return Status.Percent.Value <= 15 ? Color.FromArgb(255, 121, 127) : Color.FromArgb(255, 200, 125);
+                }
+            }
+
+            public DeviceIndicator(string name, NocturneIcon glyph, Color accent, ContextMenuStrip menu, Action toggle)
+            {
+                this.name = name;
+                this.accent = accent;
+                menuItem = new NocturneDeviceItem(name, glyph);
+                menu.Items.Add(menuItem);
+                tray = CreateTray(menu, toggle);
+                Update(new BatteryStatus(null, false, "Чтение заряда"));
+            }
+
+            public bool Update(BatteryStatus reading)
+            {
+                if (Status != null && Status.Percent == reading.Percent && Status.Charging == reading.Charging &&
+                    Status.Detail == reading.Detail && Status.Link == reading.Link &&
+                    Status.RemainingMinutes == reading.RemainingMinutes && Status.IsLastKnown == reading.IsLastKnown)
+                    return false;
+
+                if (Status == null || Status.Percent != reading.Percent)
+                {
+                    Icon replacement = TrayIcons.CreateNumber(reading.Percent, accent);
+                    tray.Icon = replacement;
+                    if (icon != null)
+                        icon.Dispose();
+                    icon = replacement;
+                }
+
+                Status = reading;
+                string detail = reading.Percent.HasValue ? reading.Percent + "% · " + reading.Detail : reading.Detail;
+                Description = name + " · " + detail;
+                if (reading.RemainingMinutes.HasValue)
+                {
+                    int minutes = reading.RemainingMinutes.Value;
+                    string remaining = minutes >= 60 ? minutes / 60 + " ч" : minutes + " мин";
+                    if (minutes >= 60 && minutes % 60 != 0)
+                        remaining += " " + minutes % 60 + " мин";
+                    Description = name + " · " + reading.Percent + "% · ≈" + remaining + " работы";
+                }
+                menuItem.UpdateReading(reading, Description, DisplayColor);
+                tray.Text = Description.Length <= 63 ? Description : Description.Substring(0, 63);
+                return true;
+            }
+
+            public void Dispose()
+            {
+                tray.Dispose();
+                icon.Dispose();
+            }
+
+            public void UpdateMicrophone(bool? muted)
+            {
+                menuItem.UpdateMicrophone(muted);
+            }
+        }
+    }
+
+    internal static class TrayIcons
+    {
+        internal static readonly Color HeadsetNumberColor = Color.FromArgb(129, 203, 255);
+        internal static readonly Color MouseNumberColor = Color.FromArgb(117, 230, 169);
+
+        // A 3 by 5 grid keeps the figures legible at the native 16 pixel tray size.
+        private static readonly string[] Pixels = {
+            "111101101101111", "010110010010111", "111001111100111", "111001111001111", "101101111001001",
+            "111100111001111", "111100111101111", "111001010010010", "111101111101111", "111101111001111"
+        };
+
+        internal static Icon CreateNumber(int? percent, Color accent)
+        {
+            Size size = SystemInformation.SmallIconSize;
+            using (var bitmap = new Bitmap(size.Width, size.Height))
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                DrawNumber(g, new RectangleF(0, 0, size.Width, size.Height), percent, accent);
+                return CopyIcon(bitmap);
+            }
+        }
+
+        internal static void DrawNumber(Graphics g, RectangleF bounds, int? percent, Color accent)
+        {
+            GraphicsState state = g.Save();
+            try
+            {
+                using (var background = new SolidBrush(Color.FromArgb(21, 26, 34)))
+                using (var edge = new Pen(Color.FromArgb(127, accent)))
+                using (var pigment = new SolidBrush(accent))
+                {
+                    g.TranslateTransform(bounds.X, bounds.Y);
+                    g.ScaleTransform(bounds.Width / 16f, bounds.Height / 16f);
+                    g.SmoothingMode = SmoothingMode.Default;
+                    g.FillRectangle(background, 0, 0, 16, 16);
+                    g.DrawRectangle(edge, 0, 0, 15, 15);
+
+                    if (!percent.HasValue)
+                    {
+                        g.FillRectangle(pigment, 5, 7, 6, 2);
+                        return;
+                    }
+
+                    string number = percent.Value.ToString(CultureInfo.InvariantCulture);
+                    int digitWidth = number.Length == 3 ? 4 : 6;
+                    int gap = number.Length == 3 ? 1 : 2;
+                    int left = (16 - (digitWidth * number.Length + gap * (number.Length - 1))) / 2;
+                    foreach (char character in number)
+                    {
+                        string glyph = Pixels[character - '0'];
+                        for (int row = 0; row < 5; row++)
+                        {
+                            for (int col = 0; col < 3; col++)
+                            {
+                                if (glyph[row * 3 + col] != '1')
+                                    continue;
+                                int x = col * digitWidth / 3;
+                                int right = (col + 1) * digitWidth / 3;
+                                g.FillRectangle(pigment, left + x, 3 + 2 * row, right - x, 2);
+                            }
+                        }
+                        left += digitWidth + gap;
+                    }
+                }
+            }
+            finally { g.Restore(state); }
+        }
+
+        internal static Icon CreateShared()
+        {
+            Size size = SystemInformation.SmallIconSize;
+            using (var bitmap = new Bitmap(size.Width, size.Height))
+            using (Graphics graphics = Graphics.FromImage(bitmap))
+            {
+                DrawShared(graphics, new RectangleF(0, 0, size.Width, size.Height));
+                return CopyIcon(bitmap);
+            }
+        }
+
+        internal static void DrawShared(Graphics graphics, RectangleF bounds)
+        {
+            GraphicsState state = graphics.Save();
+            try
+            {
+                graphics.TranslateTransform(bounds.X, bounds.Y);
+                graphics.ScaleTransform(bounds.Width / 16f, bounds.Height / 16f);
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                var plate = new RectangleF(.55f, .55f, 14.9f, 14.9f);
+                using (var fill = new LinearGradientBrush(new PointF(1, 1), new PointF(13, 16),
+                    Color.FromArgb(40, 78, 34), Color.FromArgb(8, 12, 9)))
+                using (var border = new Pen(Color.FromArgb(85, 168, 237, 109), .55f))
+                using (GraphicsPath path = NocturneTheme.Rounded(plate, 3.8f))
+                {
+                    graphics.FillPath(fill, path);
+                    graphics.DrawPath(border, path);
+                }
+
+                graphics.TranslateTransform(1, 1);
+                graphics.ScaleTransform(.875f, .875f);
+                using (var green = new LinearGradientBrush(new PointF(2, 2), new PointF(8, 12),
+                    Color.FromArgb(217, 255, 169), Color.FromArgb(147, 237, 84)))
+                using (var pen = new Pen(green, 1.48f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round })
+                using (var band = new GraphicsPath())
+                {
+                    band.AddLine(1.9f, 8.65f, 1.9f, 7.15f);
+                    band.AddBezier(1.9f, 7.15f, 1.9f, 2.45f, 9.35f, 2.45f, 9.35f, 7.15f);
+                    band.AddLine(9.35f, 7.15f, 9.35f, 8.65f);
+                    graphics.DrawPath(pen, band);
+                    NocturneTheme.FillRounded(graphics, green, new RectangleF(1.15f, 7.65f, 2.72f, 4.55f), 1.15f);
+                    NocturneTheme.FillRounded(graphics, green, new RectangleF(7.4f, 7.65f, 2.7f, 4.55f), 1.15f);
+                }
+
+                using (var green = new LinearGradientBrush(new PointF(11, 6), new PointF(14.5f, 14.2f),
+                    Color.FromArgb(194, 255, 143), Color.FromArgb(98, 217, 108)))
+                using (var pen = new Pen(green, 1.23f))
+                    NocturneTheme.DrawRounded(graphics, pen, new RectangleF(11.25f, 6.35f, 3.95f, 7.4f), 1.975f);
+                using (var wheel = new Pen(Color.FromArgb(225, 255, 191), 1.05f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    graphics.DrawLine(wheel, 13.225f, 7.95f, 13.225f, 9.45f);
+            }
+            finally { graphics.Restore(state); }
+        }
+
+        private static Icon CopyIcon(Bitmap bitmap)
+        {
+            IntPtr handle = bitmap.GetHicon();
+            using (Icon borrowed = Icon.FromHandle(handle))
+            {
+                try { return (Icon)borrowed.Clone(); }
+                finally { DestroyIcon(handle); }
+            }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool DestroyIcon(IntPtr handle);
+    }
+}

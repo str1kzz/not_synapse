@@ -1,0 +1,736 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace BarracudaOverlay
+{
+    internal sealed class AppRelease
+    {
+        internal readonly string Version;
+        internal readonly string Date;
+        internal readonly string Title;
+        internal readonly string Summary;
+        internal readonly string[] Features;
+        internal readonly string[] Fixes;
+
+        internal AppRelease(string version, string date, string title, string summary, string[] features, string[] fixes)
+        {
+            Version = version;
+            Date = date;
+            Title = title;
+            Summary = summary;
+            Features = features;
+            Fixes = fixes;
+        }
+    }
+
+    internal static class AppChangelog
+    {
+        internal const string CurrentVersion = "0.18.0";
+        internal const string CurrentDate = "12.12.2026";
+        internal static readonly AppRelease[] Releases = {
+            new AppRelease(CurrentVersion, CurrentDate, "Обновления и значок приложения",
+                "Проверка новых версий в настройках, установка с перезапуском и новый значок EXE.",
+                new[] { "Подписанные выпуски GitHub, фоновая проверка и возврат к прежней сборке при сбое запуска.",
+                    "Значок приложения с синими и зелёной секциями заряда." }, new string[0]),
+            new AppRelease("0.17.2", "12.12.2026", "Состояние микрофона",
+                "Нейтральное оформление состояний микрофона и подсказка к прочерку.",
+                new[] { "При наведении на физическое состояние видно, ждём ли мы события от кнопки или потеряна связь." },
+                new[] { "Физическое состояние обновляется сразу после HID-события, а программный переключатель использует нейтральные цвета." }),
+            new AppRelease("0.17.1", "12.12.2026", "Текст и значки в окне звука",
+                "Окно звука использует единое сглаживание текста и показывает значки приложений.",
+                new[] { "Значок микшера у заголовка и отдельные значки приложений на выходе Barracuda." },
+                new[] { "Убрано наложение надписей и ползунков при фокусе на переключателе Windows." }),
+            new AppRelease("0.17.0", "12.12.2026", "Микрофон и громкость Barracuda",
+                "Окно звука в трее с вкладками «Микрофон» и «Громкость».",
+                new[] {
+                    "Состояние физической кнопки в карточке Razer и отдельное отключение микрофона в Windows.",
+                    "Уровни микрофона, наушников и активных приложений на физическом выходе Barracuda.",
+                    "Проверка микрофона со шкалой входного сигнала и временным прослушиванием своего голоса."
+                }, new string[0]),
+            new AppRelease("0.16.0", "12.12.2026", "Версия и история изменений",
+                "В настройках появился номер версии и подробная история развития приложения.",
+                new[] {
+                    "Версия и подсказка. Номер текущей версии всегда доступен внизу боковой панели.",
+                    "История изменений. Детали каждой версии или общая лента с фильтрами новых функций и исправлений."
+                }, new string[0]),
+            new AppRelease("0.15.0", "12.12.2026", "Стабильные показания и сохранение",
+                "Финальный этап: спокойные проценты Bloody и понятная обратная связь при сохранении настроек.",
+                new[] {
+                    "Сглаживание заряда Bloody. Медиана пяти свежих отчётов и подтверждение изменения в течение 20 секунд.",
+                    "Статус сохранения. Подсветка несохранённых правок и зелёное подтверждение на три секунды."
+                },
+                new[] {
+                    "Убраны скачки процента Bloody 503E между соседними значениями.",
+                    "Оверлей, меню и числовой значок мыши теперь получают одно согласованное показание."
+                }),
+            new AppRelease("0.14.0", "12.12.2026", "Автоотключение Razer",
+                "Управление таймером простоя гарнитуры появилось прямо в меню оверлея.",
+                new[] {
+                    "Таймер автоотключения. Выкл., 5, 15, 30, 45 или 60 минут простоя на батарее.",
+                    "Текущее значение читается с гарнитуры и отмечается галочкой после подтверждения."
+                },
+                new[] { "Команды таймера блокируются при потере связи или активном Synapse, чтобы не отправить запись вслепую." }),
+            new AppRelease("0.13.0", "12.12.2026", "Режим трея и подсказки",
+                "Настройки стали компактнее, а режим значков трея — переключаемым и восстанавливаемым.",
+                new[] {
+                    "Два режима трея. Один общий значок или отдельные числовые значки обоих устройств.",
+                    "Информационные плашки. Единые голубые подсказки в разделах настроек."
+                },
+                new[] {
+                    "Исправлены чёрные углы карточек трея при повторной отрисовке.",
+                    "Длинные статусы больше не растягивают меню и не нарушают симметрию полей."
+                }),
+            new AppRelease("0.12.0", "12.12.2026", "Свои пресеты и закрытие Synapse",
+                "Эквалайзер получил локальные пресеты, просмотр эталонных кривых и удобную разблокировку записи.",
+                new[] {
+                    "Два пользовательских пресета. Создание, копирование, редактирование и удаление с сохранением в INI.",
+                    "Просмотр встроенных кривых. Game, Music, Movie и «Музыка Syn» открываются без USB-записи.",
+                    "Закрытие Synapse из меню. Штатный выход Razer прямо из блокированного действия."
+                },
+                new[] { "После закрытия Synapse меню остаётся открытым, показывает результат и повторно читает активный пресет." }),
+            new AppRelease("0.11.0", "12.12.2026", "Настройки Nocturne",
+                "Стандартная таблица заменена безрамочным окном с разделами и живым предпросмотром.",
+                new[] {
+                    "Новое окно настроек. Оверлей, анимации и горячие клавиши в единой тёмной теме.",
+                    "Предпросмотр эффектов. Компактная панель использует тот же рендерер, что и рабочий оверлей."
+                },
+                new[] { "Исправлены обрезание длинных названий, повторная отрисовка списков и горизонтальная прокрутка анимаций." }),
+            new AppRelease("0.10.0", "11.12.2026", "Меню и редактор Nocturne",
+                "Интерфейс трея и десятиполосный редактор переведены на общий визуальный язык Nocturne.",
+                new[] {
+                    "Тёмное меню трея. Карточки устройств, полосы заряда, иконки и чекбоксы.",
+                    "Обновлённый редактор EQ. Зелёные ползунки, нулевые отметки и управление с клавиатуры и мыши."
+                },
+                new[] { "Двойной клик обнуляет только выбранную полосу, а «Сбросить» не применяет кривую без команды пользователя." }),
+            new AppRelease("0.9.0", "10.12.2026", "Эквалайзер Razer без Synapse",
+                "Оверлей научился читать и переключать пресеты гарнитуры через USB-приёмник.",
+                new[] {
+                    "Пресеты Game, Music и Movie. Переключение из меню с галочкой активного варианта.",
+                    "Пользовательская кривая. Десять полос от 31 Гц до 16 кГц и отдельная кнопка «Применить».",
+                    "«Музыка Syn». Дополнительная кривая по эталонному снимку Synapse."
+                },
+                new[] { "Перед записью кривой выбирается аппаратный Custom, а результат сверяется повторным чтением всех десяти значений." }),
+            new AppRelease("0.8.0", "10.12.2026", "Прогноз времени работы",
+                "По фактической скорости разряда Razer оверлей рассчитывает оставшееся время работы.",
+                new[] {
+                    "Режим «Заряд / время». Переключение по Ctrl+F2 или из меню трея.",
+                    "История разряда. До 20 интервалов за 30 дней с восстановлением после перезапуска.",
+                    "Подпись «Замер» до накопления пяти процентных пунктов и прогноз в часах или минутах после."
+                },
+                new[] { "Зарядка, отключение, сон ПК и скачки процента прерывают замер, чтобы не искажать прогноз." }),
+            new AppRelease("0.7.0", "10.12.2026", "Анимации связи Razer",
+                "Разрыв и восстановление соединения стали заметны без посторонних окон и уведомлений.",
+                new[] {
+                    "Потеря связи. «Двойной импульс» и «Сбой сигнал» с постоянным красным значком после эффекта.",
+                    "Восстановление связи. «Бегущий контур» и «Зелёная волна» с возвратом процента."
+                },
+                new[] { "Повторные отчёты не перезапускают эффект, а новый разрыв сразу отменяет зелёную анимацию." }),
+            new AppRelease("0.6.0", "09.12.2026", "Последний подтверждённый заряд",
+                "Временная тишина приёмника или запуск вместе с фирменным ПО больше не стирают полезное показание.",
+                new[] {
+                    "Восстановление последнего заряда. Для Razer и Bloody 503E с пометкой «Последний заряд».",
+                    "Повторное чтение Bloody. Новая попытка после 22 секунд без отчётов."
+                },
+                new[] {
+                    "При работающем Synapse коллекция Razer открывается только на чтение.",
+                    "Для нового или отключённого приёмника вместо устаревшего числа показывается прочерк."
+                }),
+            new AppRelease("0.5.0", "09.12.2026", "Поддержка Bloody 5F45",
+                "К 503E добавился второй приёмник Bloody с автономным и пассивным режимами чтения.",
+                new[] {
+                    "Bloody 09DA:5F45 ревизии 00D1. Прямое чтение при закрытом WorkShop8 и пассивное при открытом.",
+                    "Диагностика из трея. Копирование состояния мыши, HID-коллекций и входящих отчётов."
+                },
+                new[] { "Тайм-аут после первого показания увеличен до 90 секунд, чтобы процент не пропадал между редкими отчётами." }),
+            new AppRelease("0.4.0", "09.12.2026", "Перемещение оверлея",
+                "Панель можно оторвать от угла экрана и поставить в любое удобное место.",
+                new[] {
+                    "Перетаскивание мышью. Режим из меню трея с жёлтой рамкой и кнопкой завершения.",
+                    "Горячая клавиша перемещения. Отдельное глобальное сочетание с сохранением в настройках."
+                },
+                new[] { "После перемещения восстанавливается прохождение кликов, а координаты ограничиваются рабочей областью экрана." }),
+            new AppRelease("0.3.0", "09.12.2026", "Настройки и горячие клавиши",
+                "Появились постоянные пользовательские настройки вместо фиксированного поведения после запуска.",
+                new[] {
+                    "Выбор угла экрана. Четыре положения панели на основном дисплее.",
+                    "Глобальные сочетания. Показ и скрытие панели, включая составные варианты вроде Ctrl+H+6."
+                },
+                new[] { "Добавлены проверка занятых сочетаний, независимый сброс полей и совместимость с прежним форматом INI." }),
+            new AppRelease("0.2.0", "09.12.2026", "Единое приложение",
+                "Два отдельных индикатора объединены в один переносимый EXE и одну общую панель.",
+                new[] {
+                    "Общий оверлей. Razer и Bloody отображаются в двух строках одного окна.",
+                    "Два числовых значка. Голубой для наушников и зелёный для мыши в одном процессе."
+                },
+                new[] { "Левый клик по любому значку управляет общей панелью, а правый открывает единое меню с выходом." }),
+            new AppRelease("0.1.0", "09.12.2026", "Заряд Bloody напрямую по USB",
+                "Мышь получила собственный числовой индикатор без чтения окна WorkShop8.",
+                new[] {
+                    "Поддержка Bloody 09DA:503E. Чтение служебных HID-отчётов и расчёт процента по напряжению.",
+                    "Режимы питания. Разряд, активная зарядка и сигнал полного заряда."
+                },
+                new[] { "Собственная подписка корректно завершается при выходе и не оставляет приёмник в активном режиме телеметрии." }),
+            new AppRelease("0.0.1", "09.12.2026", "Первый индикатор Razer",
+                "Начало проекта: компактная панель поверх окон показывает заряд Barracuda X Chroma.",
+                new[] {
+                    "Заряд Razer Barracuda X Chroma. Чтение процента, состояния связи и зарядки через приёмник 2,4 ГГц.",
+                    "Пассивная панель. Верхний уровень, сохранение фокуса и прохождение кликов.",
+                    "Значок в трее. Скрытие, повторный показ и выход; прочерк при отсутствии данных."
+                }, new string[0])
+        };
+    }
+
+    internal enum NocturneChangelogFilter
+    {
+        All,
+        Features,
+        Fixes
+    }
+
+    internal sealed class NocturneChangelogDialog : Form
+    {
+        private const int DesignWidth = 680;
+        private const int DesignHeight = 622;
+        private const int NcHitTestMessage = 0x0084;
+        private const int ClientArea = 1;
+        private const int CaptionArea = 2;
+        private static readonly Color PageBack = Color.FromArgb(23, 27, 33);
+        private static readonly Color NavBack = Color.FromArgb(20, 24, 29);
+        private static readonly Color Line = Color.FromArgb(48, 53, 61);
+        private static readonly Font TitleFont = new Font("Segoe UI Variable Text", 16, FontStyle.Bold, GraphicsUnit.Pixel);
+        private static readonly Font VersionFont = new Font("Segoe UI Variable Text", 25, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font HeadingFont = new Font("Segoe UI Variable Text", 14, FontStyle.Bold, GraphicsUnit.Pixel);
+        private static readonly Font BodyFont = new Font("Segoe UI Variable Text", 12, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font SmallFont = new Font("Segoe UI Variable Text", 11, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font SmallBoldFont = new Font("Segoe UI Variable Text", 11, FontStyle.Bold, GraphicsUnit.Pixel);
+
+        private readonly NocturneScrollPanel releaseNav = new NocturneScrollPanel {
+            Bounds = new Rectangle(0, 134, 158, 445), BackColor = NavBack, AutoScroll = true, TabStop = false
+        };
+        private readonly NocturneScrollPanel releaseDetail = new NocturneScrollPanel {
+            Bounds = new Rectangle(158, 134, 522, 445), BackColor = PageBack, AutoScroll = true, TabStop = false
+        };
+        private readonly NocturneScrollPanel timeline = new NocturneScrollPanel {
+            Bounds = new Rectangle(0, 134, 680, 445), BackColor = PageBack, AutoScroll = true, TabStop = false,
+            Visible = false
+        };
+        private readonly NocturneChangelogButton versionsButton = new NocturneChangelogButton {
+            Text = "По версиям", Bounds = new Rectangle(3, 3, 94, 26), Selected = true
+        };
+        private readonly NocturneChangelogButton timelineButton = new NocturneChangelogButton {
+            Text = "Лента", Bounds = new Rectangle(99, 3, 94, 26)
+        };
+        private readonly NocturneChangelogButton allButton = new NocturneChangelogButton {
+            Text = "Все", Bounds = new Rectangle(472, 94, 49, 28), Selected = true
+        };
+        private readonly NocturneChangelogButton featuresButton = new NocturneChangelogButton {
+            Text = "Новое", Bounds = new Rectangle(524, 94, 62, 28)
+        };
+        private readonly NocturneChangelogButton fixesButton = new NocturneChangelogButton {
+            Text = "Исправления", Bounds = new Rectangle(589, 94, 86, 28), Warning = true
+        };
+        private AppRelease selectedRelease;
+        private NocturneChangelogFilter filter;
+
+        public NocturneChangelogDialog()
+        {
+            Text = "История изменений · " + AppChangelog.CurrentVersion;
+            AccessibleName = "История изменений Peripheral Battery Overlay";
+            AutoScaleMode = AutoScaleMode.Dpi;
+            StartPosition = FormStartPosition.CenterParent;
+            FormBorderStyle = FormBorderStyle.None;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            ShowInTaskbar = false;
+            TopMost = true;
+            BackColor = PageBack;
+            ClientSize = new Size(DesignWidth, DesignHeight);
+            DoubleBuffered = true;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+
+            var captionClose = new NocturneDialogButton {
+                Text = "×", Quiet = true, Bounds = new Rectangle(626, 23, 32, 32),
+                AccessibleName = "Закрыть историю изменений", DialogResult = DialogResult.Cancel,
+                Font = new Font("Segoe UI", 19, FontStyle.Regular, GraphicsUnit.Pixel)
+            };
+            captionClose.Click += delegate { Close(); };
+            Controls.Add(captionClose);
+            CancelButton = captionClose;
+
+            var viewTrack = new NocturneSettingsCard {
+                Bounds = new Rectangle(18, 92, 202, 34), Radius = 9, Dark = true, TabStop = false
+            };
+            viewTrack.Controls.Add(versionsButton);
+            viewTrack.Controls.Add(timelineButton);
+            Controls.Add(viewTrack);
+            Controls.Add(allButton);
+            Controls.Add(featuresButton);
+            Controls.Add(fixesButton);
+
+            versionsButton.Click += delegate { ShowTimeline(false); };
+            timelineButton.Click += delegate { ShowTimeline(true); };
+            allButton.Click += delegate { SetFilter(NocturneChangelogFilter.All); };
+            featuresButton.Click += delegate { SetFilter(NocturneChangelogFilter.Features); };
+            fixesButton.Click += delegate { SetFilter(NocturneChangelogFilter.Fixes); };
+
+            BuildReleaseNavigation();
+            Controls.Add(releaseNav);
+            Controls.Add(releaseDetail);
+            Controls.Add(timeline);
+            selectedRelease = AppChangelog.Releases[0];
+            RenderDetail();
+            RenderTimeline();
+        }
+
+        private void BuildReleaseNavigation()
+        {
+            int y = 10;
+            foreach (AppRelease release in AppChangelog.Releases)
+            {
+                var button = new NocturneReleaseButton(release) {
+                    Bounds = new Rectangle(8, y, 132, 43),
+                    Selected = release == AppChangelog.Releases[0]
+                };
+                button.Click += delegate { SelectRelease(release); };
+                releaseNav.Controls.Add(button);
+                y += 48;
+            }
+            releaseNav.AutoScrollMinSize = new Size(0, y + 10);
+        }
+
+        private void SelectRelease(AppRelease release)
+        {
+            selectedRelease = release;
+            foreach (Control control in releaseNav.Controls)
+            {
+                var button = control as NocturneReleaseButton;
+                if (button != null)
+                    button.Selected = button.Release == release;
+            }
+            RenderDetail();
+        }
+
+        private void SetFilter(NocturneChangelogFilter value)
+        {
+            filter = value;
+            allButton.Selected = value == NocturneChangelogFilter.All;
+            featuresButton.Selected = value == NocturneChangelogFilter.Features;
+            fixesButton.Selected = value == NocturneChangelogFilter.Fixes;
+            RenderDetail();
+            RenderTimeline();
+        }
+
+        private void ShowTimeline(bool show)
+        {
+            versionsButton.Selected = !show;
+            timelineButton.Selected = show;
+            releaseNav.Visible = !show;
+            releaseDetail.Visible = !show;
+            timeline.Visible = show;
+            Invalidate();
+            if (show)
+            {
+                RenderTimeline();
+                timeline.BringToFront();
+            }
+            else
+            {
+                releaseNav.BringToFront();
+                releaseDetail.BringToFront();
+            }
+        }
+
+        private void RenderDetail()
+        {
+            ClearPanel(releaseDetail);
+            AppRelease release = selectedRelease;
+            releaseDetail.Controls.Add(MakeLabel("Версия " + release.Version, 23, 20, 350, 36, VersionFont, NocturneTheme.Ink));
+            releaseDetail.Controls.Add(MakeLabel(release.Date, 382, 24, 117, 22, SmallFont,
+                Color.FromArgb(112, 125, 136), ContentAlignment.MiddleRight));
+            releaseDetail.Controls.Add(MakeLabel(release.Title, 23, 57, 476, 24, BodyFont, Color.FromArgb(180, 190, 199)));
+
+            int summaryHeight = MeasureTextHeight(release.Summary, BodyFont, 452) + 22;
+            var summary = new NocturneSettingsCard {
+                Bounds = new Rectangle(23, 88, 476, summaryHeight), Radius = 10, TabStop = false
+            };
+            summary.Controls.Add(MakeLabel(release.Summary, 11, 7, 452, summaryHeight - 14, BodyFont,
+                Color.FromArgb(157, 170, 159), ContentAlignment.TopLeft));
+            releaseDetail.Controls.Add(summary);
+            int bottom = AddChanges(releaseDetail, release, 23, 88 + summaryHeight + 20, 476);
+            if (bottom < 0)
+                bottom = AddEmptyFilter(releaseDetail, 23, 112, 476);
+            releaseDetail.AutoScrollMinSize = new Size(0, bottom + 24);
+            releaseDetail.AutoScrollPosition = Point.Empty;
+        }
+
+        private void RenderTimeline()
+        {
+            ClearPanel(timeline);
+            int y = 18;
+            foreach (AppRelease release in AppChangelog.Releases)
+            {
+                int start = y;
+                bool current = release == AppChangelog.Releases[0];
+                timeline.Controls.Add(MakeLabel("v" + release.Version, 40, y, 84, 25, HeadingFont, NocturneTheme.Ink));
+                timeline.Controls.Add(MakeLabel(release.Title, 126, y + 1, 397, 23, BodyFont,
+                    Color.FromArgb(170, 181, 190)));
+                timeline.Controls.Add(MakeLabel(release.Date, 526, y + 2, 126, 21, SmallFont,
+                    Color.FromArgb(110, 122, 133), ContentAlignment.MiddleRight));
+                int bottom = AddChanges(timeline, release, 40, y + 34, 600);
+                if (bottom < 0)
+                    bottom = AddEmptyFilter(timeline, 40, y + 35, 600);
+                y = bottom + 22;
+                timeline.Controls.Add(new NocturneTimelineMarker(current) { Bounds = new Rectangle(15, start + 4, 12, 12) });
+                if (y - start > 35)
+                    timeline.Controls.Add(new Panel {
+                        Bounds = new Rectangle(20, start + 22, 1, y - start - 30),
+                        BackColor = Color.FromArgb(50, 58, 67), TabStop = false
+                    });
+            }
+            timeline.AutoScrollMinSize = new Size(0, y + 4);
+            timeline.AutoScrollPosition = Point.Empty;
+        }
+
+        private int AddChanges(Control parent, AppRelease release, int x, int y, int width)
+        {
+            int bottom = y;
+            bool any = false;
+            if (filter != NocturneChangelogFilter.Fixes && release.Features.Length > 0)
+            {
+                any = true;
+                bottom = AddChangeGroup(parent, release.Features, false, x, bottom, width);
+            }
+            if (filter != NocturneChangelogFilter.Features && release.Fixes.Length > 0)
+            {
+                any = true;
+                bottom = AddChangeGroup(parent, release.Fixes, true, x, bottom + (bottom > y ? 20 : 0), width);
+            }
+            return any ? bottom : -1;
+        }
+
+        private static int AddChangeGroup(Control parent, string[] items, bool fix, int x, int y, int width)
+        {
+            Color color = fix ? Color.FromArgb(228, 184, 116) : Color.FromArgb(169, 217, 138);
+            string title = fix ? "ИСПРАВЛЕНО" : "НОВОЕ";
+            parent.Controls.Add(MakeLabel(title + "  ·  " + items.Length, x, y, width, 22, SmallBoldFont, color));
+            y += 29;
+            foreach (string text in items)
+            {
+                int height = NocturneChangeItem.PreferredHeight(width, text);
+                parent.Controls.Add(new NocturneChangeItem(text, fix) {
+                    Bounds = new Rectangle(x, y, width, height), BackColor = PageBack
+                });
+                y += height + 7;
+            }
+            return y - 7;
+        }
+
+        private static int AddEmptyFilter(Control parent, int x, int y, int width)
+        {
+            parent.Controls.Add(MakeLabel("В этой версии нет записей\nдля выбранного фильтра.",
+                x, y, width, 70, BodyFont, NocturneTheme.Muted, ContentAlignment.MiddleCenter));
+            return y + 70;
+        }
+
+        private static void ClearPanel(Panel panel)
+        {
+            panel.AutoScrollMinSize = Size.Empty;
+            while (panel.Controls.Count > 0)
+                panel.Controls[0].Dispose();
+        }
+
+        private static Label MakeLabel(string text, int x, int y, int width, int height, Font font, Color color,
+            ContentAlignment align = ContentAlignment.MiddleLeft)
+        {
+            return new Label {
+                Text = text, Bounds = new Rectangle(x, y, width, height), Font = font,
+                ForeColor = color, BackColor = Color.Transparent, TextAlign = align,
+                AutoSize = false, AutoEllipsis = true, UseMnemonic = false
+            };
+        }
+
+        private static int MeasureTextHeight(string text, Font font, int width)
+        {
+            return TextRenderer.MeasureText(text, font, new Size(width, 0),
+                TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak).Height;
+        }
+
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            UpdateRegion();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            UpdateRegion();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            using (var brush = new LinearGradientBrush(ClientRectangle,
+                Color.FromArgb(34, 39, 46), Color.FromArgb(21, 25, 31), 125f))
+                e.Graphics.FillRectangle(brush, ClientRectangle);
+            float scale = ClientSize.Width / (float)DesignWidth;
+            using (var brush = new SolidBrush(Color.FromArgb(37, 55, 30)))
+                NocturneTheme.FillRounded(e.Graphics, brush, Box(20, 21, 38, 38, scale), 11 * scale);
+            NocturneIcons.Draw(e.Graphics, NocturneIcon.Replay, Box(29, 30, 20, 20, scale), NocturneTheme.Accent);
+            TextRenderer.DrawText(e.Graphics, "История изменений", TitleFont, Rect(70, 15, 210, 28, scale),
+                NocturneTheme.Ink, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(e.Graphics, "Peripheral Battery Overlay · с первой версии 0.0.1", SmallFont,
+                Rect(70, 42, 420, 21, scale), NocturneTheme.Muted,
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+            using (var brush = new SolidBrush(Color.FromArgb(29, 43, 25)))
+                NocturneTheme.FillRounded(e.Graphics, brush, Box(278, 23, 100, 22, scale), 10 * scale);
+            using (var pen = new Pen(Color.FromArgb(64, 91, 46)))
+                NocturneTheme.DrawRounded(e.Graphics, pen, Box(278, 23, 100, 22, scale), 10 * scale);
+            TextRenderer.DrawText(e.Graphics, AppChangelog.CurrentVersion + " · текущая", SmallBoldFont,
+                Rect(280, 23, 96, 22, scale), Color.FromArgb(188, 233, 154),
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+
+            using (var pen = new Pen(Line))
+            {
+                e.Graphics.DrawLine(pen, 0, 79 * scale, ClientSize.Width, 79 * scale);
+                e.Graphics.DrawLine(pen, 0, 133 * scale, ClientSize.Width, 133 * scale);
+                if (releaseNav.Visible)
+                    e.Graphics.DrawLine(pen, 157 * scale, 134 * scale, 157 * scale, 579 * scale);
+                e.Graphics.DrawLine(pen, 0, 579 * scale, ClientSize.Width, 579 * scale);
+                NocturneTheme.DrawRounded(e.Graphics, pen,
+                    new RectangleF(.5f, .5f, ClientSize.Width - 1.5f, ClientSize.Height - 1.5f), 18 * scale);
+            }
+            DrawFooter(e.Graphics, scale);
+        }
+
+        private static void DrawFooter(Graphics graphics, float scale)
+        {
+            DrawLegend(graphics, 20, 599, false, "Новая функция", scale);
+            DrawLegend(graphics, 128, 599, true, "Исправление", scale);
+            TextRenderer.DrawText(graphics, AppChangelog.Releases.Length + " версий · 09–12.12.2026", SmallFont,
+                Rect(450, 588, 210, 26, scale), Color.FromArgb(110, 122, 133),
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+        }
+
+        private static void DrawLegend(Graphics graphics, float x, float y, bool fix, string text, float scale)
+        {
+            using (var brush = new SolidBrush(fix ? Color.FromArgb(242, 189, 106) : NocturneTheme.Accent))
+                graphics.FillEllipse(brush, x * scale, y * scale, 6 * scale, 6 * scale);
+            TextRenderer.DrawText(graphics, text, SmallFont, Rect(x + 11, 588, 100, 28, scale),
+                Color.FromArgb(110, 122, 133), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+        }
+
+        protected override bool ProcessCmdKey(ref Message message, Keys keyData)
+        {
+            if (keyData == Keys.Escape)
+            {
+                Close();
+                return true;
+            }
+            return base.ProcessCmdKey(ref message, keyData);
+        }
+
+        protected override void WndProc(ref Message message)
+        {
+            base.WndProc(ref message);
+            if (message.Msg != NcHitTestMessage || message.Result.ToInt32() != ClientArea)
+                return;
+            int raw = message.LParam.ToInt32();
+            var point = PointToClient(new Point((short)(raw & 0xffff), (short)(raw >> 16)));
+            if (point.Y < 80 * ClientSize.Width / DesignWidth)
+                message.Result = new IntPtr(CaptionArea);
+        }
+
+        private void UpdateRegion()
+        {
+            if (ClientSize.Width <= 0 || ClientSize.Height <= 0)
+                return;
+            Region previous = Region;
+            float scale = ClientSize.Width / (float)DesignWidth;
+            using (GraphicsPath path = NocturneTheme.Rounded(
+                new RectangleF(0, 0, ClientSize.Width, ClientSize.Height), 18 * scale))
+                Region = new Region(path);
+            if (previous != null)
+                previous.Dispose();
+        }
+
+        private static RectangleF Box(float x, float y, float width, float height, float scale)
+        {
+            return new RectangleF(x * scale, y * scale, width * scale, height * scale);
+        }
+
+        private static Rectangle Rect(float x, float y, float width, float height, float scale)
+        {
+            return new Rectangle((int)(x * scale), (int)(y * scale), (int)(width * scale), (int)(height * scale));
+        }
+    }
+
+    internal sealed class NocturneChangelogButton : NocturneSettingsClickable
+    {
+        private bool selected;
+        internal bool Selected
+        {
+            get { return selected; }
+            set { selected = value; Invalidate(); }
+        }
+        internal bool Warning { get; set; }
+
+        public NocturneChangelogButton()
+        {
+            Font = new Font("Segoe UI Variable Text", 11, FontStyle.Regular, GraphicsUnit.Pixel);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Color background = Selected ? Warning ? Color.FromArgb(50, 43, 30) : Color.FromArgb(34, 48, 28) :
+                Hovered ? Color.FromArgb(43, 49, 57) : Color.Transparent;
+            if (background.A > 0)
+            {
+                using (var brush = new SolidBrush(background))
+                    NocturneTheme.FillRounded(e.Graphics, brush, new RectangleF(.5f, .5f, Width - 1, Height - 1), 7);
+            }
+            if (Focused)
+            {
+                using (var pen = new Pen(NocturneTheme.Accent))
+                    NocturneTheme.DrawRounded(e.Graphics, pen, new RectangleF(.5f, .5f, Width - 1, Height - 1), 7);
+            }
+            Color foreground = Selected ? Warning ? Color.FromArgb(242, 208, 155) : Color.FromArgb(217, 242, 196) :
+                Hovered ? NocturneTheme.Ink : NocturneTheme.Muted;
+            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, foreground,
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    internal sealed class NocturneReleaseButton : NocturneSettingsClickable
+    {
+        private static readonly Font VersionFont = new Font("Segoe UI Variable Text", 11, FontStyle.Bold, GraphicsUnit.Pixel);
+        private static readonly Font DateFont = new Font("Segoe UI Variable Text", 10, FontStyle.Regular, GraphicsUnit.Pixel);
+        internal readonly AppRelease Release;
+        private bool selected;
+        internal bool Selected
+        {
+            get { return selected; }
+            set { selected = value; Invalidate(); }
+        }
+
+        internal NocturneReleaseButton(AppRelease release)
+        {
+            Release = release;
+            AccessibleName = "Версия " + release.Version + ", " + release.Title;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            if (Selected || Hovered || Focused)
+            {
+                Color background = Selected ? Color.FromArgb(35, 50, 28) : Color.FromArgb(38, 44, 51);
+                using (var brush = new SolidBrush(background))
+                    NocturneTheme.FillRounded(e.Graphics, brush, new RectangleF(.5f, .5f, Width - 1, Height - 1), 9);
+                if (Focused)
+                {
+                    using (var pen = new Pen(NocturneTheme.Accent))
+                        NocturneTheme.DrawRounded(e.Graphics, pen, new RectangleF(.5f, .5f, Width - 1, Height - 1), 9);
+                }
+            }
+            TextRenderer.DrawText(e.Graphics, "v" + Release.Version, VersionFont, new Rectangle(9, 4, Width - 28, 20),
+                Selected ? Color.FromArgb(225, 244, 209) : NocturneTheme.Muted,
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(e.Graphics, Release.Date, DateFont, new Rectangle(9, 22, Width - 18, 17),
+                Selected ? Color.FromArgb(140, 164, 123) : Color.FromArgb(101, 113, 124),
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+            if (Release == AppChangelog.Releases[0])
+                using (var brush = new SolidBrush(NocturneTheme.Accent))
+                    e.Graphics.FillEllipse(brush, Width - 13, 19, 5, 5);
+        }
+    }
+
+    internal sealed class NocturneChangeItem : Control
+    {
+        private static readonly Font ItemFont = new Font("Segoe UI Variable Text", 12, FontStyle.Regular, GraphicsUnit.Pixel);
+        private readonly bool fix;
+
+        internal NocturneChangeItem(string text, bool fix)
+        {
+            Text = text;
+            this.fix = fix;
+            AccessibleRole = AccessibleRole.ListItem;
+            AccessibleName = (fix ? "Исправление. " : "Новая функция. ") + text;
+            TabStop = false;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.Opaque, true);
+        }
+
+        internal static int PreferredHeight(int width, string text)
+        {
+            int textHeight = TextRenderer.MeasureText(text, ItemFont, new Size(width - 58, 0),
+                TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak).Height;
+            return Math.Max(42, textHeight + 20);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.Clear(BackColor);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            using (var brush = new SolidBrush(Color.FromArgb(28, 33, 39)))
+                NocturneTheme.FillRounded(e.Graphics, brush, new RectangleF(.5f, .5f, Width - 1, Height - 1), 10);
+            using (var pen = new Pen(Color.FromArgb(45, 51, 59)))
+                NocturneTheme.DrawRounded(e.Graphics, pen, new RectangleF(.5f, .5f, Width - 1, Height - 1), 10);
+            Color accent = fix ? Color.FromArgb(242, 189, 106) : NocturneTheme.Accent;
+            using (var brush = new SolidBrush(Color.FromArgb(24, accent)))
+                NocturneTheme.FillRounded(e.Graphics, brush, new RectangleF(11, 11, 20, 20), 6);
+            NocturneIcons.Draw(e.Graphics, fix ? NocturneIcon.Reset : NocturneIcon.Plus,
+                new RectangleF(15, 15, 12, 12), accent);
+            TextRenderer.DrawText(e.Graphics, Text, ItemFont, new Rectangle(43, 8, Width - 55, Height - 16),
+                Color.FromArgb(198, 207, 214), TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak |
+                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    internal sealed class NocturneScrollPanel : Panel
+    {
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr window, string subAppName, string subIdList);
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            SetWindowTheme(Handle, "DarkMode_Explorer", null);
+        }
+    }
+
+    internal sealed class NocturneTimelineMarker : Control
+    {
+        private readonly bool current;
+        internal NocturneTimelineMarker(bool current)
+        {
+            this.current = current;
+            TabStop = false;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            if (current)
+                using (var brush = new SolidBrush(Color.FromArgb(30, NocturneTheme.Accent)))
+                    e.Graphics.FillEllipse(brush, -4, -4, Width + 8, Height + 8);
+            using (var brush = new SolidBrush(current ? NocturneTheme.Accent : Color.FromArgb(101, 114, 125)))
+                e.Graphics.FillEllipse(brush, 1, 1, Width - 2, Height - 2);
+        }
+    }
+}

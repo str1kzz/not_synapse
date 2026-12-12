@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Обновления · not_synapse</title>
+<style>
+  :root{color-scheme:dark;font:14px 'Segoe UI Variable Text','Segoe UI',sans-serif;color:#f1f3f5;background:#0d1014;--muted:#a0a9b3;--line:#303943;--page:#171b21;--green:#9bea55;--blue:#8dc4f4;--red:#ff9b9b}
+  *{box-sizing:border-box}body{margin:0;padding:40px 24px}button{font:inherit;cursor:pointer}button:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+  header,main{max-width:970px;margin:auto}header{display:flex;align-items:center;gap:14px;margin-bottom:26px}header img{width:44px;height:44px}header h1{font-size:23px;margin:0;font-weight:600}header p{margin:3px 0 0;color:var(--muted)}
+  main{display:grid;grid-template-columns: minmax(0,704px) 234px;gap:24px;align-items:start}.window{border:1px solid #343c46;border-radius:12px;overflow:hidden;background:#14171d;box-shadow:0 20px 70px #0007}.caption{height:74px;padding:22px;display:flex;align-items:center;justify-content:space-between;font-size:21px}.close{font-size:23px;color:var(--muted)}
+  .layout{display:grid;grid-template-columns:199px 1fr;min-height:536px}.sidebar{background:#13171c;display:flex;flex-direction:column;padding:19px 12px}.sidebar h2{color:#76818d;font-size:11px;margin:5px 10px 12px}.nav{color:var(--muted);padding:11px 12px;height:43px;letter-spacing:.1px;margin-bottom:5px}.nav span{display:inline-block;width:25px}.nav.current{color:var(--green);background:#25301f;border:1px solid #384b2c;border-radius:8px}.version{margin:auto 9px 5px;color:#8e99a5;font-size:11px;display:flex;gap:14px}.page{padding:24px;background:var(--page)}.page h2{margin:0;font-size:20px;font-weight:500}.page>p{margin:9px 0 23px;color:var(--muted);line-height:1.55}.card{background:#20252c;border:1px solid var(--line);border-radius:8px;padding:17px;margin-bottom:14px}.cardhead{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600}.badge{color:#b4bdc8;font-size:12px;border:1px solid #46515a;border-radius:5px;background:#282f38;padding:3px 7px;font-weight:400}.status-title{font-size:15px;margin:0 0 6px;font-weight:650}.status-text{color:var(--muted);margin:0;line-height:1.5}.ok{color:var(--green)}.running{color:var(--blue)}.error{color:var(--red)}.warning{color:#ffc47a}.notes{font-size:13px;margin:0;color:#d9dee4;white-space:pre-line;line-height:1.5}.notes h3{margin:0 0 6px;font-size:13px}.progress{height:7px;background:#343c46;border-radius:9px;overflow:hidden;margin:13px 0 3px}.progress span{display:block;height:100%;background:#79bdf0;border-radius:9px}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.action{min-height:36px;border-radius:7px;border:1px solid #47515e;color:#edf0f3;background:#252b33;padding:6px 12px}.primary{color:#b7f27d;border-color:#587447;background:#2c3b25}.action:hover{filter:brightness(1.19)}.action:disabled{opacity:.42;cursor:default}.footer{height:69px;display:flex;justify-content:flex-end;align-items:center;gap:10px;padding:0 21px;border-top:1px solid #2b323a}.states h2{font-size:12px;margin:2px 0 11px;color:var(--muted);font-weight:550}.states button{display:block;text-align:left;width:100%;border:1px solid transparent;color:#aab5c3;background:none;border-radius:6px;padding:7px 10px;margin-bottom:2px}.states button:hover{background:#1b222a}.states button[aria-pressed=true]{border-color:#3e6283;color:#cae5fc;background:#1a2938}.close-demo{cursor:pointer;border:none;background:none}.progress[hidden],.notes[hidden]{display:none}
+  @media(max-width:850px){main{grid-template-columns:1fr}.states{display:flex;gap:4px;flex-wrap:wrap}.states h2{width:100%}.states button{width:auto}.window{order:1}}
+  @media(max-width:580px){body{padding:18px 10px}.layout{grid-template-columns:1fr;min-height:0}.sidebar{flex-direction:row;align-items:center;padding:9px 12px;gap:12px}.sidebar h2,.nav:not(.current){display:none}.nav.current{margin:0}.version{margin:0 0 0 auto}.caption{height:54px;padding:11px 15px}.page{padding:17px;min-height:420px}.footer{height:52px}}
+</style>
+<header><img src="../assets/not-synapse.png" alt=""><div><h1>Обновления not_synapse</h1><p>Интерактивный макет настроек Windows</p></div></header>
+<main>
+  <section class="window" aria-label="Настройки оверлея">
+    <div class="caption">Настройки оверлея <button class="close close-demo" aria-label="Вернуться в начальное состояние">×</button></div>
+    <div class="layout">
+      <aside class="sidebar" aria-label="Разделы настроек">
+        <h2>ПАРАМЕТРЫ</h2><div class="nav"><span>▣</span>Оверлей</div><div class="nav"><span>◫</span>Трей</div><div class="nav"><span>≈</span>Анимации</div><div class="nav"><span>⌨</span>Горячие клавиши</div><div class="nav current"><span>↻</span>Обновления</div>
+        <div class="version"><span id="side-version">Версия 0.18.0</span><span>ⓘ</span></div>
+      </aside>
+      <section class="page">
+        <h2>Обновления</h2><p>Проверка выполняется в фоне. Установка начинается по вашей команде.</p>
+        <div class="card cardhead"><span>Установленная версия</span><span class="badge" id="installed">0.18.0</span></div>
+        <div class="card" aria-live="polite"><div class="status-title" id="title"></div><p class="status-text" id="description"></p><div class="progress" id="progress" hidden><span></span></div></div>
+        <div class="card notes" id="notes" hidden><h3>Что изменилось</h3><span>Обновлена история версий.
+Улучшено отображение заряда в трее.</span></div>
+        <div class="actions" id="actions"></div>
+      </section>
+    </div>
+    <div class="footer"><button class="action close-demo">Отмена</button><button class="action primary" disabled>Сохранить</button></div>
+  </section>
+  <aside class="states" aria-label="Состояния макета"><h2>СОСТОЯНИЯ МАКЕТА</h2><div id="picker" style="display:contents"></div></aside>
+</main>
+<script>
+  const states = {
+    idle: ['До проверки','Проверить обновления','Приложение проверяет наличие новых версий в GitHub Releases.','', 'Проверить обновления'],
+    checking: ['Проверка','Проверяем обновления…','Ожидаем ответ от GitHub Releases.','running'],
+    newest: ['Последняя версия','У вас последняя версия','Более свежего стабильного выпуска пока нет.','ok','Проверить снова'],
+    available: ['Доступна версия','Доступна версия 0.18.1','Приложение скачает выпуск, проверит его и перезапустится.','running','Обновить и перезапустить',true],
+    downloading: ['Скачивание','Скачиваем версию 0.18.1','Загружено 64%. Оверлей продолжает работу.','running','',false,64],
+    verifying: ['Проверка файла','Проверяем скачанный файл…','Сверяем SHA-256 по подписанному манифесту.','running'],
+    restarting: ['Перезапуск','Перезапускаем приложение…','Завершаем чтение устройств и устанавливаем новую версию.','running'],
+    installed: ['Установлено','Версия 0.18.1 установлена','Обновление завершено.','ok','Проверить снова'],
+    missing: ['Нет выпуска','Выпуск пока недоступен','В GitHub Releases пока нет опубликованного выпуска для обновления.','warning','Проверить снова'],
+    network: ['Ошибка сети','Не удалось подключиться к GitHub','Проверьте интернет и повторите попытку.','error','Повторить проверку'],
+    invalid: ['Ошибка проверки','Проверка выпуска не пройдена','Подпись или контрольная сумма не совпала. Установлена версия 0.18.0.','error','Повторить проверку'],
+    failed: ['Ошибка установки','Не удалось установить обновление','Проверьте доступ к папке приложения и повторите попытку.','error','Повторить проверку'],
+    dirty: ['Несохранённые правки','Обновление отложено','Сохраните изменения перед обновлением.','warning','Обновить и перезапустить',true],
+    audio: ['Занято окно звука','Обновление отложено','Закройте окно звука или эквалайзера и повторите установку.','warning','Обновить и перезапустить',true],
+    sidetone: ['Восстановление Sidetone','Обновление отложено','Дождитесь восстановления настроек прослушивания и повторите установку.','warning','Обновить и перезапустить',true],
+    closing: ['Оверлей закрывается','Обновление отложено','Оверлей завершает работу. Повторите установку после запуска.','warning','Обновить и перезапустить',true],
+    restored: ['После отката','Восстановлена версия 0.18.0','Новая версия не подтвердила запуск. Восстановлена предыдущая копия.','warning','Проверить снова']
+  };
+  const get = id => document.getElementById(id);
+  let step = 0;
+  function show(key, play = false) {
+    const token = ++step;
+    const [, title, desc, tone, action, notes, progress] = states[key];
+    const version = key === 'installed' ? '0.18.1' : '0.18.0';
+    get('installed').textContent = version; get('side-version').textContent = 'Версия ' + version;
+    get('title').textContent = title; get('title').className = 'status-title ' + tone;
+    get('description').textContent = desc; get('notes').hidden = !notes;
+    get('progress').hidden = !progress; get('progress').firstElementChild.style.width = `${progress || 0}%`;
+    get('actions').replaceChildren();
+    if (action) {
+      const button = document.createElement('button');
+      button.textContent = action; button.className = 'action' + (notes ? ' primary' : '');
+      button.onclick = () => show(notes ? 'downloading' : 'checking', true);
+      get('actions').append(button);
+    }
+    for (const button of get('picker').children) button.setAttribute('aria-pressed', button.dataset.key === key);
+    const next = {checking:'available',downloading:'verifying',verifying:'restarting',restarting:'installed'}[key];
+    if (play && next) setTimeout(() => { if (step === token) show(next, true); }, 950);
+  }
+  for (const [key, state] of Object.entries(states)) {
+    const button = document.createElement('button'); button.textContent = state[0]; button.dataset.key = key;
+    button.onclick = () => show(key); get('picker').append(button);
+  }
+  for (const button of document.querySelectorAll('.close-demo')) button.onclick = () => show('idle');
+  show('idle');
+</script>
+</html>
