@@ -67,6 +67,8 @@ namespace BarracudaOverlay
         private static readonly Color Ink = Color.FromArgb(240, 244, 249);
         private static readonly Color Muted = Color.FromArgb(164, 176, 191);
         private static readonly Color RuntimeInk = Color.FromArgb(168, 218, 250);
+        private static readonly Color MicrophoneMutedInk = Color.FromArgb(255, 158, 149);
+        private static readonly Color PanelBorder = Color.FromArgb(62, 72, 85);
         private const string SynMusicName = "Музыка Syn";
         private readonly CancellationTokenSource cancellation = new CancellationTokenSource();
         private readonly System.Windows.Forms.Timer headsetLinkTimer = new System.Windows.Forms.Timer { Interval = 16 };
@@ -299,7 +301,7 @@ namespace BarracudaOverlay
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 
             using (GraphicsPath edge = RoundedRect(overlayWidth - 2, OverlayHeight - 2, 8))
-            using (var border = new Pen(moveMode ? Color.FromArgb(255, 200, 125) : Color.FromArgb(62, 72, 85), moveMode ? 2 : 1))
+            using (var border = new Pen(moveMode ? Color.FromArgb(255, 200, 125) : PanelBorder, moveMode ? 2 : 1))
             {
                 g.TranslateTransform(1, 1);
                 g.DrawPath(border, edge);
@@ -355,6 +357,9 @@ namespace BarracudaOverlay
                 }
             }
 
+            if (glyph == DeviceGlyph.Headset && microphone.Muted == true)
+                DrawMutedMicrophoneBadge(g);
+
             string value = PercentText(reading);
             using (var brush = new SolidBrush(reading.Percent.HasValue && !reading.IsLastKnown ? Ink : Muted))
             using (var align = showRuntime ? StringFormat.GenericTypographic : new StringFormat())
@@ -392,6 +397,34 @@ namespace BarracudaOverlay
         private static void DrawHeadset(Graphics g, Pen pen, Brush fill, float x)
         {
             HeadsetLinkVisuals.DrawHeadset(g, pen, fill, x);
+        }
+
+        private void DrawMutedMicrophoneBadge(Graphics graphics)
+        {
+            GraphicsState state = graphics.Save();
+            graphics.TranslateTransform(24.5f, 20f);
+            using (GraphicsPath badge = RoundedRect(13, 13, 5))
+            using (var background = new SolidBrush(BackColor))
+            using (var edge = new Pen(PanelBorder, 0.85f))
+            using (var icon = new Pen(MicrophoneMutedInk, 1.15f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var slashOutline = new Pen(BackColor, 2.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var capsule = new GraphicsPath())
+            {
+                graphics.FillPath(background, badge);
+                graphics.DrawPath(edge, badge);
+
+                capsule.AddArc(5, 2.1f, 3, 3, 180, 180);
+                capsule.AddArc(5, 4.7f, 3, 3, 0, 180);
+                capsule.CloseFigure();
+                graphics.DrawPath(icon, capsule);
+                graphics.DrawBezier(icon, 3.5f, 6.1f, 3.5f, 9.8f, 9.5f, 9.8f, 9.5f, 6.1f);
+                graphics.DrawLine(icon, 6.5f, 8.9f, 6.5f, 10.9f);
+                graphics.DrawLine(icon, 5, 10.9f, 8, 10.9f);
+
+                graphics.DrawLine(slashOutline, 2.5f, 2.5f, 10.5f, 10.5f);
+                graphics.DrawLine(icon, 2.5f, 2.5f, 10.5f, 10.5f);
+            }
+            graphics.Restore(state);
         }
 
         private static string PercentText(BatteryStatus reading)
@@ -475,6 +508,8 @@ namespace BarracudaOverlay
                 if (!IsDisposed && !Disposing && !cancellation.IsCancellationRequested)
                 {
                     headset.UpdateMicrophone(microphone.Muted);
+                    UpdateAccessibleDescription();
+                    Invalidate();
                     if (audioDialog != null)
                         audioDialog.RefreshHeadset();
                 }
@@ -515,10 +550,17 @@ namespace BarracudaOverlay
                     UpdateOverlaySize();
             }
 
-            AccessibleDescription = headset.Description + ". " + mouse.Description;
+            UpdateAccessibleDescription();
             if (!moveMode)
                 PlaceOverlay();
             Invalidate();
+        }
+
+        private void UpdateAccessibleDescription()
+        {
+            string muted = headset.Status.Link != HeadsetLink.Disconnected && microphone.Muted == true
+                ? ". Микрофон на гарнитуре отключён" : "";
+            AccessibleDescription = headset.Description + muted + ". " + mouse.Description;
         }
 
         private void BuildEqualizerMenu()
