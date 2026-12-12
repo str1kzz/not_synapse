@@ -401,11 +401,11 @@ namespace BarracudaOverlay
             animationsPage = MakePage();
             animationsPage.AutoScroll = true;
             animationsPage.AutoScrollMinSize = new Size(0, 652);
-            animationsPage.Controls.Add(MakeLabel("Индикация связи", 25, 20, 460, 32, HeadingFont, NocturneTheme.Ink));
-            animationsPage.Controls.Add(MakeLabel("Эффекты Razer при разрыве и восстановлении соединения по 2,4 ГГц.",
-                25, 54, 470, 24, SecondaryFont, NocturneTheme.Muted));
+            animationsPage.Controls.Add(MakeLabel("Индикация связи", 25, 20, 437, 32, HeadingFont, NocturneTheme.Ink));
+            animationsPage.Controls.Add(MakeLabel("Эффекты Razer при разрыве и восстановлении связи по 2,4 ГГц.",
+                25, 54, 437, 24, SecondaryFont, NocturneTheme.Muted));
             animationsPage.Controls.Add(MakeLabel("НАУШНИКИ RAZER", 25, 86, 250, 20, SmallBoldFont, NocturneTheme.Muted));
-            animationsPage.Controls.Add(MakeLabel("длительность · 2 сек", 330, 86, 145, 20, SmallFont, Color.FromArgb(140, 154, 167), ContentAlignment.MiddleRight));
+            animationsPage.Controls.Add(MakeLabel("длительность · 2 сек", 317, 86, 145, 20, SmallFont, Color.FromArgb(140, 154, 167), ContentAlignment.MiddleRight));
 
             var disconnectCard = MakeAnimationCard(25, 111, "Потеря связи", false, disconnectPreview, disconnectAnimation);
             disconnectAnimation.Items.AddRange(new[] { "Двойной импульс", "Сбой сигнала" });
@@ -432,8 +432,8 @@ namespace BarracudaOverlay
                 UpdateStatus();
             };
             animationsPage.Controls.Add(new NocturneSettingsNote {
-                Text = "Чтобы повторить эффект, нажмите ↺ рядом с названием.\nПосле анимации панель снова покажет заряд.",
-                Bounds = new Rectangle(25, 592, 450, 50)
+                Text = "Для повтора нажмите ↺ рядом с названием.\nПосле анимации панель снова покажет заряд.",
+                Bounds = new Rectangle(25, 592, 437, 50)
             });
             Controls.Add(animationsPage);
         }
@@ -441,22 +441,22 @@ namespace BarracudaOverlay
         private Panel MakeAnimationCard(int x, int y, string title, bool restored,
             NocturneSettingsAnimationPreview animationPreview, ComboBox picker)
         {
-            var card = new NocturneSettingsCard { Bounds = new Rectangle(x, y, 450, 228), Radius = 14 };
-            card.Controls.Add(MakeLabel(title, 26, 11, 330, 28, BodyFont, NocturneTheme.Ink));
+            var card = new NocturneSettingsCard { Bounds = new Rectangle(x, y, 437, 228), Radius = 14 };
+            card.Controls.Add(MakeLabel(title, 26, 11, 317, 28, BodyFont, NocturneTheme.Ink));
             var dot = new NocturneSettingsStatusDot {
                 Color = restored ? NocturneTheme.Accent : Color.FromArgb(255, 133, 141), Bounds = new Rectangle(14, 21, 7, 7)
             };
             card.Controls.Add(dot);
             var replay = new NocturneSettingsIconButton {
-                Icon = NocturneIcon.Replay, AccessibleName = "Повторить: " + title, Bounds = new Rectangle(408, 9, 28, 28)
+                Icon = NocturneIcon.Replay, AccessibleName = "Повторить: " + title, Bounds = new Rectangle(395, 9, 28, 28)
             };
             replay.Click += delegate { animationPreview.Play(); };
             card.Controls.Add(replay);
-            animationPreview.Bounds = new Rectangle(14, 47, 422, 86);
+            animationPreview.Bounds = new Rectangle(14, 47, 409, 86);
             card.Controls.Add(animationPreview);
             card.Controls.Add(MakeLabel(restored ? "Анимация восстановления связи" : "Анимация потери связи",
                 14, 138, 300, 19, SmallFont, NocturneTheme.Muted));
-            picker.Bounds = new Rectangle(14, 160, 422, 38);
+            picker.Bounds = new Rectangle(14, 160, 409, 38);
             card.Controls.Add(picker);
             return card;
         }
@@ -506,7 +506,7 @@ namespace BarracudaOverlay
 
         private Panel MakePage()
         {
-            return new Panel {
+            return new NocturneScrollPanel {
                 Bounds = new Rectangle(200, 75, 504, 537), BackColor = PageBack,
                 Visible = false, TabStop = false
             };

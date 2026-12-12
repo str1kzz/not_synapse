@@ -29,10 +29,16 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.18.2";
+        internal const string CurrentVersion = "0.18.3";
         internal const string CurrentDate = "12.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Читаемость и новый экран обновления",
+            new AppRelease(CurrentVersion, CurrentDate, "Прокрутка и отступы настроек",
+                "Исправлены полосы прокрутки и симметрия отступов во вкладке «Анимации».",
+                new string[0], new[] {
+                    "Вертикальная полоса прокрутки стала тёмной, горизонтальная полоса убрана.",
+                    "Восстановлены поля содержимого по 25 px, карточки и подсказка помещаются без уменьшения шрифта."
+                }),
+            new AppRelease("0.18.2", CurrentDate, "Читаемость и новый экран обновления",
                 "Улучшена читаемость текста во всех настройках и переработан экран обновления.",
                 new[] { "Новый экран обновления показывает переход версий, прогресс и изменения без лишней прокрутки." },
                 new[] { "Основной текст стал крупнее и плотнее, двойная отрисовка подписей устранена." }),
