@@ -92,6 +92,7 @@ namespace BarracudaOverlay
         private const int SystemMenuStyle = 0x00080000;
         private const int MinimizeBoxStyle = 0x00020000;
         private const int MaximizeBoxStyle = 0x00010000;
+        private const int CompositedStyle = 0x02000000;
         private const int ShowMaximized = 3;
         private const int ShowMinimized = 6;
         private const int ShowRestored = 9;
@@ -201,7 +202,8 @@ namespace BarracudaOverlay
         private Panel manualCard;
         private Panel sidebar;
         private NocturneSettingsIconButton minimize, maximize, close;
-        private Panel[] pages;
+        private Panel activePage;
+        private Action<Size> arrangeAnimations;
         private Size frameSize;
         private bool frameMaximized;
         private bool restorePending;
@@ -271,7 +273,6 @@ namespace BarracudaOverlay
                 updates.Changed += UpdateNavigation;
                 UpdateNavigation();
             }
-            pages = new[] { overlayPage, trayPage, animationsPage, hotkeysPage, lightingPage, updatesPage };
             Controls.Add(status);
             Controls.Add(cancel);
             Controls.Add(save);
@@ -661,11 +662,11 @@ namespace BarracudaOverlay
                 Bounds = new Rectangle(25, 592, 437, 50)
             };
             animationsPage.Controls.Add(note);
-            animationsPage.Layout += delegate
+            arrangeAnimations = size =>
             {
-                int scrollbar = animationsPage.Height < animationsPage.AutoScrollMinSize.Height
+                int scrollbar = size.Height < animationsPage.AutoScrollMinSize.Height
                     ? SystemInformation.VerticalScrollBarWidth : 0;
-                int right = animationsPage.Width - scrollbar - ScaleLength(25);
+                int right = size.Width - scrollbar - ScaleLength(25);
                 title.Width = right - title.Left;
                 intro.Width = right - intro.Left;
                 duration.Left = right - duration.Width;
@@ -673,6 +674,7 @@ namespace BarracudaOverlay
                 restoreCard.Width = right - restoreCard.Left;
                 note.Width = right - note.Left;
             };
+            arrangeAnimations(animationsPage.Size);
             Controls.Add(animationsPage);
         }
 
@@ -781,6 +783,8 @@ namespace BarracudaOverlay
         {
             if (selected == null)
                 return;
+            activePage = selected;
+            ArrangePage();
             overlayPage.Visible = selected == overlayPage;
             trayPage.Visible = selected == trayPage;
             animationsPage.Visible = selected == animationsPage;
@@ -932,32 +936,52 @@ namespace BarracudaOverlay
 
         private void ArrangeWindow()
         {
-            if (pages == null || WindowState == FormWindowState.Minimized)
+            if (activePage == null || WindowState == FormWindowState.Minimized)
                 return;
             int width = ClientSize.Width;
             int bottom = ClientSize.Height;
             int left = ScaleLength(SidebarWidth);
             int top = ScaleLength(CaptionHeight);
             int border = ScaleLength(ResizeBorder);
-            int available = width - left - border;
             int height = bottom - top - ScaleLength(FooterHeight);
             int captionY = ScaleLength(21);
-            minimize.Location = new Point(width - ScaleLength(124), captionY);
-            maximize.Location = new Point(width - ScaleLength(89), captionY);
-            close.Location = new Point(width - ScaleLength(54), captionY);
             int footerY = bottom - ScaleLength(53);
-            save.Location = new Point(width - ScaleLength(116), footerY);
-            cancel.Location = new Point(width - ScaleLength(218), footerY);
-            status.SetBounds(ScaleLength(22), bottom - ScaleLength(65), width - ScaleLength(252), status.Height);
-            sidebar.SetBounds(border, top, left - border, height);
-            foreach (Panel page in pages)
+            SuspendLayout();
+            try
             {
-                if (page == null)
-                    continue;
-                // The profile editor uses a fixed grid. Its scroll viewport still grows with the window.
-                int pageWidth = Math.Min(available, ScaleLength(page == lightingPage ? PageWidth : 900));
-                page.SetBounds(left + (available - pageWidth) / 2, top, pageWidth, height);
+                minimize.Location = new Point(width - ScaleLength(124), captionY);
+                maximize.Location = new Point(width - ScaleLength(89), captionY);
+                close.Location = new Point(width - ScaleLength(54), captionY);
+                save.Location = new Point(width - ScaleLength(116), footerY);
+                cancel.Location = new Point(width - ScaleLength(218), footerY);
+                status.SetBounds(ScaleLength(22), bottom - ScaleLength(65), width - ScaleLength(252), status.Height);
+                sidebar.SetBounds(border, top, left - border, height);
+                ArrangePage();
             }
+            finally { ResumeLayout(true); }
+        }
+
+        private void ArrangePage()
+        {
+            int left = ScaleLength(SidebarWidth);
+            int top = ScaleLength(CaptionHeight);
+            int height = ClientSize.Height - top - ScaleLength(FooterHeight);
+            int available = ClientSize.Width - left - ScaleLength(ResizeBorder);
+            // The profile editor uses a fixed grid. Its scroll viewport still grows with the window.
+            int pageWidth = Math.Min(available, ScaleLength(activePage == lightingPage ? PageWidth : 900));
+            var bounds = new Rectangle(left + (available - pageWidth) / 2, top, pageWidth, height);
+            if (activePage == animationsPage && activePage.Size != bounds.Size)
+            {
+                animationsPage.SuspendLayout();
+                try
+                {
+                    arrangeAnimations(bounds.Size);
+                    animationsPage.Bounds = bounds;
+                }
+                finally { animationsPage.ResumeLayout(true); }
+            }
+            else
+                activePage.Bounds = bounds;
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -965,13 +989,16 @@ namespace BarracudaOverlay
             base.OnPaint(e);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-            using (var brush = new LinearGradientBrush(ClientRectangle,
-                Color.FromArgb(37, 42, 49), Color.FromArgb(20, 23, 29), 125f))
-                e.Graphics.FillRectangle(brush, ClientRectangle);
             float scale = CurrentAutoScaleDimensions.Width / 96f;
             int captionHeight = ScaleLength(CaptionHeight);
             int footerTop = ClientSize.Height - ScaleLength(FooterHeight);
             int sidebarWidth = ScaleLength(SidebarWidth);
+            using (var chrome = new LinearGradientBrush(ClientRectangle,
+                Color.FromArgb(37, 42, 49), Color.FromArgb(20, 23, 29), 125f))
+            {
+                e.Graphics.FillRectangle(chrome, 0, 0, ClientSize.Width, captionHeight);
+                e.Graphics.FillRectangle(chrome, 0, footerTop, ClientSize.Width, ClientSize.Height - footerTop);
+            }
             using (var page = new SolidBrush(PageBack))
             using (var side = new SolidBrush(SidebarBack))
             {
@@ -1021,7 +1048,10 @@ namespace BarracudaOverlay
             {
                 CreateParams parameters = base.CreateParams;
                 if (TopLevel)
+                {
                     parameters.Style |= ThickFrameStyle | SystemMenuStyle | MinimizeBoxStyle | MaximizeBoxStyle;
+                    parameters.ExStyle |= CompositedStyle;
+                }
                 return parameters;
             }
         }

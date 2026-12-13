@@ -108,7 +108,7 @@ namespace BarracudaOverlay
                     await updates.CheckAsync();
             };
             Controls.Add(action);
-            Layout += delegate { Arrange(); };
+            SizeChanged += delegate { Arrange(); };
             progress.SizeChanged += delegate { UpdateProgressFill(); };
             updates.Changed += Render;
             Render();
@@ -286,17 +286,22 @@ namespace BarracudaOverlay
                 notesMeta.SetBounds(left + width - ScaleY(220), notesTop, ScaleY(220), ScaleY(26));
                 if (hasNotes)
                 {
-                    notesViewport.SetBounds(left, notesTop + ScaleY(32), width, ScaleY(50));
-                    for (int pass = 0; pass < 2; pass++)
+                    int heightLimit = ScaleY(88);
+                    int textWidth = width;
+                    int textHeight = MeasureNotes(textWidth);
+                    if (textHeight > heightLimit)
                     {
-                        int textWidth = Math.Max(1, notesViewport.ClientSize.Width);
-                        notes.Width = textWidth;
-                        var measured = TextRenderer.MeasureText(notes.Text, notes.Font, new Size(textWidth, 0),
-                            TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak);
-                        notes.Height = Math.Max(ScaleY(24), measured.Height + ScaleY(4));
-                        notesViewport.AutoScrollMinSize = new Size(0, notes.Height);
-                        notesViewport.Height = Math.Min(ScaleY(88), notes.Height);
+                        textWidth -= SystemInformation.VerticalScrollBarWidth;
+                        textHeight = MeasureNotes(textWidth);
                     }
+                    notesViewport.SuspendLayout();
+                    try
+                    {
+                        notesViewport.SetBounds(left, notesTop + ScaleY(32), width, Math.Min(heightLimit, textHeight));
+                        notes.Size = new Size(textWidth, textHeight);
+                        notesViewport.AutoScrollMinSize = new Size(0, textHeight);
+                    }
+                    finally { notesViewport.ResumeLayout(true); }
                 }
                 int actionTop = hasNotes ? notesViewport.Bottom + ScaleY(20) : hero.Bottom + ScaleY(20);
                 action.SetBounds(left, actionTop, width, ScaleY(43));
@@ -304,6 +309,13 @@ namespace BarracudaOverlay
                 action.Invalidate();
             }
             finally { arranging = false; }
+        }
+
+        private int MeasureNotes(int width)
+        {
+            int height = TextRenderer.MeasureText(notes.Text, notes.Font, new Size(width, 0),
+                TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak).Height;
+            return Math.Max(ScaleY(24), height + ScaleY(4));
         }
 
         private int ScaleY(int value) { return (int)Math.Round(value * hero.Height / 170f); }

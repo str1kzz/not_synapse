@@ -29,10 +29,16 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.20.1";
+        internal const string CurrentVersion = "0.20.2";
         internal const string CurrentDate = "13.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Тёмная рамка окна настроек",
+            new AppRelease(CurrentVersion, CurrentDate, "Плавнее изменение размеров настроек",
+                "Окно настроек перерисовывается целиком при растягивании, а описание обновления сохраняет прокрутку.",
+                new string[0], new[] {
+                    "При перетягивании рамки пересчитывается только открытая вкладка.",
+                    "Высота блока с описанием обновления меняется одним шагом при переразметке текста."
+                }),
+            new AppRelease("0.20.1", "13.12.2026", "Тёмная рамка окна настроек",
                 "Рамка окна настроек сохраняет тёмный цвет при переключении на другое окно.",
                 new string[0], new[] { "Убрана белая рамка при потере фокуса." }),
             new AppRelease("0.20.0", "13.12.2026", "Изменяемый размер окна настроек",
