@@ -29,10 +29,16 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.20.2";
+        internal const string CurrentVersion = "0.20.3";
         internal const string CurrentDate = "13.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Плавнее изменение размеров настроек",
+            new AppRelease(CurrentVersion, CurrentDate, "Обновление сразу до последней версии",
+                "Приложение проверяет свежий стабильный выпуск и обновляется до него за один шаг, даже если пропущено несколько версий.",
+                new string[0], new[] {
+                    "Проверка обновлений обходит кэш адреса последнего выпуска на GitHub.",
+                    "Перед скачиванием приложение проверяет версию ещё раз. Если она изменилась, вкладка предлагает подтвердить новый выпуск."
+                }),
+            new AppRelease("0.20.2", "13.12.2026", "Плавнее изменение размеров настроек",
                 "Окно настроек перерисовывается целиком при растягивании, а описание обновления сохраняет прокрутку.",
                 new string[0], new[] {
                     "При перетягивании рамки пересчитывается только открытая вкладка.",

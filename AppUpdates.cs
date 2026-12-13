@@ -55,19 +55,24 @@ namespace BarracudaOverlay
 
         internal async Task CheckAsync()
         {
-            if (disposed || Busy)
-                return;
+            if (!disposed && !Busy)
+                await CheckReleaseAsync(null, lifetime.Token);
+        }
+
+        private async Task<UpdateRelease> CheckReleaseAsync(Version approvedVersion, CancellationToken token)
+        {
             Release = null;
             SetState(UpdateState.Checking);
-            CancellationToken token = lifetime.Token;
             try
             {
                 UpdateRelease found = await Task.Run(() => UpdateRelease.Fetch(token), token);
                 if (disposed)
-                    return;
+                    return null;
                 if (found.Version > UpdateRelease.CurrentVersion)
                 {
                     Release = found;
+                    if (found.Version == approvedVersion)
+                        return found;
                     SetState(UpdateState.Available);
                 }
                 else
@@ -81,13 +86,18 @@ namespace BarracudaOverlay
                     SetState(ex is InvalidDataException ? UpdateState.InvalidRelease :
                         UpdateRelease.IsMissing(ex) ? UpdateState.Missing : UpdateState.NetworkError);
             }
+            return null;
         }
 
         internal async Task InstallAsync()
         {
             if (disposed || Busy || Release == null || RestartIsBlocked())
                 return;
-            UpdateRelease release = Release;
+            CancellationToken token = lifetime.Token;
+            UpdateRelease release = await CheckReleaseAsync(Release.Version, token);
+            if (release == null || disposed || RestartIsBlocked())
+                return;
+
             Guid id = Guid.NewGuid();
             string directory = UpdateInstaller.GetDirectory(id);
             bool workerStarted = false;
@@ -105,7 +115,6 @@ namespace BarracudaOverlay
                     SetState(UpdateState.Downloading);
                 }
             });
-            CancellationToken token = lifetime.Token;
             try
             {
                 await Task.Run(() => UpdateInstaller.Stage(release, directory, report, token), token);
@@ -188,9 +197,11 @@ namespace BarracudaOverlay
 
         internal static UpdateRelease Fetch(CancellationToken token)
         {
+            // The moving URL can return a cached redirect to a previous release.
+            var uri = new Uri(Releases + "latest/download/" + Manifest + "?check=" + Guid.NewGuid().ToString("N"));
             using (var buffer = new MemoryStream())
             {
-                Receive(new Uri(Releases + "latest/download/" + Manifest), buffer, ManifestLimit, null, token);
+                Receive(uri, buffer, ManifestLimit, null, token);
                 return Parse(buffer.ToArray());
             }
         }
