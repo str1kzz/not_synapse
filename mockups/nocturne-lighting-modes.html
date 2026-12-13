@@ -1,0 +1,1376 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Подсветка Barracuda · полный макет Nocturne</title>
+<style>
+  :root {
+    --page: #171b21;
+    --sidebar: #14181e;
+    --header: #20262e;
+    --card: #1d232b;
+    --inset: #141920;
+    --line: #303842;
+    --line-soft: #ffffff0b;
+    --ink: #edf1f4;
+    --muted: #9ba6b2;
+    --faint: #707d8a;
+    --accent: #a4e967;
+    --accent-ink: #1a2815;
+    --accent-soft: #a4e96714;
+    --danger: #ff9298;
+    font: 13px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    min-width: 320px;
+    min-height: 100vh;
+    margin: 0;
+    background:
+      radial-gradient(circle at 50% -20%, #2b382c80, transparent 46rem),
+      radial-gradient(circle at 100% 100%, #202b421f, transparent 36rem),
+      #0d1117;
+  }
+  button, input, select { font: inherit; }
+  button, select, input[type="range"], input[type="color"], summary { cursor: pointer; }
+  button { color: inherit; }
+  button:disabled, input:disabled, select:disabled { cursor: default; opacity: .45; }
+  a { color: inherit; }
+  h1, h2, h3, p { margin: 0; }
+  :focus-visible { outline: 2px solid #b7f184; outline-offset: 3px; }
+  select:focus { border-color: #718091; outline: 1px solid #718091; outline-offset: 1px; }
+  .icon {
+    display: block;
+    width: 18px;
+    height: 18px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .stage { display: grid; min-height: 100vh; padding: 28px; place-items: center; }
+  .window {
+    display: grid;
+    width: 704px;
+    height: min(760px, calc(100dvh - 56px));
+    grid-template-rows: 75px minmax(0, 1fr) 70px;
+    overflow: hidden;
+    border: 1px solid #ffffff1d;
+    border-radius: 21px;
+    background: var(--page);
+    box-shadow: 0 32px 100px #00000080, inset 0 1px #ffffff08;
+  }
+  .titlebar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 21px;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(110deg, #252c34, #1d232b);
+  }
+  .app-icon { width: 36px; height: 36px; border-radius: 11px; }
+  .app-title { font-size: 15px; font-weight: 650; }
+  .app-subtitle { margin-top: 2px; color: var(--muted); font-size: 11px; }
+  .window-tag {
+    margin-left: auto;
+    padding: 5px 9px;
+    border: 1px solid #ffffff10;
+    border-radius: 7px;
+    color: var(--faint);
+    font-size: 10px;
+    letter-spacing: .04em;
+  }
+  .close {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    margin-left: 4px;
+    padding: 0;
+    place-items: center;
+    border: 1px solid #a4e96745;
+    border-radius: 9px;
+    color: #bdc8d1;
+    background: #a4e96709;
+  }
+  .close:hover { color: var(--ink); background: #ffffff0d; }
+  .window-body { display: grid; min-width: 0; min-height: 0; grid-template-columns: 200px minmax(0, 1fr); }
+  .sidebar {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    padding: 20px 12px 15px;
+    border-right: 1px solid var(--line-soft);
+    background: var(--sidebar);
+  }
+  .nav-caption { padding: 0 11px 10px; color: #8995a1; font-size: 10px; font-weight: 650; letter-spacing: .13em; }
+  .nav-list { display: grid; gap: 5px; }
+  .nav-item {
+    display: flex;
+    min-height: 43px;
+    align-items: center;
+    gap: 11px;
+    padding: 0 11px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    color: #a7b1bc;
+    text-decoration: none;
+  }
+  .nav-item:hover { color: var(--ink); background: #ffffff06; }
+  .nav-item[aria-current="page"] { border-color: #a4e9671c; color: #dcf7c4; background: #a4e96713; }
+  .nav-item[aria-current="page"] .icon { color: var(--accent); }
+  .beta {
+    flex: none;
+    margin-left: auto;
+    padding: 2px 6px;
+    border: 1px solid #806939;
+    border-radius: 5px;
+    color: #f2d89b;
+    background: #403522;
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: .035em;
+  }
+  .sidebar-foot { margin-top: auto; padding: 13px 10px 0; border-top: 1px solid var(--line-soft); color: #8b97a3; font-size: 11px; }
+  .version { display: flex; align-items: center; justify-content: space-between; }
+  .version button { padding: 0; border: 0; color: #8b97a3; background: none; font-size: 16px; }
+  main {
+    min-width: 0;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 20px 24px 26px;
+    scrollbar-width: thin;
+    scrollbar-color: #3b444e transparent;
+  }
+  .page-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  h1 { font-size: 24px; font-weight: 620; line-height: 1.2; letter-spacing: -.035em; }
+  .device { display: flex; align-items: center; gap: 6px; margin-top: 7px; color: var(--muted); font-size: 12px; }
+  .online-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px #a4e96755; }
+  .device-state { padding-top: 4px; color: #c9eeb0; font-size: 11px; white-space: nowrap; }
+  .page-intro { margin-top: 8px; color: var(--muted); font-size: 12px; }
+  .card { margin-top: 14px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  .card-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h2 { font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+  h3 { font-size: 13px; font-weight: 620; }
+  .muted { color: var(--muted); }
+  .small { font-size: 11px; }
+  .text-button {
+    display: inline-flex;
+    min-height: 28px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    color: #b6c1cc;
+    background: transparent;
+    font-size: 11px;
+  }
+  .text-button:hover { color: var(--ink); background: #ffffff09; }
+  .text-button .icon { width: 14px; height: 14px; }
+  .icon-button {
+    display: inline-grid;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    padding: 0;
+    place-items: center;
+    border: 1px solid #3a4551;
+    border-radius: 7px;
+    color: #b7c2cd;
+    background: #202832;
+  }
+  .icon-button:hover { color: var(--ink); background: #2a3541; }
+  .icon-button.danger:hover { border-color: #ff92984d; color: var(--danger); background: #ff92980c; }
+  .button {
+    display: inline-flex;
+    min-height: 34px;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 6px 12px;
+    border: 1px solid #414c59;
+    border-radius: 8px;
+    color: #dce3e9;
+    background: #28313b;
+    white-space: nowrap;
+  }
+  .button:hover { background: #323d48; }
+  .button .icon { width: 15px; height: 15px; }
+  .button.primary { border-color: #bafa89; color: var(--accent-ink); background: var(--accent); font-weight: 680; }
+  .button.primary:hover { background: #b7f486; }
+  .button.subtle { border-color: #a4e96726; color: #d5f2bc; background: #a4e9670d; }
+  .preview-card { background: radial-gradient(ellipse at 15% 105%, #40335c2b, transparent 55%), #191f27; }
+  .preview-top { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px 0; }
+  .preview-top .label { display: flex; align-items: center; gap: 8px; color: #c8d1da; font-size: 12px; }
+  .preview-top .label::before { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); content: ""; }
+  .preview-layout { display: grid; grid-template-columns: 184px minmax(0, 1fr); min-height: 124px; }
+  .preview-visual { display: flex; min-width: 0; flex-direction: column; justify-content: center; padding: 3px 8px 12px 14px; }
+  .cups { display: flex; height: 86px; align-items: center; justify-content: center; gap: 24px; }
+  .cup {
+    position: relative;
+    width: 57px;
+    height: 76px;
+    border: 1px solid #596273;
+    border-radius: 45%;
+    background: linear-gradient(135deg, #373f4c, #191e28 58%, #303845);
+    box-shadow: 4px 7px 0 #0d1118, 5px 8px 0 #303743, 0 10px 18px #05070a80;
+    transform: rotate(-15deg);
+  }
+  .cup.right { transform: rotate(15deg) scaleX(-1); }
+  .cup-ring, .cup-glow { position: absolute; inset: 7px; border-radius: 43%; background: var(--ring); }
+  .cup-glow { filter: blur(7px); opacity: .68; }
+  .cup-ring::after {
+    position: absolute;
+    inset: 3px;
+    border: 1px solid #121720;
+    border-radius: inherit;
+    background: radial-gradient(ellipse at 36% 25%, #303745, #171c26 72%);
+    box-shadow: inset 0 0 10px #080b11a8;
+    content: "";
+  }
+  .cup::after { position: absolute; inset: 30% 26%; border: 1px solid #69758a35; border-radius: 50%; content: ""; }
+  .preview-caption { display: flex; justify-content: space-between; gap: 5px; color: #8895a3; font-size: 10px; }
+  #previewName { overflow: hidden; color: #bac5d0; text-overflow: ellipsis; white-space: nowrap; }
+  .preview-controls { display: flex; min-width: 0; flex-direction: column; justify-content: center; gap: 10px; padding: 10px 15px 10px 4px; }
+  .switch-row { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; }
+  .switch-title { font-size: 13px; font-weight: 600; }
+  .switch-hint { margin-top: 2px; color: var(--muted); font-size: 11px; }
+  .toggle {
+    position: relative;
+    width: 36px;
+    height: 21px;
+    flex: 0 0 36px;
+    margin: 0;
+    appearance: none;
+    border: 1px solid #5a6674;
+    border-radius: 20px;
+    background: #323c47;
+  }
+  .toggle::before { position: absolute; top: 3px; left: 3px; width: 13px; height: 13px; border-radius: 50%; background: #b6c1cc; content: ""; transition: transform .15s; }
+  .toggle:checked { border-color: #a4e967; background: var(--accent); }
+  .toggle:checked::before { background: #203018; transform: translateX(15px); }
+  .range-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .range-value { color: #d9f5c2; font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+  input[type="range"] { width: 100%; height: 18px; margin: 5px 0 0; accent-color: var(--accent); }
+  .range-bottom { display: flex; align-items: center; justify-content: space-between; margin-top: -1px; color: var(--faint); font-size: 10px; }
+  .effects-card { padding: 13px 15px 15px; }
+  .mode-selector { display: grid; gap: 6px; margin-top: 10px; }
+  .mode-label { color: var(--muted); font-size: 12px; font-weight: 550; }
+  .mode-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid #343c46;
+    border-radius: 10px;
+    background: #13181e;
+  }
+  .mode-tabs button {
+    min-height: 38px;
+    padding: 6px 8px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    color: #adb9c4;
+    background: transparent;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .mode-tabs button:hover { background: #242d34; }
+  .mode-tabs button[aria-selected="true"] { border-color: #648647; color: #d7f6bd; background: #354b2b; }
+  .mode-panel { margin-top: 12px; }
+  #quickPanel h3 { margin-bottom: 7px; }
+  .effect-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+  .effect-tile {
+    display: flex;
+    min-width: 0;
+    min-height: 52px;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    border: 1px solid #35404b;
+    border-radius: 8px;
+    color: #c7d0d9;
+    background: #232b34;
+    text-align: left;
+  }
+  .effect-tile:hover { border-color: #4b5a68; background: #29333e; }
+  .effect-tile[aria-pressed="true"] { border-color: #7fa65c; color: #ecf9e2; background: #2c3a2a; box-shadow: inset 0 0 0 1px #a4e9670b; }
+  .effect-tile .icon { width: 20px; height: 20px; color: var(--tone, var(--accent)); }
+  .effect-tile span { min-width: 0; font-size: 11px; line-height: 1.25; }
+  .parameters { margin-top: 11px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .parameters-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 9px; }
+  .parameters-head p { color: var(--muted); font-size: 11px; text-align: right; }
+  .parameter-list { display: grid; gap: 9px; }
+  .field { display: grid; min-width: 0; align-items: center; grid-template-columns: 122px minmax(0, 1fr); gap: 12px; }
+  .field > label, .field > .field-label { color: #bec8d2; font-size: 12px; }
+  select, input[type="text"], .dropdown-toggle {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 8px 11px;
+    border: 1px solid #47515e;
+    border-radius: 8px;
+    color: var(--ink);
+    background: #171e26;
+  }
+  select:hover, input[type="text"]:hover, .dropdown-toggle:hover { border-color: #566474; }
+  .enhanced-select { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+  .dropdown { position: relative; display: block; width: 100%; min-width: 0; }
+  .dropdown-toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+  .dropdown-toggle:focus { border-color: #718091; outline: 1px solid #718091; outline-offset: 1px; }
+  .dropdown-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dropdown-caret { width: 7px; height: 7px; flex: none; margin: -3px 3px 0 0; border-right: 1.5px solid #a8b4c0; border-bottom: 1.5px solid #a8b4c0; transform: rotate(45deg); transition: transform .15s ease; }
+  .dropdown.is-open .dropdown-caret { margin-top: 3px; transform: rotate(225deg); }
+  .dropdown-menu {
+    position: fixed;
+    z-index: 1000;
+    overflow-y: auto;
+    padding: 5px;
+    border: 1px solid #465362;
+    border-radius: 10px;
+    background: #1b232d;
+    box-shadow: 0 14px 34px #05080cb3, inset 0 1px #ffffff08;
+    scrollbar-width: thin;
+    scrollbar-color: #465462 transparent;
+  }
+  .dropdown-option {
+    display: flex;
+    width: 100%;
+    min-height: 33px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 9px;
+    border: 0;
+    border-radius: 6px;
+    color: #d4dde5;
+    background: transparent;
+    text-align: left;
+  }
+  .dropdown-option:hover, .dropdown-option.is-active { color: #f1f5f7; background: #2b3642; }
+  .dropdown-option[aria-selected="true"] { color: #e3f5d4; background: #a4e9670c; }
+  .dropdown-option[aria-selected="true"].is-active { background: #33432f; }
+  .dropdown-check { width: 14px; flex: none; color: var(--accent); font-size: 12px; text-align: center; }
+  @keyframes dropdown-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
+  .dropdown-menu.is-open { animation: dropdown-in .12s ease-out; }
+  .color-control { display: flex; min-width: 0; align-items: center; gap: 8px; }
+  input[type="color"] { width: 37px; height: 30px; flex: none; padding: 2px; border: 1px solid #526071; border-radius: 7px; background: #171e26; }
+  .hex { color: #aab6c2; font-family: "Cascadia Mono", Consolas, monospace; font-size: 11px; }
+  .palette { display: flex; gap: 5px; margin-left: auto; }
+  .swatch { width: 19px; height: 19px; padding: 0; border: 1px solid #ffffff4a; border-radius: 50%; background: var(--swatch); }
+  .swatch:hover { transform: scale(1.12); }
+  .effect-note { padding: 9px 10px; border: 1px solid #ffffff09; border-radius: 7px; color: var(--muted); background: #ffffff03; font-size: 11px; }
+  .audio-meter { overflow: hidden; height: 5px; margin-top: 7px; border-radius: 5px; background: #303b47; }
+  .audio-meter i { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #83c7ff, #b18af3, #f0a062); transition: width 80ms linear; will-change: width; }
+  .profile-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .profile-section-head p { color: var(--muted); font-size: 11px; text-align: right; }
+  .profile-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto 34px; align-items: center; gap: 7px; margin-top: 10px; }
+  .profile-name { margin-top: 12px; }
+  .profile-workbench { margin-top: 15px; padding-top: 13px; border-top: 1px solid var(--line); }
+  .layers-panel { min-width: 0; }
+  .layers-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 9px; }
+  .layers-title p { margin-top: 3px; color: var(--muted); font-size: 11px; }
+  .layers-head .button { min-height: 32px; padding-block: 5px; font-size: 11px; }
+  .layer-list { display: grid; gap: 6px; }
+  .layer-item {
+    display: grid;
+    min-width: 0;
+    min-height: 52px;
+    grid-template-columns: 27px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    border: 1px solid #35404c;
+    border-radius: 8px;
+    color: #b8c3ce;
+    background: #1a2129;
+    text-align: left;
+  }
+  .layer-item:hover { border-color: #4d5c6b; background: #222c36; }
+  .layer-item[aria-pressed="true"] { border-color: #718f58; color: #e3f4d5; background: #2a3728; }
+  .layer-order { display: grid; width: 25px; height: 25px; place-items: center; border-radius: 6px; color: #a4b0bc; background: #ffffff09; font-size: 11px; }
+  .layer-item[aria-pressed="true"] .layer-order { color: #dff4ce; background: #a4e96716; }
+  .layer-item strong { display: block; overflow: hidden; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .layer-item small { display: block; margin-top: 2px; color: #8d9aa7; font-size: 10px; }
+  .layer-position { padding: 3px 7px; border-radius: 5px; color: #98a5b2; background: #ffffff07; font-size: 10px; white-space: nowrap; }
+  .layer-item[aria-pressed="true"] .layer-position { color: #d9efca; background: #a4e9670d; }
+  .layer-actions { display: flex; flex: none; gap: 5px; }
+  .layer-actions .icon-button { width: 30px; height: 30px; }
+  .layer-editor { min-width: 0; margin-top: 12px; padding: 12px; border: 1px solid #35414d; border-radius: 9px; background: #171e26; }
+  .editor-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 11px; }
+  .editor-kicker { display: block; margin-bottom: 2px; color: #91a0ae; font-size: 10px; }
+  .editor-title { color: #e2e9ef; font-size: 13px; }
+  .layer-editor .field { grid-template-columns: 122px minmax(0, 1fr); gap: 12px; }
+  .layer-editor .parameters { margin-top: 12px; padding-top: 11px; }
+  .layer-editor .parameters-head { display: block; }
+  .layer-editor .parameters-head p { margin-top: 3px; text-align: left; }
+  .layer-editor .palette { display: flex; }
+  .layer-editor .color-control { justify-content: flex-start; }
+  .zone-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 13px; }
+  .zone-head span { color: #bec8d2; font-size: 12px; }
+  .zone-hint { display: block; margin-top: 2px; color: var(--faint); font-size: 10px; }
+  .zones { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+  .zone { min-width: 0; min-height: 34px; padding: 0; border: 1px solid #425062; border-radius: 6px; color: #9caab8; background: #202933; font-size: 11px; }
+  .zone:hover { border-color: #66788a; color: #e0e7ed; }
+  .zone[aria-pressed="true"] { border-color: #86aa65; color: #e9f8dd; background: #34482f; box-shadow: inset 0 0 0 1px #a4e9670a; }
+  .layer-help { margin-top: 7px; color: var(--faint); font-size: 10px; }
+  .profile-help { margin-top: 11px; padding: 9px 10px; border-radius: 7px; color: #aab8c5; background: #6489b80b; font-size: 11px; }
+  .settings-group { padding: 0 14px; }
+  .settings-group > .card-heading { min-height: 47px; border-bottom: 1px solid var(--line); }
+  .setting-row { display: flex; min-height: 57px; align-items: center; justify-content: space-between; gap: 15px; padding: 9px 0; }
+  .setting-row + .setting-row { border-top: 1px solid #ffffff08; }
+  .setting-copy { min-width: 0; }
+  .setting-copy strong { display: block; font-size: 12px; font-weight: 600; }
+  .setting-copy p { margin-top: 3px; color: var(--muted); font-size: 10px; }
+  .setting-row > select, .setting-row > .dropdown { width: 166px; flex: none; }
+  .owner-options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: center; gap: 9px; padding: 12px 0 8px; }
+  .integration-action { min-height: 37px; }
+  .owner-note { margin: 0 0 13px; color: var(--muted); font-size: 11px; }
+  .hardware-help { margin-top: 13px; padding: 0 3px; color: var(--muted); font-size: 11px; }
+  .hardware-help summary { width: fit-content; color: #c0cbd5; }
+  .hardware-help div { margin-top: 7px; padding: 10px 12px; border-left: 2px solid #688fbd; border-radius: 0 7px 7px 0; background: #6489b80b; }
+  .hardware-help p + p { margin-top: 5px; }
+  footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 22px; border-top: 1px solid var(--line); background: #20262e; }
+  .status { min-width: 0; color: var(--muted); font-size: 12px; }
+  .status.dirty { color: #d5dee6; }
+  .status.saved { color: var(--accent); }
+  .footer-actions { display: flex; flex: none; gap: 8px; }
+  .footer-actions .button { min-width: 92px; min-height: 37px; }
+  .toast {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    max-width: min(360px, calc(100vw - 48px));
+    padding: 11px 14px;
+    border: 1px solid #465361;
+    border-radius: 9px;
+    color: #e6edf2;
+    background: #242d37;
+    box-shadow: 0 12px 35px #00000070;
+    font-size: 12px;
+  }
+  @media (max-width: 760px) {
+    .stage { padding: 0; place-items: stretch; }
+    .window { width: 100%; height: 100dvh; border: 0; border-radius: 0; }
+    .window-tag { display: none; }
+    .close { margin-left: auto; }
+  }
+  @media (max-width: 590px) {
+    .window { grid-template-rows: 66px minmax(0, 1fr) auto; }
+    .titlebar { padding: 0 14px; }
+    .window-body { display: flex; width: 100%; min-height: 0; flex-direction: column; overflow: hidden; }
+    .sidebar { display: block; width: 100%; min-width: 0; flex: none; padding: 7px 9px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+    .sidebar::-webkit-scrollbar { display: none; }
+    .nav-caption, .sidebar-foot { display: none; }
+    .nav-list { display: flex; width: max-content; gap: 4px; }
+    .nav-item { min-height: 34px; padding: 0 9px; font-size: 11px; }
+    .nav-item .icon { width: 15px; height: 15px; }
+    main { width: 100%; padding: 18px 15px 22px; }
+    .preview-layout { grid-template-columns: 155px minmax(0, 1fr); }
+    .cups { gap: 17px; }
+    .cup { width: 52px; height: 73px; }
+    .effect-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .layer-editor .field, .field { grid-template-columns: 100px minmax(0, 1fr); }
+    footer { min-height: 70px; padding: 12px 15px; }
+  }
+  @media (max-width: 420px) {
+    .app-subtitle { display: none; }
+    .page-heading { display: block; }
+    .device-state { margin-top: 5px; }
+    .preview-layout { grid-template-columns: 1fr; }
+    .preview-visual { padding: 4px 14px 10px; }
+    .preview-controls { padding: 10px 14px 14px; }
+    .card-heading { align-items: flex-start; flex-direction: column; }
+    .effects-card > .card-heading { gap: 9px; }
+    .profile-section-head { display: block; }
+    .profile-section-head p { margin-top: 3px; text-align: left; }
+    .profile-toolbar { grid-template-columns: minmax(0, 1fr) 32px; }
+    .profile-toolbar .button { grid-column: 1 / -1; grid-row: 2; }
+    .layers-head { align-items: flex-start; }
+    .layers-title p { max-width: 175px; }
+    .layer-editor { padding: 10px; }
+    .layer-list { grid-template-columns: 1fr; }
+    .field, .layer-editor .field { grid-template-columns: 1fr; gap: 5px; }
+    .palette { display: none; }
+    .setting-row { align-items: flex-start; }
+    .setting-row > select, .setting-row > .dropdown { width: 135px; }
+    .owner-options { grid-template-columns: 1fr; }
+    .status { max-width: 145px; }
+    .footer-actions .button { min-width: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before { scroll-behavior: auto !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <symbol id="i-overlay" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h5"/></symbol>
+  <symbol id="i-tray" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M8 15h8M9 11h.01M15 11h.01"/></symbol>
+  <symbol id="i-animation" viewBox="0 0 24 24"><path d="M3 13h4l2-6 4 11 2-5h6"/></symbol>
+  <symbol id="i-keys" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M18 10h.01M8 14h8"/></symbol>
+  <symbol id="i-light" viewBox="0 0 24 24"><path d="m12 3 2.2 5.1L20 10l-5.8 2.1L12 18l-2.2-5.9L4 10l5.8-1.9L12 3Z"/><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/></symbol>
+  <symbol id="i-update" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 8a7 7 0 0 1 11.8-1L20 12M4 12l2.1 5a7 7 0 0 0 11.8-1"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m9 6 9 6-9 6V6Z"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 9V4m0 5h5M5 8a8 8 0 1 1-1 7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M8 7l1 13h6l1-13M11 11v5M14 11v5"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></symbol>
+  <symbol id="i-static" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/></symbol>
+  <symbol id="i-breathing" viewBox="0 0 24 24"><path d="M3 12c3-8 6-8 9 0s6 8 9 0"/><path d="M5 17h14"/></symbol>
+  <symbol id="i-spectrum" viewBox="0 0 24 24"><path d="M5 17a7 7 0 0 1 14 0M8 17a4 4 0 0 1 8 0M11 17a1 1 0 0 1 2 0"/></symbol>
+  <symbol id="i-wheel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v8l6 6M12 12l-7 5"/></symbol>
+  <symbol id="i-fire" viewBox="0 0 24 24"><path d="M13 3c1 5-4 6-4 10 0 2 1 3 3 3 3 0 4-3 3-6 3 2 4 4 4 6a7 7 0 0 1-14 0c0-5 4-8 8-13Z"/></symbol>
+  <symbol id="i-stars" viewBox="0 0 24 24"><path d="m9 4 1.5 4.5L15 10l-4.5 1.5L9 16l-1.5-4.5L3 10l4.5-1.5L9 4ZM18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8L18 14Z"/></symbol>
+  <symbol id="i-audio" viewBox="0 0 24 24"><path d="M4 14v-4M8 18V6M12 15V9M16 20V4M20 14v-4"/></symbol>
+  <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 8h4v5H7z"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 9c3-4 6-4 9 0s6 4 9 0M3 15c3-4 6-4 9 0s6 4 9 0"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 5h5v5M19 5l-8 8M18 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+</svg>
+<div class="stage">
+  <div class="window">
+    <header class="titlebar">
+      <img class="app-icon" src="../assets/not-synapse.png" alt="">
+      <div><div class="app-title">Настройки</div><div class="app-subtitle">Peripheral Battery Overlay</div></div>
+      <span class="window-tag">Интерактивный макет</span>
+      <button class="close" id="closeWindow" type="button" aria-label="Закрыть настройки"><svg class="icon"><use href="#i-close"/></svg></button>
+    </header>
+    <div class="window-body">
+      <aside class="sidebar">
+        <div class="nav-caption">ПАРАМЕТРЫ</div>
+        <nav class="nav-list" aria-label="Разделы настроек">
+          <a class="nav-item" href="nocturne-settings.html"><svg class="icon"><use href="#i-overlay"/></svg>Оверлей</a>
+          <a class="nav-item" href="nocturne-notes-tray.png"><svg class="icon"><use href="#i-tray"/></svg>Трей</a>
+          <a class="nav-item" href="nocturne-settings-animations.png"><svg class="icon"><use href="#i-animation"/></svg>Анимации</a>
+          <a class="nav-item" href="nocturne-settings-hotkeys.png"><svg class="icon"><use href="#i-keys"/></svg>Горячие клавиши</a>
+          <a class="nav-item" href="#" aria-current="page"><svg class="icon"><use href="#i-light"/></svg>Подсветка <span class="beta">БЕТА</span></a>
+          <a class="nav-item" href="nocturne-updates-redesign.html"><svg class="icon"><use href="#i-update"/></svg>Обновления</a>
+        </nav>
+        <div class="sidebar-foot"><div class="version"><span>Версия 0.19.2</span><button type="button" id="versionInfo" aria-label="О версии">ⓘ</button></div></div>
+      </aside>
+      <main id="content">
+        <div class="page-heading">
+          <div><h1>Подсветка</h1><p class="device"><span class="online-dot"></span>Barracuda X Chroma · 2,4 ГГц</p></div>
+          <span class="device-state" id="deviceState">Подсветка активна · 68%</span>
+        </div>
+        <p class="page-intro">Настройте кольца на обеих чашках. Предпросмотр меняется сразу.</p>
+
+        <section class="card preview-card" aria-label="Предпросмотр и яркость">
+          <div class="preview-top">
+            <span class="label">Предпросмотр</span>
+            <button class="text-button" id="pause" type="button" aria-label="Приостановить предпросмотр"><svg class="icon"><use href="#i-pause"/></svg><span>Пауза</span></button>
+          </div>
+          <div class="preview-layout">
+            <div class="preview-visual">
+              <div class="cups" id="cups" aria-hidden="true">
+                <div class="cup"><div class="cup-glow"></div><div class="cup-ring"></div></div>
+                <div class="cup right"><div class="cup-glow"></div><div class="cup-ring"></div></div>
+              </div>
+              <div class="preview-caption"><span>6 зон · обе чашки</span><span id="previewName">Цвет экрана</span></div>
+            </div>
+            <div class="preview-controls">
+              <div class="switch-row">
+                <div><label class="switch-title" for="power">Подсветка колец</label><p class="switch-hint" id="powerHint">Включена</p></div>
+                <input class="toggle" id="power" type="checkbox" role="switch" checked>
+              </div>
+              <div>
+                <div class="range-head"><label for="brightness">Яркость</label><output class="range-value" id="brightnessValue" for="brightness">68%</output></div>
+                <input id="brightness" type="range" min="0" max="100" value="68">
+                <div class="range-bottom"><span>0%</span><button class="text-button" id="reset" type="button"><svg class="icon"><use href="#i-reset"/></svg>Сбросить настройки</button><span>100%</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card effects-card" aria-labelledby="effectsTitle">
+          <h2 id="effectsTitle">Эффекты</h2>
+          <div class="mode-selector">
+            <div class="mode-label" id="modeLabel">Режим подсветки</div>
+            <div class="mode-tabs" role="tablist" aria-labelledby="modeLabel">
+              <button id="quickTab" type="button" role="tab" data-mode="quick" aria-selected="true" aria-controls="quickPanel">Быстрые эффекты</button>
+              <button id="profilesTab" type="button" role="tab" data-mode="profiles" aria-selected="false" aria-controls="profilesPanel" tabindex="-1">Профили Chroma</button>
+            </div>
+          </div>
+          <div class="mode-panel" id="quickPanel" role="tabpanel" aria-labelledby="quickTab">
+            <h3>Эффект</h3>
+            <div class="effect-grid" id="effectGrid" role="group" aria-label="Быстрые эффекты"></div>
+            <div class="parameters" id="quickParameters"></div>
+          </div>
+          <div class="mode-panel" id="profilesPanel" role="tabpanel" aria-labelledby="profilesTab" hidden>
+            <div class="profile-section-head"><h3>Профиль</h3><p>Выберите сохранённый или создайте новый</p></div>
+            <div class="profile-toolbar">
+              <select id="profileSelect" aria-label="Сохранённый профиль"></select>
+              <button class="button subtle" id="addProfile" type="button"><svg class="icon"><use href="#i-plus"/></svg>Создать</button>
+              <button class="icon-button danger" id="removeProfile" type="button" aria-label="Удалить текущий профиль" title="Удалить текущий профиль"><svg class="icon"><use href="#i-trash"/></svg></button>
+            </div>
+            <div class="field profile-name"><label for="profileName">Название профиля</label><input id="profileName" type="text" maxlength="24"></div>
+            <div class="profile-workbench">
+              <div class="layers-panel">
+                <div class="layers-head">
+                  <div class="layers-title"><h3>Слои профиля</h3><p>Нажмите на слой, чтобы настроить его</p></div>
+                  <button class="button subtle" id="addLayer" type="button"><svg class="icon"><use href="#i-plus"/></svg>Добавить слой</button>
+                </div>
+                <div class="layer-list" id="layerList"></div>
+              </div>
+              <div class="layer-editor">
+                <div class="editor-head">
+                  <div><span class="editor-kicker" id="layerPosition">Верхний слой</span><h3 class="editor-title" id="layerEditorTitle">1. Дыхание</h3></div>
+                  <div class="layer-actions">
+                    <button class="icon-button" id="raiseLayer" type="button" aria-label="Поднять слой" title="Поднять слой"><svg class="icon"><use href="#i-up"/></svg></button>
+                    <button class="icon-button" id="lowerLayer" type="button" aria-label="Опустить слой" title="Опустить слой"><svg class="icon"><use href="#i-down"/></svg></button>
+                    <button class="icon-button danger" id="removeLayer" type="button" aria-label="Удалить слой" title="Удалить слой"><svg class="icon"><use href="#i-trash"/></svg></button>
+                  </div>
+                </div>
+                <div class="field"><label for="layerEffect">Эффект слоя</label><select id="layerEffect"></select></div>
+                <div class="zone-head"><div><span>Зоны на кольце</span><small class="zone-hint">Одинаково на обеих чашках</small></div><button class="text-button" id="allZones" type="button">Выбрать все</button></div>
+                <div class="zones" id="zones" role="group" aria-label="Зоны активного слоя"></div>
+                <p class="layer-help" id="zoneSummary">Выбрано 6 из 6 зон</p>
+                <div class="parameters" id="layerParameters"></div>
+              </div>
+            </div>
+            <p class="profile-help"><strong>Порядок имеет значение:</strong> слой 1 перекрывает нижние слои в своих зонах. Меняйте приоритет стрелками в редакторе.</p>
+          </div>
+        </section>
+
+        <section class="card settings-group" aria-labelledby="automaticTitle">
+          <div class="card-heading"><h2 id="automaticTitle">Автоотключение колец</h2></div>
+          <div class="setting-row">
+            <div class="setting-copy"><strong>При выключении экрана</strong><p>Гасить кольца вместе с дисплеем</p></div>
+            <input class="toggle" id="screenOff" type="checkbox" role="switch" aria-label="Отключать кольца при выключении экрана">
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy"><strong>При бездействии</strong><p>Вернуть подсветку после мыши или клавиатуры</p></div>
+            <select id="idle" aria-label="Отключение при бездействии"></select>
+          </div>
+        </section>
+
+        <section class="card settings-group" aria-labelledby="ownerTitle">
+          <div class="card-heading"><h2 id="ownerTitle">Управление и синхронизация</h2></div>
+          <div class="owner-options">
+            <select id="ownerSelect" aria-label="Контроллер подсветки">
+              <option value="overlay">Оверлей</option>
+              <option value="windows">Windows Dynamic Lighting</option>
+              <option value="chroma">Razer Chroma</option>
+            </select>
+            <button class="button integration-action" id="integrationButton" type="button"><svg class="icon"><use href="#i-external"/></svg><span>Открыть Chroma</span></button>
+          </div>
+          <p class="owner-note" id="ownerNote">При запуске Synapse оверлей временно уступает ему управление.</p>
+        </section>
+
+        <details class="hardware-help">
+          <summary>Управление на гарнитуре</summary>
+          <div><p>Три быстрых нажатия SmartSwitch включают или выключают подсветку колец.</p><p>Шесть зон отображаются зеркально на обеих чашках. Если кольца не горят, проверьте этот переключатель и выбранный контроллер.</p></div>
+        </details>
+      </main>
+    </div>
+    <footer>
+      <p class="status" id="status" role="status">Изменения применятся после сохранения</p>
+      <div class="footer-actions"><button class="button" id="cancel" type="button">Отмена</button><button class="button primary" id="save" type="button" disabled>Сохранить</button></div>
+    </footer>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+  const $ = id => document.getElementById(id);
+  const icon = (name, className = 'icon') => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', className);
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', '#i-' + name);
+    svg.append(use);
+    return svg;
+  };
+  const effects = {
+    static: { name: 'Постоянный', icon: 'static', tone: '#a4e967', hint: 'Один цвет для всех выбранных зон' },
+    breathing: { name: 'Дыхание', icon: 'breathing', tone: '#b1a0ff', hint: 'Плавное включение и затухание' },
+    spectrum: { name: 'Спектр', icon: 'spectrum', tone: '#ed92bc', hint: 'Плавная смена цветов по всему кольцу' },
+    wheel: { name: 'Колесо', icon: 'wheel', tone: '#d69aff', hint: 'Спектр движется по шести зонам' },
+    fire: { name: 'Огонь', icon: 'fire', tone: '#ffab70', hint: 'Мерцание тёплых цветов' },
+    starlight: { name: 'Звёзды', icon: 'stars', tone: '#f6d78c', hint: 'Короткие вспышки отдельных зон' },
+    audio: { name: 'Аудиометр', icon: 'audio', tone: '#7fe0b2', hint: 'Реакция на уровень выхода Barracuda' },
+    ambient: { name: 'Цвет экрана', icon: 'screen', tone: '#82c8ff', hint: 'Средний цвет области основного монитора' },
+    wave: { name: 'Волна', icon: 'wave', tone: '#8bb5ff', hint: 'Цветная волна проходит по зонам' }
+  };
+  const quickEffects = ['static', 'breathing', 'spectrum', 'wheel', 'fire', 'starlight', 'audio', 'ambient'];
+  const palette = ['#a4e967', '#80c6ff', '#a38afb', '#ec81c2', '#ff9b64', '#f0f3f5'];
+  const regions = ['Слева вверху', 'Сверху', 'Справа вверху', 'Слева', 'Центр', 'Справа', 'Слева внизу', 'Снизу', 'Справа внизу'];
+  const regionColors = ['#7aa6ff', '#ac95ff', '#e879ad', '#6c98f1', '#9c78fa', '#f08686', '#62dbc0', '#6db9f5', '#ffab76'];
+  const allZones = () => Array(6).fill(true);
+  const parameters = () => ({ color: '#a4e967', second: '#a38afb', colorMode: 'one', direction: 'cw', duration: 'medium', boost: 42, region: 5 });
+  const makeLayer = (effect = 'static', zones = allZones(), options = {}) => ({ effect, zones, settings: { ...parameters(), ...options } });
+  const makeProfile = (name, layers = [makeLayer()]) => ({ name, layers });
+  const defaults = () => ({
+    power: true, brightness: 68, mode: 'quick', effect: 'ambient', screenOff: false, idle: 0, owner: 'overlay', profile: 0,
+    quick: Object.fromEntries(quickEffects.map(effect => [effect, parameters()])),
+    profiles: [
+      makeProfile('Полярное сияние', [
+        makeLayer('breathing', [true, false, true, false, true, false], { color: '#bc8dff' }),
+        makeLayer('static', allZones(), { color: '#568de4' })
+      ]),
+      makeProfile('Тёплый вечер', [makeLayer('static', allZones(), { color: '#e8a263' })])
+    ]
+  });
+  const storageKey = 'nocturne.lighting.modes.v1';
+  const readSaved = () => {
+    try { return JSON.parse(localStorage.getItem(storageKey)) || defaults(); }
+    catch { return defaults(); }
+  };
+  const clone = value => JSON.parse(JSON.stringify(value));
+  let state = readSaved();
+  let layerIndex = 0;
+  let dirty = false;
+  let savedTimer;
+  let toastTimer;
+  let pausedAt = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1.1 : null;
+  const currentProfile = () => state.profiles[state.profile];
+  const currentLayer = () => currentProfile().layers[layerIndex];
+  const isProfiles = () => state.mode === 'profiles';
+  const activeEffect = () => isProfiles() ? currentLayer().effect : state.effect;
+  const activeParameters = () => isProfiles() ? currentLayer().settings : state.quick[state.effect];
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+  function notify(message) {
+    clearTimeout(toastTimer);
+    $('toast').textContent = message;
+    $('toast').hidden = false;
+    toastTimer = setTimeout(() => { $('toast').hidden = true; }, 2800);
+  }
+  function markDirty() {
+    clearTimeout(savedTimer);
+    dirty = true;
+    $('save').disabled = false;
+    $('status').textContent = 'Есть несохранённые изменения';
+    $('status').className = 'status dirty';
+    updateGeneral();
+  }
+  function clearDirty() {
+    dirty = false;
+    $('save').disabled = true;
+  }
+  function updateGeneral() {
+    const external = state.owner !== 'overlay';
+    $('power').checked = state.power;
+    $('power').disabled = external;
+    $('brightness').disabled = external || !state.power;
+    $('screenOff').disabled = external;
+    $('idle').disabled = external;
+    $('brightness').value = state.brightness;
+    $('brightnessValue').value = (state.power ? state.brightness : 0) + '%';
+    $('powerHint').textContent = external ? 'Управление передано' : state.power && state.brightness > 0 ? 'Включена' : 'Выключена';
+    $('deviceState').textContent = external ? 'Управление: ' + (state.owner === 'windows' ? 'Windows' : 'Razer Chroma') :
+      state.power && state.brightness > 0 ? 'Подсветка активна · ' + state.brightness + '%' : 'Кольца выключены';
+  }
+  let activeDropdown = null;
+  let dropdownSequence = 0;
+  const dropdownMenu = document.createElement('div');
+  dropdownMenu.className = 'dropdown-menu';
+  dropdownMenu.id = 'sharedDropdownMenu';
+  dropdownMenu.setAttribute('role', 'listbox');
+  dropdownMenu.hidden = true;
+  document.body.append(dropdownMenu);
+
+  function closeDropdown(returnFocus = false) {
+    if (!activeDropdown) return;
+    const current = activeDropdown;
+    activeDropdown = null;
+    current.wrapper.classList.remove('is-open');
+    current.toggle.setAttribute('aria-expanded', 'false');
+    current.toggle.removeAttribute('aria-activedescendant');
+    dropdownMenu.classList.remove('is-open');
+    dropdownMenu.hidden = true;
+    if (returnFocus && current.toggle.isConnected) current.toggle.focus();
+  }
+  function positionDropdown() {
+    if (!activeDropdown) return;
+    const rect = activeDropdown.toggle.getBoundingClientRect();
+    const scrollArea = activeDropdown.toggle.closest('main')?.getBoundingClientRect();
+    if (!activeDropdown.toggle.isConnected || (scrollArea && (rect.top < scrollArea.top || rect.bottom > scrollArea.bottom))) {
+      closeDropdown();
+      return;
+    }
+    const width = Math.min(rect.width, innerWidth - 16);
+    const left = clamp(rect.left, 8, Math.max(8, innerWidth - width - 8));
+    dropdownMenu.style.width = width + 'px';
+    dropdownMenu.style.left = left + 'px';
+    const preferred = Math.min(dropdownMenu.scrollHeight + 2, activeDropdown.select.id === 'idle' ? 216 : 320);
+    const below = innerHeight - rect.bottom - 13;
+    const above = rect.top - 13;
+    const upwards = below < preferred && above > below;
+    dropdownMenu.style.maxHeight = Math.min(preferred, upwards ? above : below) + 'px';
+    const height = dropdownMenu.offsetHeight;
+    dropdownMenu.style.top = (upwards ? rect.top - height - 5 : rect.bottom + 5) + 'px';
+  }
+  function setActiveDropdown(index) {
+    if (!activeDropdown) return;
+    const options = Array.from(dropdownMenu.querySelectorAll('.dropdown-option'));
+    if (!options.length) return;
+    activeDropdown.activeIndex = (index + options.length) % options.length;
+    options.forEach((option, position) => option.classList.toggle('is-active', position === activeDropdown.activeIndex));
+    const active = options[activeDropdown.activeIndex];
+    activeDropdown.toggle.setAttribute('aria-activedescendant', active.id);
+    const bounds = active.getBoundingClientRect();
+    const menuBounds = dropdownMenu.getBoundingClientRect();
+    if (bounds.top < menuBounds.top + 5) dropdownMenu.scrollTop -= menuBounds.top + 5 - bounds.top;
+    if (bounds.bottom > menuBounds.bottom - 5) dropdownMenu.scrollTop += bounds.bottom - menuBounds.bottom + 5;
+  }
+  function buildDropdownOptions(dropdown) {
+    dropdownMenu.replaceChildren(...Array.from(dropdown.select.options).map((option, index) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'dropdown-option';
+      item.id = dropdown.toggle.id + 'Option' + index;
+      item.dataset.index = index;
+      item.tabIndex = -1;
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', option.selected);
+      const label = document.createElement('span');
+      label.textContent = option.textContent;
+      const check = document.createElement('span');
+      check.className = 'dropdown-check';
+      check.textContent = option.selected ? '✓' : '';
+      check.setAttribute('aria-hidden', 'true');
+      item.append(label, check);
+      item.addEventListener('pointermove', () => setActiveDropdown(index));
+      item.addEventListener('click', () => chooseDropdownOption(index));
+      return item;
+    }));
+  }
+  function chooseDropdownOption(index) {
+    if (!activeDropdown || !activeDropdown.select.options[index]) return;
+    const current = activeDropdown;
+    current.select.selectedIndex = index;
+    current.sync();
+    closeDropdown(true);
+    current.select.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function openDropdown(dropdown, offset = 0) {
+    if (dropdown.select.disabled) return;
+    if (activeDropdown === dropdown) return;
+    closeDropdown();
+    activeDropdown = dropdown;
+    dropdown.wrapper.classList.add('is-open');
+    dropdown.toggle.setAttribute('aria-expanded', 'true');
+    buildDropdownOptions(dropdown);
+    dropdownMenu.hidden = false;
+    dropdownMenu.scrollTop = 0;
+    dropdownMenu.classList.add('is-open');
+    positionDropdown();
+    setActiveDropdown(Math.max(0, dropdown.select.selectedIndex) + offset);
+  }
+  function enhanceSelect(select) {
+    if (select._dropdown) return select._dropdown.wrapper;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'dropdown';
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'dropdown-toggle';
+    toggle.id = select.id ? select.id + 'Dropdown' : 'dropdownControl' + (++dropdownSequence);
+    toggle.setAttribute('role', 'combobox');
+    toggle.setAttribute('aria-haspopup', 'listbox');
+    toggle.setAttribute('aria-controls', dropdownMenu.id);
+    toggle.setAttribute('aria-expanded', 'false');
+    const value = document.createElement('span');
+    value.className = 'dropdown-value';
+    const caret = document.createElement('span');
+    caret.className = 'dropdown-caret';
+    caret.setAttribute('aria-hidden', 'true');
+    toggle.append(value, caret);
+    if (select.parentNode) select.parentNode.insertBefore(wrapper, select);
+    wrapper.append(select, toggle);
+    select.classList.add('enhanced-select');
+    select.tabIndex = -1;
+    select.setAttribute('aria-hidden', 'true');
+    let caption = null;
+    if (select.id) {
+      document.querySelectorAll('label[for="' + select.id + '"]').forEach(label => {
+        caption = label;
+        label.htmlFor = toggle.id;
+      });
+    }
+    toggle.setAttribute('aria-label', select.getAttribute('aria-label') || (caption ? caption.textContent : 'Выберите значение'));
+    const control = {
+      select, wrapper, toggle, value, activeIndex: 0,
+      sync() {
+        toggle.disabled = select.disabled;
+        const selected = select.selectedOptions[0];
+        value.textContent = selected ? selected.textContent : '';
+        toggle.title = selected ? selected.textContent : '';
+        if (activeDropdown === control) {
+          buildDropdownOptions(control);
+          setActiveDropdown(Math.max(0, select.selectedIndex));
+          positionDropdown();
+        }
+      }
+    };
+    wrapper._dropdown = control;
+    select._dropdown = control;
+    control.observer = new MutationObserver(control.sync);
+    control.observer.observe(select, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled'] });
+    control.sync();
+    toggle.addEventListener('click', () => {
+      if (activeDropdown === control) closeDropdown();
+      else openDropdown(control);
+    });
+    toggle.addEventListener('keydown', event => {
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (activeDropdown !== control) openDropdown(control);
+      if (event.key === 'Home') setActiveDropdown(0);
+      else if (event.key === 'End') setActiveDropdown(control.select.options.length - 1);
+      else setActiveDropdown(control.activeIndex + (event.key === 'ArrowDown' ? 1 : -1));
+    });
+    return wrapper;
+  }
+  dropdownMenu.addEventListener('pointerdown', event => event.preventDefault());
+  document.addEventListener('pointerdown', event => {
+    if (activeDropdown && !dropdownMenu.contains(event.target) && !activeDropdown.toggle.contains(event.target)) closeDropdown();
+  });
+  document.addEventListener('scroll', positionDropdown, true);
+  window.addEventListener('resize', () => closeDropdown());
+  document.addEventListener('keydown', event => {
+    if (!activeDropdown) return;
+    if (event.key === 'Tab') { closeDropdown(); return; }
+    if (event.key === 'Escape') { event.preventDefault(); closeDropdown(true); return; }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActiveDropdown(activeDropdown.activeIndex + (event.key === 'ArrowDown' ? 1 : -1));
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      setActiveDropdown(event.key === 'Home' ? 0 : activeDropdown.select.options.length - 1);
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      chooseDropdownOption(activeDropdown.activeIndex);
+    }
+  });
+
+  function fillSelect(select, entries, value) {
+    select.replaceChildren(...entries.map(([key, label]) => new Option(label, key)));
+    select.value = String(value);
+    if (select._dropdown) select._dropdown.sync();
+  }
+  function field(label, control) {
+    const row = document.createElement('div');
+    row.className = 'field';
+    const caption = document.createElement('label');
+    caption.textContent = label;
+    const dropdown = control._dropdown || (control.querySelector ? control.querySelector('select')?._dropdown : null);
+    if (dropdown) {
+      caption.htmlFor = dropdown.toggle.id;
+      dropdown.toggle.setAttribute('aria-label', label);
+    } else if (control.id) caption.htmlFor = control.id;
+    row.append(caption, control);
+    return row;
+  }
+  function selectControl(value, entries, onChange) {
+    const select = document.createElement('select');
+    fillSelect(select, entries, value);
+    select.addEventListener('change', () => onChange(select.value));
+    return enhanceSelect(select);
+  }
+  function colorControl(data, key, label) {
+    const wrap = document.createElement('div');
+    wrap.className = 'color-control';
+    const input = document.createElement('input');
+    input.type = 'color';
+    input.value = data[key];
+    input.setAttribute('aria-label', label);
+    const hex = document.createElement('span');
+    hex.className = 'hex';
+    hex.textContent = data[key].toUpperCase();
+    const swatches = document.createElement('div');
+    swatches.className = 'palette';
+    const setColor = value => {
+      data[key] = value;
+      input.value = value;
+      hex.textContent = value.toUpperCase();
+      markDirty();
+    };
+    input.addEventListener('input', () => setColor(input.value));
+    palette.forEach(color => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'swatch';
+      chip.style.setProperty('--swatch', color);
+      chip.setAttribute('aria-label', label + ' ' + color.toUpperCase());
+      chip.addEventListener('click', () => setColor(color));
+      swatches.append(chip);
+    });
+    wrap.append(input, hex, swatches);
+    return wrap;
+  }
+  function parameterNote(text) {
+    const note = document.createElement('p');
+    note.className = 'effect-note';
+    note.textContent = text;
+    return note;
+  }
+  function renderParameters(container, effect, data, compact = false) {
+    const head = document.createElement('div');
+    head.className = 'parameters-head';
+    const title = document.createElement('h3');
+    title.textContent = compact ? 'Параметры эффекта' : 'Параметры · ' + effects[effect].name;
+    const hint = document.createElement('p');
+    hint.textContent = effects[effect].hint;
+    head.append(title, hint);
+    const list = document.createElement('div');
+    list.className = 'parameter-list';
+    container.replaceChildren(head, list);
+    const addColor = (key, label) => list.append(field(label, colorControl(data, key, label)));
+    if (effect === 'static' || effect === 'wave') addColor('color', 'Цвет');
+    if (effect === 'wheel' || effect === 'wave') {
+      list.append(field('Направление', selectControl(data.direction, [['cw', 'По часовой'], ['ccw', 'Против часовой']], value => { data.direction = value; markDirty(); })));
+    }
+    if (effect === 'breathing' || effect === 'starlight') {
+      list.append(field('Цвета', selectControl(data.colorMode, [['one', 'Один цвет'], ['two', 'Два цвета'], ['random', 'Случайные']], value => {
+        data.colorMode = value;
+        markDirty();
+        renderParameters(container, effect, data, compact);
+      })));
+      if (data.colorMode !== 'random') addColor('color', data.colorMode === 'two' ? 'Цвет 1' : 'Цвет');
+      if (data.colorMode === 'two') addColor('second', 'Цвет 2');
+    }
+    if (effect === 'starlight') {
+      list.append(field('Длительность', selectControl(data.duration, [['short', 'Короткая'], ['medium', 'Средняя'], ['long', 'Длинная']], value => { data.duration = value; markDirty(); })));
+    }
+    if (effect === 'audio') {
+      const wrap = document.createElement('div');
+      const headRow = document.createElement('div');
+      headRow.className = 'range-head';
+      const label = document.createElement('label');
+      label.textContent = 'Усиление цвета';
+      const output = document.createElement('output');
+      output.className = 'muted';
+      output.value = data.boost + '%';
+      const range = document.createElement('input');
+      range.type = 'range';
+      range.min = 0;
+      range.max = 100;
+      range.value = data.boost;
+      range.setAttribute('aria-label', 'Усиление цвета');
+      range.addEventListener('input', () => { data.boost = Number(range.value); output.value = data.boost + '%'; markDirty(); });
+      const meter = document.createElement('div');
+      meter.className = 'audio-meter';
+      meter.setAttribute('aria-hidden', 'true');
+      meter.append(document.createElement('i'));
+      headRow.append(label, output);
+      wrap.append(headRow, range, meter);
+      list.append(wrap);
+    }
+    if (effect === 'ambient') {
+      list.append(field('Область экрана', selectControl(data.region, regions.map((name, index) => [index, name]), value => {
+        data.region = Number(value);
+        markDirty();
+      })));
+    }
+    if (effect === 'spectrum') list.append(parameterNote('Дополнительные параметры не нужны — цвета меняются автоматически.'));
+    if (effect === 'fire') list.append(parameterNote('Дополнительные параметры не нужны — оттенки и мерцание создаются автоматически.'));
+  }
+
+  quickEffects.forEach(id => {
+    const data = effects[id];
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'effect-tile';
+    tile.dataset.effect = id;
+    tile.style.setProperty('--tone', data.tone);
+    tile.setAttribute('aria-pressed', id === state.effect);
+    tile.setAttribute('aria-label', data.name);
+    const label = document.createElement('span');
+    label.textContent = data.name;
+    tile.append(icon(data.icon), label);
+    tile.addEventListener('click', () => {
+      state.effect = id;
+      $('effectGrid').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', button.dataset.effect === id));
+      renderParameters($('quickParameters'), state.effect, state.quick[state.effect]);
+      markDirty();
+    });
+    $('effectGrid').append(tile);
+  });
+  fillSelect($('idle'), [['0', 'Выключено'], ...Array.from({ length: 60 }, (_, index) => [String(index + 1), (index + 1) + ' мин'])], state.idle);
+  fillSelect($('layerEffect'), Object.entries(effects).map(([id, data]) => [id, data.name]), currentLayer().effect);
+  document.querySelectorAll('select').forEach(enhanceSelect);
+
+  function renderProfiles() {
+    fillSelect($('profileSelect'), state.profiles.map((profile, index) => [index, profile.name]), state.profile);
+    $('profileName').value = currentProfile().name;
+    $('removeProfile').disabled = state.profiles.length <= 1;
+    fillSelect($('layerEffect'), Object.entries(effects).map(([id, data]) => [id, data.name]), currentLayer().effect);
+    $('layerEditorTitle').textContent = (layerIndex + 1) + '. ' + effects[currentLayer().effect].name;
+    $('layerPosition').textContent = layerIndex === 0 ? 'Верхний слой' : 'Слой ' + (layerIndex + 1);
+    $('layerList').replaceChildren(...currentProfile().layers.map((layer, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'layer-item';
+      button.setAttribute('aria-pressed', index === layerIndex);
+      const order = document.createElement('span');
+      order.className = 'layer-order';
+      order.textContent = index + 1;
+      const copy = document.createElement('span');
+      const title = document.createElement('strong');
+      title.textContent = effects[layer.effect].name;
+      const zones = document.createElement('small');
+      zones.textContent = layer.zones.filter(Boolean).length + ' из 6 зон';
+      copy.append(title, zones);
+      const position = document.createElement('span');
+      position.className = 'layer-position';
+      position.textContent = index === 0 ? 'Верхний' : 'Нижний';
+      button.append(order, copy, position);
+      button.setAttribute('aria-label', 'Слой ' + (index + 1) + ': ' + effects[layer.effect].name + ', ' + zones.textContent);
+      button.addEventListener('click', () => { layerIndex = index; renderProfiles(); });
+      return button;
+    }));
+    $('raiseLayer').disabled = layerIndex === 0;
+    $('lowerLayer').disabled = layerIndex === currentProfile().layers.length - 1;
+    $('removeLayer').disabled = currentProfile().layers.length <= 1;
+    $('zones').replaceChildren(...currentLayer().zones.map((selected, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'zone';
+      button.textContent = index + 1;
+      button.setAttribute('aria-label', 'Зона ' + (index + 1));
+      button.setAttribute('aria-pressed', selected);
+      button.addEventListener('click', () => {
+        currentLayer().zones[index] = !currentLayer().zones[index];
+        button.setAttribute('aria-pressed', currentLayer().zones[index]);
+        updateZoneSummary();
+        updateLayerCaption();
+        markDirty();
+      });
+      return button;
+    }));
+    updateZoneSummary();
+    renderParameters($('layerParameters'), currentLayer().effect, currentLayer().settings, true);
+  }
+  function updateZoneSummary() {
+    const count = currentLayer().zones.filter(Boolean).length;
+    $('zoneSummary').textContent = 'Выбрано ' + count + ' из 6 зон';
+    $('allZones').textContent = count === 6 ? 'Снять выбор' : 'Выбрать все';
+  }
+  function updateLayerCaption() {
+    const caption = $('layerList').querySelector('[aria-pressed="true"] small');
+    if (caption) caption.textContent = currentLayer().zones.filter(Boolean).length + ' из 6 зон';
+  }
+  const modeTabs = Array.from(document.querySelectorAll('[data-mode]'));
+  function renderMode() {
+    const advanced = isProfiles();
+    for (const button of modeTabs) {
+      const selected = button.dataset.mode === state.mode;
+      button.setAttribute('aria-selected', String(selected));
+      button.tabIndex = selected ? 0 : -1;
+    }
+    $('quickPanel').hidden = advanced;
+    $('profilesPanel').hidden = !advanced;
+    $('effectGrid').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', button.dataset.effect === state.effect));
+    if (advanced) renderProfiles();
+    else renderParameters($('quickParameters'), state.effect, state.quick[state.effect]);
+  }
+  function renderOwner() {
+    $('ownerSelect').value = state.owner;
+    $('ownerSelect')._dropdown.sync();
+    $('integrationButton').querySelector('span').textContent = state.owner === 'windows' ? 'Параметры Windows' : 'Открыть Chroma';
+    $('ownerNote').textContent = state.owner === 'overlay' ? 'При запуске Synapse оверлей временно уступает ему управление.' :
+      state.owner === 'windows' ? 'Яркость и эффект настраиваются в системных параметрах Windows.' :
+      'Профили Chroma Studio, игры и другие устройства настраиваются в Razer Chroma.';
+    updateGeneral();
+  }
+  function renderAll() {
+    layerIndex = clamp(layerIndex, 0, currentProfile().layers.length - 1);
+    $('screenOff').checked = state.screenOff;
+    $('idle').value = String(state.idle);
+    $('idle')._dropdown.sync();
+    renderMode();
+    renderOwner();
+    renderPlayback();
+  }
+  function selectMode(button) {
+    if (state.mode === button.dataset.mode) return;
+    closeDropdown();
+    state.mode = button.dataset.mode;
+    layerIndex = 0;
+    renderMode();
+    markDirty();
+  }
+  for (const [index, button] of modeTabs.entries()) {
+    button.addEventListener('click', () => selectMode(button));
+    button.addEventListener('keydown', event => {
+      const target = { ArrowLeft: modeTabs[1 - index], ArrowRight: modeTabs[1 - index], Home: modeTabs[0], End: modeTabs[1] }[event.key];
+      if (!target) return;
+      event.preventDefault();
+      selectMode(target);
+      target.focus();
+    });
+  }
+  $('power').addEventListener('change', () => { state.power = $('power').checked; markDirty(); });
+  $('brightness').addEventListener('input', () => {
+    state.brightness = Number($('brightness').value);
+    state.power = state.brightness > 0;
+    markDirty();
+  });
+  $('screenOff').addEventListener('change', () => { state.screenOff = $('screenOff').checked; markDirty(); });
+  $('idle').addEventListener('change', () => { state.idle = Number($('idle').value); markDirty(); });
+  $('ownerSelect').addEventListener('change', () => {
+    state.owner = $('ownerSelect').value;
+    renderOwner();
+    markDirty();
+  });
+  $('profileSelect').addEventListener('change', () => { state.profile = Number($('profileSelect').value); layerIndex = 0; renderProfiles(); markDirty(); });
+  $('profileName').addEventListener('input', () => {
+    currentProfile().name = $('profileName').value;
+    $('profileSelect').selectedOptions[0].textContent = currentProfile().name || 'Мой профиль';
+    markDirty();
+  });
+  $('profileName').addEventListener('change', () => {
+    currentProfile().name = $('profileName').value.trim() || 'Мой профиль';
+    renderProfiles();
+  });
+  $('addProfile').addEventListener('click', () => {
+    if (state.profiles.length >= 24) { notify('В макете доступно до 24 профилей.'); return; }
+    state.profile = state.profiles.push(makeProfile('Мой профиль')) - 1;
+    layerIndex = 0;
+    renderProfiles();
+    markDirty();
+    $('profileName').focus();
+    $('profileName').select();
+  });
+  $('removeProfile').addEventListener('click', () => {
+    if (state.profiles.length <= 1) return;
+    state.profiles.splice(state.profile, 1);
+    state.profile = Math.max(0, state.profile - 1);
+    layerIndex = 0;
+    renderProfiles();
+    markDirty();
+  });
+  $('layerEffect').addEventListener('change', () => { currentLayer().effect = $('layerEffect').value; renderProfiles(); markDirty(); });
+  $('addLayer').addEventListener('click', () => {
+    if (currentProfile().layers.length >= 24) { notify('В профиле доступно до 24 слоёв.'); return; }
+    currentProfile().layers.unshift(makeLayer('wave'));
+    layerIndex = 0;
+    renderProfiles();
+    markDirty();
+    $('layerEffectDropdown').focus();
+  });
+  $('removeLayer').addEventListener('click', () => {
+    if (currentProfile().layers.length <= 1) return;
+    currentProfile().layers.splice(layerIndex, 1);
+    layerIndex = Math.max(0, layerIndex - 1);
+    renderProfiles();
+    markDirty();
+  });
+  function moveLayer(step) {
+    const target = layerIndex + step;
+    if (target < 0 || target >= currentProfile().layers.length) return;
+    const [layer] = currentProfile().layers.splice(layerIndex, 1);
+    currentProfile().layers.splice(target, 0, layer);
+    layerIndex = target;
+    renderProfiles();
+    markDirty();
+  }
+  $('raiseLayer').addEventListener('click', () => moveLayer(-1));
+  $('lowerLayer').addEventListener('click', () => moveLayer(1));
+  $('allZones').addEventListener('click', () => {
+    const select = !currentLayer().zones.every(Boolean);
+    currentLayer().zones = allZones().map(() => select);
+    renderProfiles();
+    markDirty();
+  });
+  $('integrationButton').addEventListener('click', () => notify(state.owner === 'windows' ? 'Здесь откроются параметры Windows Dynamic Lighting.' : 'Здесь откроется приложение Razer Chroma.'));
+  $('reset').addEventListener('click', () => { state = defaults(); layerIndex = 0; renderAll(); markDirty(); notify('Параметры возвращены к исходным. Сохраните изменения.'); });
+  $('save').addEventListener('click', () => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(state));
+      clearDirty();
+      $('status').textContent = '✓  Настройки сохранены';
+      $('status').className = 'status saved';
+      savedTimer = setTimeout(() => {
+        if (!dirty) { $('status').textContent = 'Изменения применятся после сохранения'; $('status').className = 'status'; }
+      }, 3000);
+    } catch { $('status').textContent = 'Браузер заблокировал сохранение макета'; }
+  });
+  $('cancel').addEventListener('click', () => {
+    state = clone(readSaved());
+    layerIndex = 0;
+    clearTimeout(savedTimer);
+    clearDirty();
+    $('status').textContent = 'Несохранённые изменения отменены';
+    $('status').className = 'status';
+    renderAll();
+  });
+  $('closeWindow').addEventListener('click', () => notify(dirty ? 'Есть несохранённые изменения. Используйте «Сохранить» или «Отмена».' : 'Это интерактивный макет окна настроек.'));
+  $('versionInfo').addEventListener('click', () => notify('Nocturne 0.19.2 · макет настроек подсветки'));
+  document.querySelector('.nav-item[aria-current="page"]').addEventListener('click', event => event.preventDefault());
+
+  function renderPlayback() {
+    const paused = pausedAt !== null;
+    $('pause').replaceChildren(icon(paused ? 'play' : 'pause'));
+    const label = document.createElement('span');
+    label.textContent = paused ? 'Продолжить' : 'Пауза';
+    $('pause').append(label);
+    $('pause').setAttribute('aria-label', paused ? 'Продолжить предпросмотр' : 'Приостановить предпросмотр');
+  }
+  $('pause').addEventListener('click', () => { pausedAt = pausedAt === null ? performance.now() / 1000 : null; renderPlayback(); });
+  const hue = (value, lightness = 65) => 'hsl(' + value + ' 92% ' + lightness + '%)';
+  const audioLevel = time => clamp(.08 + Math.abs(Math.sin(time * 2.1) * Math.cos(time * .81)) * .77, 0, 1);
+  function effectColor(effect, data, zone, time) {
+    const direction = data.direction === 'cw' ? 1 : -1;
+    switch (effect) {
+      case 'static': return data.color;
+      case 'spectrum': return hue(time * 28);
+      case 'wheel': return hue(time * 43 * direction + zone * 60);
+      case 'wave': {
+        const pulse = (1 + Math.cos(time * 3 * direction - zone * Math.PI / 3)) / 2;
+        return 'color-mix(in srgb, ' + data.color + ' ' + (8 + pulse * 92) + '%, #111720)';
+      }
+      case 'fire': return hue(23 + Math.sin(time * 8 + zone * 2) * 13, 55 + Math.sin(time * 11 + zone) * 9);
+      case 'ambient': return regionColors[data.region];
+      case 'audio': return zone < Math.ceil(audioLevel(time) * (4 + data.boost / 30)) ? hue(174 + zone * 30 + data.boost / 2) : '#202936';
+      case 'breathing':
+      case 'starlight': {
+        const speed = { short: .8, medium: .45, long: .25 }[data.duration];
+        const pulse = effect === 'breathing' ? (1 + Math.sin(time * 1.8)) / 2 : Math.pow((1 + Math.sin(time * speed * (3 + zone * .29) + zone * 3.2)) / 2, 5);
+        const cycle = Math.floor(time * speed);
+        const color = data.colorMode === 'random' ? hue((cycle + zone) * 137.5) : data.colorMode === 'two' && (cycle + zone) % 2 ? data.second : data.color;
+        return 'color-mix(in srgb, ' + color + ' ' + (8 + pulse * 92) + '%, #111720)';
+      }
+    }
+  }
+  function renderLight() {
+    const time = pausedAt ?? performance.now() / 1000;
+    const brightness = state.power && state.owner === 'overlay' ? state.brightness / 100 : 0;
+    const layers = isProfiles() ? currentProfile().layers : [{ effect: state.effect, zones: allZones(), settings: state.quick[state.effect] }];
+    const colors = Array.from({ length: 6 }, (_, zone) => {
+      const layer = layers.find(item => item.zones[zone]);
+      if (!layer || !brightness) return '#242d39';
+      return 'color-mix(in srgb, ' + effectColor(layer.effect, layer.settings, zone, time) + ' ' + Math.round(brightness * 100) + '%, #202936)';
+    });
+    const sectors = colors.flatMap((color, index) => [
+      '#202936 ' + index * 60 + 'deg ' + (index * 60 + 1) + 'deg',
+      color + ' ' + (index * 60 + 1) + 'deg ' + (index * 60 + 59) + 'deg',
+      '#202936 ' + (index * 60 + 59) + 'deg ' + (index * 60 + 60) + 'deg'
+    ]);
+    $('cups').style.setProperty('--ring', 'conic-gradient(from -30deg, ' + sectors.join(',') + ')');
+    $('previewName').textContent = !brightness ? 'Кольца выключены' : isProfiles() ? currentProfile().name || 'Мой профиль' : effects[state.effect].name;
+    const meter = document.querySelector('.audio-meter i');
+    if (meter) meter.style.width = (audioLevel(time) * 100).toFixed(2) + '%';
+  }
+  renderAll();
+  renderLight();
+  function animate() {
+    renderLight();
+    requestAnimationFrame(animate);
+  }
+  requestAnimationFrame(animate);
+</script>
+</body>
+</html>

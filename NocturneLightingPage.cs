@@ -16,16 +16,18 @@ namespace BarracudaOverlay
         private static readonly Font Heading = new Font("Segoe UI Semibold", 22, GraphicsUnit.Pixel);
         private static readonly Font Title = new Font("Segoe UI Semibold", 15, GraphicsUnit.Pixel);
         private static readonly Font Body = new Font("Segoe UI", 13, GraphicsUnit.Pixel);
+        private const int FieldHeight = 40;
+        private const int ParameterRowHeight = 48;
         private readonly LightingControl controller;
         private readonly NocturneScrollPanel scroll = new NocturneScrollPanel { Dock = DockStyle.Fill, AutoScroll = true };
         private readonly LightingPreview preview = new LightingPreview();
         private readonly Timer timer = new Timer { Interval = 60 };
         private readonly Stopwatch time = Stopwatch.StartNew();
-        private readonly Panel quick = new Panel { BackColor = Color.Transparent };
-        private readonly Panel profiles = new Panel { BackColor = Color.Transparent };
-        private readonly Panel parameters = new Panel { BackColor = Color.Transparent };
-        private readonly Panel layerList = new Panel { BackColor = Color.Transparent };
-        private readonly NocturneSettingsCard layerEditor = new NocturneSettingsCard { Dark = true };
+        private readonly Panel quick = new Panel { BackColor = Card };
+        private readonly Panel profiles = new Panel { BackColor = Card };
+        private readonly Panel parameters = new Panel { BackColor = Card };
+        private readonly Panel layerList = new Panel { BackColor = Card };
+        private readonly NocturneSettingsCard layerEditor = new NocturneSettingsCard { Dark = true, BackColor = Card };
         private readonly NocturneSettingsComboBox profile, layerEffect, owner, idle;
         private readonly NocturneMuteSwitch power, screenOff;
         private readonly NocturneAudioSlider brightness;
@@ -82,19 +84,40 @@ namespace BarracudaOverlay
             level.Controls.Add(brightness);
             ButtonAt(level, "Сбросить", new Rectangle(12, 121, 157, 28), ResetDraft);
 
-            effectCard = AddCard(24, 270, 444, 273);
+            effectCard = AddCard(24, 270, 444, 324);
             LabelAt(effectCard, "Эффекты", new Rectangle(12, 9, 100, 25), Title);
-            quickMode = ButtonAt(effectCard, "Быстрые эффекты", new Rectangle(180, 7, 127, 28), () => SelectMode(false));
-            profileMode = ButtonAt(effectCard, "Профили Chroma", new Rectangle(310, 7, 122, 28), () => SelectMode(true));
-            quick.Bounds = new Rectangle(10, 43, 424, 72);
-            profiles.Bounds = new Rectangle(10, 43, 424, 112);
+            LabelAt(effectCard, "Режим подсветки", new Rectangle(12, 35, 420, 22), Body, true);
+            var modeTrack = new NocturneSettingsCard {
+                Bounds = new Rectangle(12, 60, 420, 48), Dark = true, Radius = 10, BackColor = Card,
+                AccessibleName = "Режим подсветки", AccessibleRole = AccessibleRole.PageTabList
+            };
+            effectCard.Controls.Add(modeTrack);
+            quickMode = ButtonAt(modeTrack, "Быстрые эффекты", new Rectangle(4, 4, 204, 40), () => SelectMode(false));
+            profileMode = ButtonAt(modeTrack, "Профили Chroma", new Rectangle(212, 4, 204, 40), () => SelectMode(true));
+            foreach (var mode in new[] { quickMode, profileMode })
+            {
+                mode.Quiet = true;
+                mode.AccessibleRole = AccessibleRole.PageTab;
+                mode.PreviewKeyDown += (_, e) => { if (e.KeyCode == Keys.Left || e.KeyCode == Keys.Right) e.IsInputKey = true; };
+                mode.KeyDown += (_, e) =>
+                {
+                    if (e.KeyCode != Keys.Left && e.KeyCode != Keys.Right) return;
+                    var other = mode == quickMode ? profileMode : quickMode;
+                    other.PerformClick();
+                    other.Focus();
+                    e.Handled = true;
+                };
+            }
+            quick.Bounds = new Rectangle(12, 120, 420, 94);
+            profiles.Bounds = new Rectangle(12, 120, 420, 180);
             effectCard.Controls.Add(quick);
             effectCard.Controls.Add(profiles);
+            LabelAt(quick, "Эффект", new Rectangle(0, 0, 420, 23), Body);
             for (int i = 0; i < effects.Length; i++)
             {
                 int effect = i;
                 effects[i] = ButtonAt(quick, LightingPatterns.Names[i],
-                    new Rectangle(i % 4 * 106, i / 4 * 35, 102, 31), () =>
+                    new Rectangle(i % 4 * 106, 27 + i / 4 * 35, 102, 31), () =>
                     {
                         draft.Quick.Effect = (LightingEffect)effect;
                         Edit(true);
@@ -104,7 +127,7 @@ namespace BarracudaOverlay
             LabelAt(profiles, "Профиль", new Rectangle(0, 0, 100, 24), Title);
             LabelAt(profiles, "Выберите сохранённый или создайте новый", new Rectangle(100, 2, 314, 22), Body, true)
                 .TextAlign = ContentAlignment.MiddleRight;
-            profile = ComboAt(profiles, "Сохранённые профили", new Rectangle(0, 28, 270, 27));
+            profile = ComboAt(profiles, "Сохранённые профили", new Rectangle(0, 28, 270, FieldHeight));
             profile.SelectedIndexChanged += delegate
             {
                 if (updating || profile.SelectedIndex < 0) return;
@@ -112,12 +135,12 @@ namespace BarracudaOverlay
                 layerIndex = 0;
                 Edit(true);
             };
-            LabelAt(profiles, "Название", new Rectangle(0, 65, 80, 25), Body);
+            LabelAt(profiles, "Название", new Rectangle(0, 78, 80, FieldHeight), Body);
             var profileNameEditor = new NocturneSettingsCard {
-                Bounds = new Rectangle(90, 62, 324, 29), Dark = true, Radius = 7
+                Bounds = new Rectangle(90, 78, 330, FieldHeight), Dark = true, Radius = 8, BackColor = Card
             };
             profileName = new TextBox {
-                Bounds = new Rectangle(10, 5, 304, 18), BorderStyle = BorderStyle.None,
+                Bounds = new Rectangle(10, 11, 310, 18), BorderStyle = BorderStyle.None,
                 BackColor = Inset, ForeColor = NocturneTheme.Ink,
                 Font = Body, MaxLength = 24, AccessibleName = "Название профиля"
             };
@@ -130,16 +153,16 @@ namespace BarracudaOverlay
             profileName.Leave += delegate { if (draft.Profile >= 0) RefreshEditors(); };
             profileNameEditor.Controls.Add(profileName);
             profiles.Controls.Add(profileNameEditor);
-            ButtonAt(profiles, "+ Создать", new Rectangle(278, 28, 100, 27), AddProfile);
-            deleteProfile = ButtonAt(profiles, "×", new Rectangle(386, 28, 28, 27), RemoveProfile);
+            ButtonAt(profiles, "+ Создать", new Rectangle(278, 31, 100, 34), AddProfile);
+            deleteProfile = ButtonAt(profiles, "×", new Rectangle(386, 31, 34, 34), RemoveProfile);
             deleteProfile.AccessibleName = "Удалить текущий профиль";
-            LabelAt(profiles, "Слои профиля", new Rectangle(0, 103, 170, 24), Title);
-            LabelAt(profiles, "Нажмите на слой, чтобы настроить его", new Rectangle(0, 128, 270, 20), Body, true);
-            ButtonAt(profiles, "+ Добавить слой", new Rectangle(278, 102, 136, 27), AddLayer);
-            layerList.Bounds = new Rectangle(0, 153, 424, 0);
+            LabelAt(profiles, "Слои профиля", new Rectangle(0, 132, 170, 24), Title);
+            LabelAt(profiles, "Нажмите на слой, чтобы настроить его", new Rectangle(0, 156, 270, 20), Body, true);
+            ButtonAt(profiles, "+ Добавить слой", new Rectangle(278, 133, 142, 32), AddLayer);
+            layerList.Bounds = new Rectangle(0, 183, 420, 0);
             profiles.Controls.Add(layerList);
 
-            layerEditor.Bounds = new Rectangle(0, 153, 424, 200);
+            layerEditor.Bounds = new Rectangle(0, 183, 420, 200);
             profiles.Controls.Add(layerEditor);
             layerPosition = LabelAt(layerEditor, "Верхний слой", new Rectangle(12, 6, 180, 17), Body, true);
             layerEditorTitle = LabelAt(layerEditor, "1. Дыхание", new Rectangle(12, 24, 250, 25), Title);
@@ -149,8 +172,8 @@ namespace BarracudaOverlay
             layerUp.AccessibleName = "Поднять слой";
             layerDown.AccessibleName = "Опустить слой";
             deleteLayer.AccessibleName = "Удалить слой";
-            LabelAt(layerEditor, "Эффект слоя", new Rectangle(12, 57, 100, 25), Body);
-            layerEffect = ComboAt(layerEditor, "Эффект слоя", new Rectangle(112, 55, 300, 27));
+            LabelAt(layerEditor, "Эффект слоя", new Rectangle(12, 55, 100, FieldHeight), Body);
+            layerEffect = ComboAt(layerEditor, "Эффект слоя", new Rectangle(112, 55, 296, FieldHeight));
             layerEffect.Items.AddRange(LightingPatterns.Names);
             layerEffect.SelectedIndexChanged += delegate
             {
@@ -158,26 +181,26 @@ namespace BarracudaOverlay
                 ActiveLayer.Effect = (LightingEffect)layerEffect.SelectedIndex;
                 Edit(true);
             };
-            LabelAt(layerEditor, "Зоны на кольце · обе чашки", new Rectangle(12, 91, 280, 22), Body);
-            allZones = ButtonAt(layerEditor, "Выбрать все", new Rectangle(300, 88, 112, 27), ToggleAllZones);
+            LabelAt(layerEditor, "Зоны на кольце · обе чашки", new Rectangle(12, 105, 280, 22), Body);
+            allZones = ButtonAt(layerEditor, "Выбрать все", new Rectangle(296, 103, 112, 27), ToggleAllZones);
             for (int i = 0; i < zones.Length; i++)
             {
                 int zone = i;
-                zones[i] = ButtonAt(layerEditor, (i + 1).ToString(), new Rectangle(12 + i * 67, 119, 61, 27), () =>
+                zones[i] = ButtonAt(layerEditor, (i + 1).ToString(), new Rectangle(12 + i * 67, 137, 61, 27), () =>
                 {
                     ActiveLayer.Zones ^= 1 << zone;
                     Edit(true);
                 });
                 zones[i].AccessibleName = "Зона " + (i + 1);
             }
-            zoneSummary = LabelAt(layerEditor, "Выбрано 6 из 6 зон", new Rectangle(12, 151, 260, 20), Body, true);
+            zoneSummary = LabelAt(layerEditor, "Выбрано 6 из 6 зон", new Rectangle(12, 168, 260, 20), Body, true);
             effectCard.Controls.Add(parameters);
 
-            automatic = AddCard(24, 555, 444, 82);
+            automatic = AddCard(24, 606, 444, 90);
             LabelAt(automatic, "Автоотключение колец", new Rectangle(12, 7, 258, 24), Title);
-            screenOff = SwitchAt(automatic, "При выключении экрана", new Rectangle(12, 36, 216, 32),
+            screenOff = SwitchAt(automatic, "При выключении экрана", new Rectangle(12, 40, 216, 32),
                 value => draft.ScreenOff = value);
-            idle = ComboAt(automatic, "Отключение при бездействии", new Rectangle(244, 36, 186, 28));
+            idle = ComboAt(automatic, "Отключение при бездействии", new Rectangle(244, 36, 188, FieldHeight));
             idle.Items.Add("Бездействие · выкл.");
             for (int i = 1; i <= 60; i++) idle.Items.Add("Бездействие · " + i + " мин");
             idle.SelectedIndexChanged += delegate
@@ -187,9 +210,9 @@ namespace BarracudaOverlay
                 Edit(false);
             };
 
-            integration = AddCard(24, 659, 444, 103);
+            integration = AddCard(24, 708, 444, 124);
             LabelAt(integration, "Управление и синхронизация", new Rectangle(12, 7, 405, 24), Title);
-            owner = ComboAt(integration, "Контроллер подсветки", new Rectangle(12, 37, 220, 26));
+            owner = ComboAt(integration, "Контроллер подсветки", new Rectangle(12, 37, 220, FieldHeight));
             owner.Items.AddRange(new[] { "Оверлей", "Windows Dynamic Lighting", "Razer Chroma" });
             owner.SelectedIndexChanged += delegate
             {
@@ -197,9 +220,9 @@ namespace BarracudaOverlay
                 draft.Owner = (LightingOwner)owner.SelectedIndex;
                 Edit(false);
             };
-            openIntegration = ButtonAt(integration, "Открыть Chroma", new Rectangle(240, 36, 190, 29), OpenChroma);
+            openIntegration = ButtonAt(integration, "Открыть Chroma", new Rectangle(240, 39, 192, 36), OpenChroma);
             LabelAt(integration, "Синхронизация игр и устройств настраивается в Razer Chroma.",
-                new Rectangle(12, 70, 418, 25), Body, true);
+                new Rectangle(12, 86, 420, 25), Body, true);
 
             draft = controller.Current == null ? new LightingSettings() : controller.Current.Copy();
             if (controller.Current == null && controller.Brightness >= 0)
@@ -337,7 +360,7 @@ namespace BarracudaOverlay
                     ZoneCount = CountZones(layer),
                     Position = i == 0 ? "Верхний" : "Нижний",
                     Selected = i == layerIndex,
-                    Bounds = new Rectangle(0, i * 58, 424, 52)
+                    Bounds = new Rectangle(0, i * 58, layerList.Width, 52)
                 };
                 row.Click += delegate { layerIndex = index; RefreshEditors(); };
                 layerList.Controls.Add(row);
@@ -363,6 +386,10 @@ namespace BarracudaOverlay
                 profiles.Visible = advanced;
                 Pressed(quickMode, !advanced);
                 Pressed(profileMode, advanced);
+                quickMode.AccessibleDescription = advanced ? "" : "Выбранный режим";
+                profileMode.AccessibleDescription = advanced ? "Выбранный режим" : "";
+                quickMode.TabStop = !advanced;
+                profileMode.TabStop = advanced;
                 for (int i = 0; i < effects.Length; i++)
                     Pressed(effects[i], i == (int)draft.Quick.Effect);
                 if (advanced)
@@ -406,7 +433,9 @@ namespace BarracudaOverlay
             foreach (Control old in parameters.Controls.Cast<Control>().ToArray()) old.Dispose();
             if (advanced) layerEditor.Controls.Add(parameters);
             else effectCard.Controls.Add(parameters);
-            parameters.Bounds = new Rectangle(12, advanced ? 176 : 122, advanced ? 400 : 419, advanced ? 104 : 143);
+            parameters.BackColor = advanced ? Inset : Card;
+            parameters.Bounds = new Rectangle(12, advanced ? zoneSummary.Bottom + 9 : quick.Bottom + 8,
+                advanced ? layerEditor.Width - 24 : quick.Width, 0);
             LightingLayer active = ActiveLayer;
             int row = 0;
             if (active.Effect == LightingEffect.Static || active.Effect == LightingEffect.Wave)
@@ -438,12 +467,12 @@ namespace BarracudaOverlay
                 boost.SetReading(active.Boost);
                 boost.UserChanged += value => { active.Boost = value; Edit(false); };
                 parameters.Controls.Add(boost);
-                row = 2;
+                row = 1;
             }
             if (row == 0)
                 LabelAt(parameters, active.Effect == LightingEffect.Fire ? "Мерцание тёплых цветов." : "Плавная смена цветов.",
-                    new Rectangle(5, 0, 405, 28), Body, true);
-            parameters.Height = Math.Max(row, 1) * 32;
+                    new Rectangle(0, 0, parameters.Width, 28), Body, true);
+            parameters.Height = parameters.Controls.Cast<Control>().Max(control => control.Bottom);
             if (advanced)
             {
                 layerEditor.Height = parameters.Bottom + 12;
@@ -453,13 +482,14 @@ namespace BarracudaOverlay
             else effectCard.Height = parameters.Bottom + 9;
             automatic.Top = effectCard.Bottom + 12;
             integration.Top = automatic.Bottom + 12;
-            scroll.AutoScrollMinSize = new Size(0, 270 + effectCard.Height + automatic.Height + integration.Height + 46);
+            scroll.AutoScrollMinSize = new Size(0, integration.Bottom - scroll.AutoScrollPosition.Y + 22);
         }
 
         private void AddChoice(string title, string[] values, int index, int row, Action<int> setter)
         {
-            LabelAt(parameters, title, new Rectangle(5, row * 32, 132, 28), Body);
-            var combo = ComboAt(parameters, title, new Rectangle(140, row * 32, parameters.Width - 148, 27));
+            int y = row * ParameterRowHeight;
+            LabelAt(parameters, title, new Rectangle(0, y, 132, FieldHeight), Body);
+            var combo = ComboAt(parameters, title, new Rectangle(140, y, parameters.Width - 140, FieldHeight));
             Fill(combo, values, index);
             combo.SelectedIndexChanged += delegate { if (!updating && combo.SelectedIndex >= 0) setter(combo.SelectedIndex); };
         }
@@ -467,7 +497,7 @@ namespace BarracudaOverlay
         private void AddColor(LightingLayer active, bool second, int row)
         {
             bool advanced = draft.Profile >= 0;
-            int y = row * 32, x = second && !advanced ? 213 : 5;
+            int y = row * ParameterRowHeight + 5, x = second && !advanced ? 213 : 5;
             string label = second ? "Цвет 2" : active.Colors > 1 ? "Цвет 1" : "Цвет";
             int value = second ? active.Second : active.Color;
             var button = ButtonAt(parameters, label + "  #" + value.ToString("X6"), new Rectangle(x + 24, y, advanced ? 260 : 169, 27), () =>
@@ -562,8 +592,7 @@ namespace BarracudaOverlay
         private static NocturneSettingsComboBox ComboAt(Control parent, string name, Rectangle bounds)
         {
             var combo = new NocturneSettingsComboBox {
-                Bounds = bounds, AccessibleName = name, DropDownStyle = ComboBoxStyle.DropDownList,
-                Font = Body, BackColor = Inset, ForeColor = NocturneTheme.Ink
+                AccessibleName = name, Font = Body, Bounds = bounds, BackColor = Inset, ForeColor = NocturneTheme.Ink
             };
             parent.Controls.Add(combo);
             return combo;

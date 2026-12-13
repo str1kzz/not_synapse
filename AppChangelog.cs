@@ -29,10 +29,14 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.19.2";
+        internal const string CurrentVersion = "0.19.3";
         internal const string CurrentDate = "13.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Исправление выпадающих списков",
+            new AppRelease(CurrentVersion, CurrentDate, "Режимы подсветки и рамки списков",
+                "Быстрые эффекты и профили Chroma собраны в переключатель режимов. У раздела «Подсветка» появился значок «БЕТА». Исправлены обрезанные рамки списков и перекрытие поля названия профиля.",
+                new[] { "Переключатель «Режим подсветки» и значок «БЕТА» рядом с разделом." },
+                new[] { "Скруглённые поля, отдельная строка названия профиля и отступы рядом со списками." }),
+            new AppRelease("0.19.2", "13.12.2026", "Исправление выпадающих списков",
                 "Исправлены двойные системные меню, смещение выпадающих списков и системная рамка названия профиля Chroma.",
                 new string[0], new[] {
                     "Физический клик открывает только меню Nocturne, выровненное по своему полю.",

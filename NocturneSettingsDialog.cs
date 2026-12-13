@@ -127,7 +127,8 @@ namespace BarracudaOverlay
             Text = "Обновления", Icon = NocturneIcon.Replay, Bounds = new Rectangle(12, 232, 176, 43)
         };
         private readonly NocturneSettingsNavButton lightingTab = new NocturneSettingsNavButton {
-            Text = "Подсветка", Icon = NocturneIcon.Star, Bounds = new Rectangle(12, 232, 176, 43)
+            Text = "Подсветка", Icon = NocturneIcon.Star, Bounds = new Rectangle(12, 232, 176, 43),
+            IsBeta = true, AccessibleName = "Подсветка, бета"
         };
         private readonly Label versionLabel = MakeLabel("Версия " + AppChangelog.CurrentVersion,
             21, 491, 100, 28, SmallFont, Color.FromArgb(152, 166, 178));
@@ -973,7 +974,9 @@ namespace BarracudaOverlay
 
     internal sealed class NocturneSettingsNavButton : NocturneSettingsClickable
     {
+        private static readonly Font BadgeFont = new Font("Segoe UI Semibold", 10, FontStyle.Bold, GraphicsUnit.Pixel);
         internal NocturneIcon Icon { get; set; }
+        internal bool IsBeta { get; set; }
         private bool hasUpdate;
         internal bool HasUpdate
         {
@@ -1020,7 +1023,8 @@ namespace BarracudaOverlay
             }
             NocturneIcons.Draw(e.Graphics, Icon, new RectangleF(12, (Height - 18) / 2f, 18, 18),
                 Selected ? NocturneTheme.Accent : NocturneTheme.Muted);
-            var label = new Rectangle(40, 0, Width - 48 - (HasUpdate ? 15 : 0), Height);
+            const int badgeWidth = 40;
+            var label = new Rectangle(40, 0, Width - 48 - (HasUpdate ? 15 : 0) - (IsBeta ? badgeWidth + 6 : 0), Height);
             var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
             NocturneSettingsText.DrawText(e.Graphics, Text, Font, label,
                 Selected ? Color.FromArgb(220, 247, 196) : NocturneTheme.Muted,
@@ -1031,6 +1035,16 @@ namespace BarracudaOverlay
                 int dotX = label.Left + Math.Min(label.Width, textWidth) + 5;
                 using (var marker = new SolidBrush(NocturneTheme.Accent))
                     e.Graphics.FillEllipse(marker, dotX, (Height - 7) / 2f, 7, 7);
+            }
+            if (IsBeta)
+            {
+                var badge = new Rectangle(Width - badgeWidth - 10, (Height - 20) / 2, badgeWidth, 20);
+                using (var fill = new SolidBrush(Color.FromArgb(64, 53, 34)))
+                    NocturneTheme.FillRounded(e.Graphics, fill, badge, 5);
+                using (var border = new Pen(Color.FromArgb(128, 105, 57)))
+                    NocturneTheme.DrawRounded(e.Graphics, border, badge, 5);
+                NocturneSettingsText.DrawText(e.Graphics, "БЕТА", BadgeFont, badge, Color.FromArgb(242, 216, 155),
+                    flags | TextFormatFlags.HorizontalCenter);
             }
         }
     }
@@ -1468,6 +1482,7 @@ namespace BarracudaOverlay
 
     internal sealed class NocturneSettingsComboBox : ComboBox
     {
+        private const int CornerRadius = 8;
         private const int WmPaint = 0x000F;
         private const int WmLButtonDown = 0x0201;
         private const int WmLButtonDoubleClick = 0x0203;
@@ -1651,15 +1666,25 @@ namespace BarracudaOverlay
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
         protected override void OnDropDownClosed(EventArgs e) { base.OnDropDownClosed(e); Invalidate(); }
 
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            if (Width <= 0 || Height <= 0) return;
+            Region previous = Region;
+            using (GraphicsPath path = NocturneTheme.Rounded(new RectangleF(0, 0, Width, Height), CornerRadius))
+                Region = new Region(path);
+            if (previous != null) previous.Dispose();
+        }
+
         private void PaintControl(Graphics graphics)
         {
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
             using (var brush = new SolidBrush(BackColor))
-                NocturneTheme.FillRounded(graphics, brush, bounds, 8);
+                NocturneTheme.FillRounded(graphics, brush, bounds, CornerRadius);
             using (var pen = new Pen(Focused ? Color.FromArgb(113, 128, 145) : Color.FromArgb(55, 61, 69)))
-                NocturneTheme.DrawRounded(graphics, pen, bounds, 8);
+                NocturneTheme.DrawRounded(graphics, pen, bounds, CornerRadius);
             string text = SelectedIndex >= 0 && SelectedIndex < Items.Count ? Items[SelectedIndex].ToString() : "";
             NocturneSettingsText.DrawText(graphics, text, Font, new Rectangle(10, 0, Width - 42, Height), ForeColor,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
