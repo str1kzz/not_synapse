@@ -113,8 +113,12 @@ namespace BarracudaOverlay
                 Edit(true);
             };
             LabelAt(profiles, "Название", new Rectangle(0, 65, 80, 25), Body);
+            var profileNameEditor = new NocturneSettingsCard {
+                Bounds = new Rectangle(90, 62, 324, 29), Dark = true, Radius = 7
+            };
             profileName = new TextBox {
-                Bounds = new Rectangle(90, 63, 324, 27), BackColor = Inset, ForeColor = NocturneTheme.Ink,
+                Bounds = new Rectangle(10, 5, 304, 18), BorderStyle = BorderStyle.None,
+                BackColor = Inset, ForeColor = NocturneTheme.Ink,
                 Font = Body, MaxLength = 24, AccessibleName = "Название профиля"
             };
             profileName.TextChanged += delegate
@@ -124,7 +128,8 @@ namespace BarracudaOverlay
                 Edit(false);
             };
             profileName.Leave += delegate { if (draft.Profile >= 0) RefreshEditors(); };
-            profiles.Controls.Add(profileName);
+            profileNameEditor.Controls.Add(profileName);
+            profiles.Controls.Add(profileNameEditor);
             ButtonAt(profiles, "+ Создать", new Rectangle(278, 28, 100, 27), AddProfile);
             deleteProfile = ButtonAt(profiles, "×", new Rectangle(386, 28, 28, 27), RemoveProfile);
             deleteProfile.AccessibleName = "Удалить текущий профиль";

@@ -29,10 +29,16 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.19.1";
+        internal const string CurrentVersion = "0.19.2";
         internal const string CurrentDate = "13.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Профили Chroma и списки настроек",
+            new AppRelease(CurrentVersion, CurrentDate, "Исправление выпадающих списков",
+                "Исправлены двойные системные меню, смещение выпадающих списков и системная рамка названия профиля Chroma.",
+                new string[0], new[] {
+                    "Физический клик открывает только меню Nocturne, выровненное по своему полю.",
+                    "Повторный клик закрывает список; название профиля получило единое тёмное оформление."
+                }),
+            new AppRelease("0.19.1", "13.12.2026", "Профили Chroma и списки настроек",
                 "Переработан редактор профилей подсветки, а все выпадающие списки настроек получили единое оформление Nocturne.",
                 new[] {
                     "Полные строки слоёв показывают эффект, зоны и приоритет, а выбранный слой открывается в отдельном редакторе.",

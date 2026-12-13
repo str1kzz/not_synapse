@@ -1469,6 +1469,8 @@ namespace BarracudaOverlay
     internal sealed class NocturneSettingsComboBox : ComboBox
     {
         private const int WmPaint = 0x000F;
+        private const int WmLButtonDown = 0x0201;
+        private const int WmLButtonDoubleClick = 0x0203;
         private ToolStripDropDownMenu optionsMenu;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -1529,12 +1531,9 @@ namespace BarracudaOverlay
         protected override void OnDropDown(EventArgs e)
         {
             base.OnDropDown(e);
-            if (!IsHandleCreated) return;
-            BeginInvoke(new Action(() =>
-            {
-                base.DroppedDown = false;
-                ShowOptions();
-            }));
+            DroppedDown = false;
+            if (!IsHandleCreated || optionsMenu != null) return;
+            BeginInvoke(new Action(ShowOptions));
         }
 
         private void ShowOptions()
@@ -1569,8 +1568,8 @@ namespace BarracudaOverlay
             int below = workingArea.Bottom - PointToScreen(new Point(0, Height)).Y;
             int above = PointToScreen(Point.Empty).Y - workingArea.Top;
             var direction = below < Math.Min(Items.Count, 6) * 34 + 12 && above > below ?
-                ToolStripDropDownDirection.AboveLeft : ToolStripDropDownDirection.BelowLeft;
-            popup.Show(this, new Point(0, direction == ToolStripDropDownDirection.BelowLeft ? Height : 0), direction);
+                ToolStripDropDownDirection.AboveRight : ToolStripDropDownDirection.BelowRight;
+            popup.Show(this, new Point(0, direction == ToolStripDropDownDirection.BelowRight ? Height : 0), direction);
             if (SelectedIndex >= 0 && SelectedIndex < popup.Items.Count)
             {
                 popup.Select();
@@ -1622,6 +1621,14 @@ namespace BarracudaOverlay
 
         protected override void WndProc(ref Message message)
         {
+            if ((message.Msg == WmLButtonDown || message.Msg == WmLButtonDoubleClick) && Enabled)
+            {
+                int raw = message.LParam.ToInt32();
+                OnMouseDown(new MouseEventArgs(MouseButtons.Left, 1,
+                    (short)(raw & 0xffff), (short)((raw >> 16) & 0xffff), 0));
+                message.Result = IntPtr.Zero;
+                return;
+            }
             if (message.Msg == WmPaint && IsHandleCreated && Width > 0 && Height > 0)
             {
                 var paint = new PaintStruct();
