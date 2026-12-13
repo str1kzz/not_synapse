@@ -266,7 +266,6 @@ namespace BarracudaOverlay
             TopMost = true;
             BackColor = Color.FromArgb(20, 23, 29);
             Size = new Size(DesignWidth, DesignHeight);
-            MinimumSize = Size;
             DoubleBuffered = true;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
 
@@ -1030,6 +1029,26 @@ namespace BarracudaOverlay
             UpdateWindowFrame();
         }
 
+        protected override void OnLoad(EventArgs e)
+        {
+            Rectangle workArea = Screen.FromControl(this).WorkingArea;
+            MinimumSize = MinimumForWorkArea(workArea.Size);
+            Size fitted = new Size(Math.Min(Width, workArea.Width), Math.Min(Height, workArea.Height));
+            if (Size != fitted)
+            {
+                int left = Math.Max(workArea.Left, Math.Min(Left, workArea.Right - fitted.Width));
+                int top = Math.Max(workArea.Top, Math.Min(Top, workArea.Bottom - fitted.Height));
+                Bounds = new Rectangle(new Point(left, top), fitted);
+            }
+            base.OnLoad(e);
+        }
+
+        private Size MinimumForWorkArea(Size available)
+        {
+            return new Size(Math.Min(ScaleLength(DesignWidth), available.Width),
+                Math.Min(ScaleLength(DesignHeight), available.Height));
+        }
+
         private int ScaleLength(int value)
         {
             return (int)Math.Round(value * (CurrentAutoScaleDimensions.Width / 96f));
@@ -1197,7 +1216,8 @@ namespace BarracudaOverlay
                     var limits = (MinMaxInfo)Marshal.PtrToStructure(message.LParam, typeof(MinMaxInfo));
                     limits.MaxPosition = new Point(workArea.Left - monitor.Bounds.Left, workArea.Top - monitor.Bounds.Top);
                     limits.MaxSize = new Point(workArea.Width, workArea.Height);
-                    limits.MinTrackSize = new Point(MinimumSize.Width, MinimumSize.Height);
+                    if (IsHandleCreated)
+                        limits.MinTrackSize = new Point(MinimumForWorkArea(workArea.Size));
                     Marshal.StructureToPtr(limits, message.LParam, false);
                     message.Result = IntPtr.Zero;
                     break;

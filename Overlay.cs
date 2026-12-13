@@ -62,6 +62,7 @@ namespace BarracudaOverlay
         private const int HotkeyMessage = 0x0312;
         private const int ChordMessage = 0x8001;
         private const int NcHitTestMessage = 0x0084;
+        private const int SettingChangeMessage = 0x001A;
         private const int ExitSizeMoveMessage = 0x0232;
         private const int ExtendedStyle = -20;
         private const int Transparent = 0x20;
@@ -70,12 +71,17 @@ namespace BarracudaOverlay
         private static readonly Color RuntimeInk = Color.FromArgb(168, 218, 250);
         private static readonly Color MicrophoneMutedInk = Color.FromArgb(255, 158, 149);
         private static readonly Color PanelBorder = Color.FromArgb(62, 72, 85);
+        private static readonly int[] ChargingGlowOpacity = { 25, 22, 18, 13, 8, 5 };
         private const string SynMusicName = "Музыка Syn";
         private readonly CancellationTokenSource cancellation = new CancellationTokenSource();
         private readonly System.Windows.Forms.Timer headsetLinkTimer = new System.Windows.Forms.Timer { Interval = 16 };
         private readonly Stopwatch headsetLinkClock = new Stopwatch();
         private readonly System.Windows.Forms.Timer chargingTimer = new System.Windows.Forms.Timer { Interval = 33 };
         private readonly Stopwatch chargingClock = new Stopwatch();
+        private bool chargingMotionEnabled = ReadClientAreaAnimation();
+        private readonly GraphicsPath headsetGlyph = CreateHeadsetGlyph();
+        private readonly GraphicsPath mouseGlyph = CreateMouseGlyph();
+        private readonly GraphicsPath chargingBolt = CreateChargingBolt();
         private readonly ContextMenuStrip menu = new ContextMenuStrip();
         private readonly ToolStripMenuItem visibilityItem;
         private readonly ToolStripMenuItem moveItem;
@@ -283,6 +289,16 @@ namespace BarracudaOverlay
                 return;
             }
             base.WndProc(ref message);
+            if (message.Msg == SettingChangeMessage && headset != null && mouse != null)
+            {
+                bool enabled = ReadClientAreaAnimation();
+                if (enabled != chargingMotionEnabled)
+                {
+                    chargingMotionEnabled = enabled;
+                    UpdateChargingAnimation();
+                    Invalidate();
+                }
+            }
             if (moveMode && message.Msg == ExitSizeMoveMessage)
                 SaveCurrentPosition();
         }
@@ -330,11 +346,13 @@ namespace BarracudaOverlay
                 g.DrawLine(border, 12, 34, overlayWidth - 12, 34);
             }
 
-            DrawReading(g, headset, DeviceGlyph.Headset, 0);
-            DrawReading(g, mouse, DeviceGlyph.Mouse, 34);
+            float? chargingProgress = chargingTimer.Enabled
+                ? (float?)((chargingClock.ElapsedMilliseconds % ChargingAnimationMs) / (double)ChargingAnimationMs) : null;
+            DrawReading(g, headset, DeviceGlyph.Headset, 0, chargingProgress);
+            DrawReading(g, mouse, DeviceGlyph.Mouse, 34, chargingProgress);
         }
 
-        private void DrawReading(Graphics g, DeviceIndicator device, DeviceGlyph glyph, int y)
+        private void DrawReading(Graphics g, DeviceIndicator device, DeviceGlyph glyph, int y, float? chargingProgress)
         {
             BatteryStatus reading = device.Status;
             if (glyph == DeviceGlyph.Headset && (reading.Link == HeadsetLink.Disconnected || headsetLinkTimer.Enabled))
@@ -343,33 +361,20 @@ namespace BarracudaOverlay
                 return;
             }
 
-            float chargingProgress = (float)((chargingClock.ElapsedMilliseconds % ChargingAnimationMs) / (double)ChargingAnimationMs);
-            float chargingWave = (float)Math.Sin(Math.PI * chargingProgress);
             Color accent = device.DisplayColor;
-            if (reading.Charging)
-                accent = Color.FromArgb((int)Math.Round(255 * (0.76f + 0.24f * chargingWave)), accent);
+            GraphicsPath icon = glyph == DeviceGlyph.Headset ? headsetGlyph : mouseGlyph;
             g.TranslateTransform(0, y);
-            using (var pen = new Pen(accent, 1.55f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-            using (var fill = new SolidBrush(accent))
+            if (reading.Charging && chargingProgress.HasValue)
+                DrawChargingGlyph(g, icon, glyph == DeviceGlyph.Headset ? 6f : 4f, accent, chargingProgress.Value);
+            else
             {
-                if (glyph == DeviceGlyph.Headset)
-                    DrawHeadset(g, pen, fill, 12);
-                else
+                using (var fill = new SolidBrush(accent))
                 {
-                    using (GraphicsPath body = RoundedRect(15, 23, 7.5f))
-                    {
-                        g.TranslateTransform(16.5f, 5, MatrixOrder.Prepend);
-                        g.DrawPath(pen, body);
-                        g.DrawLine(pen, 7.5f, 4, 7.5f, 8);
-                        g.TranslateTransform(-16.5f, -5, MatrixOrder.Prepend);
-                    }
+                    g.FillPath(fill, icon);
+                    if (reading.Charging)
+                        g.FillPath(fill, chargingBolt);
                 }
-                if (reading.Charging)
-                {
-                    DrawChargingFlow(g, glyph, chargingProgress);
-                    DrawChargingBolt(g, device.DisplayColor, chargingWave);
-                }
-                else if (reading.IsLastKnown)
+                if (!reading.Charging && reading.IsLastKnown)
                 {
                     using (var history = new Pen(Muted, 1.15f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
                     {
@@ -409,88 +414,145 @@ namespace BarracudaOverlay
             g.TranslateTransform(0, -y);
         }
 
-        private static void DrawChargingFlow(Graphics graphics, DeviceGlyph glyph, float progress)
+        private void DrawChargingGlyph(Graphics graphics, GraphicsPath icon, float iconTop, Color accent, float progress)
         {
-            float travel = Math.Min(1f, progress / 0.88f);
-            float eased = travel * travel * (3f - 2f * travel);
-            float opacity = progress < 0.12f ? progress / 0.12f
-                : progress > 0.78f ? Math.Max(0f, (1f - progress) / 0.22f) : 1f;
+            float breath = EaseInOut(Math.Min(progress, 1f - progress) * 2f);
+            float boltBreath = progress < 0.48f ? EaseInOut((progress - 0.12f) / 0.36f)
+                : EaseInOut((0.90f - progress) / 0.42f);
+            float iconOpacity = 0.76f + 0.24f * breath;
+            DrawChargingGlow(graphics, icon, accent, breath);
+
+            using (var ink = new SolidBrush(Color.FromArgb((int)Math.Round(255 * iconOpacity), accent)))
+                graphics.FillPath(ink, icon);
+
+            DrawChargingWave(graphics, icon, iconTop, progress, iconOpacity);
+
+            using (var bolt = new SolidBrush(Color.FromArgb((int)Math.Round(255 * (0.65f + 0.35f * boltBreath)), accent)))
+                graphics.FillPath(bolt, chargingBolt);
+        }
+
+        private static void DrawChargingWave(Graphics graphics, GraphicsPath icon, float iconTop, float progress, float iconOpacity)
+        {
+            float opacity = EaseInOut(Math.Min(progress / 0.18f, (0.88f - progress) / 0.20f)) * 0.9f * iconOpacity;
             if (opacity <= 0f)
                 return;
 
-            var band = new RectangleF(10, 28 - 39 * eased, 28, 8);
-            using (GraphicsPath clip = ChargingClip(glyph))
-            using (var brush = new LinearGradientBrush(band, Color.Empty, Color.Empty, LinearGradientMode.Vertical))
+            float displacement = 27f - 36f * EaseInOut(progress / 0.88f);
+            const float gradientHeight = 32f;
+            Color clear = Color.FromArgb(0, Color.White);
+            Color peak = Color.FromArgb((int)Math.Round(255 * 0.95f * opacity), Color.White);
+            using (var wave = new LinearGradientBrush(new RectangleF(0, iconTop - 4f, 48, gradientHeight),
+                clear, clear, LinearGradientMode.Vertical))
             {
-                var blend = new ColorBlend {
-                    Positions = new[] { 0f, 0.5f, 1f },
-                    Colors = new[] {
-                        Color.FromArgb(0, Color.White),
-                        Color.FromArgb((int)Math.Round(220 * opacity), Color.White),
-                        Color.FromArgb(0, Color.White)
-                    }
+                wave.InterpolationColors = new ColorBlend
+                {
+                    Positions = new[] { 0f, 4.4f / gradientHeight, 8f / gradientHeight, 1f },
+                    Colors = new[] { clear, peak, clear, clear }
                 };
-                brush.InterpolationColors = blend;
+
+                // In the mockup the top of the icon forms the crest and travels with the gradient.
                 GraphicsState state = graphics.Save();
-                graphics.SetClip(clip, CombineMode.Intersect);
-                graphics.FillRectangle(brush, band);
+                graphics.TranslateTransform(0, displacement);
+                graphics.FillPath(wave, icon);
                 graphics.Restore(state);
             }
         }
 
-        private static GraphicsPath ChargingClip(DeviceGlyph glyph)
+        private static float EaseInOut(float progress)
         {
-            var path = new GraphicsPath();
-            if (glyph == DeviceGlyph.Headset)
-            {
-                path.AddArc(13, 7, 22, 21, 180, 180);
-                path.StartFigure();
-                path.AddLine(13, 17, 13, 23);
-                path.StartFigure();
-                path.AddLine(35, 17, 35, 23);
-                using (var pen = new Pen(Color.Black, 1.8f))
-                    path.Widen(pen);
-                path.AddRectangle(new RectangleF(12, 16, 5, 11));
-                path.AddRectangle(new RectangleF(31, 16, 5, 11));
-                return path;
-            }
+            if (progress <= 0f || progress >= 1f)
+                return Math.Max(0f, Math.Min(1f, progress));
 
-            using (GraphicsPath body = RoundedRect(15, 23, 7.5f))
-            using (var offset = new Matrix(1, 0, 0, 1, 16.5f, 5))
+            // CSS ease-in-out is cubic-bezier(.42, 0, .58, 1). Invert its time coordinate.
+            float lower = 0f;
+            float upper = 1f;
+            for (int step = 0; step < 12; step++)
             {
-                body.Transform(offset);
-                path.AddPath(body, false);
+                float t = (lower + upper) * 0.5f;
+                float x = t * (1.26f + t * (-0.78f + 0.52f * t));
+                if (x < progress)
+                    lower = t;
+                else
+                    upper = t;
             }
-            path.StartFigure();
-            path.AddLine(24, 9, 24, 13);
-            using (var pen = new Pen(Color.Black, 1.8f))
-                path.Widen(pen);
+            float phase = (lower + upper) * 0.5f;
+            return phase * phase * (3f - 2f * phase);
+        }
+
+        private static void DrawChargingGlow(Graphics graphics, GraphicsPath path, Color accent, float breath)
+        {
+            if (breath <= 0f)
+                return;
+            using (var halo = new Pen(accent) { LineJoin = LineJoin.Round })
+            {
+                for (int layer = ChargingGlowOpacity.Length - 1; layer >= 0; layer--)
+                {
+                    halo.Width = (layer + 1) * breath;
+                    halo.Color = Color.FromArgb((int)Math.Round(ChargingGlowOpacity[layer] * breath), accent);
+                    graphics.DrawPath(halo, path);
+                }
+            }
+        }
+
+        private static GraphicsPath CreateHeadsetGlyph()
+        {
+            var path = new GraphicsPath(FillMode.Winding);
+            path.AddLine(14.5f, 18, 14.5f, 16);
+            path.AddArc(14.5f, 6.5f, 19, 19, 180, 180);
+            path.AddLine(33.5f, 16, 33.5f, 18);
+            using (var pen = new Pen(Color.Black, 1.55f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                path.Widen(pen, null, 0.04f);
+            using (var cups = RoundedRect(5, 11, 1.5f))
+            using (var offset = new Matrix())
+            {
+                offset.Translate(13, 16);
+                cups.Transform(offset);
+                path.AddPath(cups, false);
+                offset.Reset();
+                offset.Translate(17, 0);
+                cups.Transform(offset);
+                path.AddPath(cups, false);
+            }
             return path;
         }
 
-        private static void DrawChargingBolt(Graphics graphics, Color accent, float wave)
+        private static GraphicsPath CreateMouseGlyph()
         {
-            var points = new[] {
-                new PointF(42, 10), new PointF(38, 17), new PointF(41, 17),
-                new PointF(40, 23), new PointF(45, 15), new PointF(42, 15)
-            };
-            using (var glowPath = new GraphicsPath())
-            {
-                glowPath.AddEllipse(36, 8, 11, 17);
-                using (var glow = new PathGradientBrush(glowPath))
-                {
-                    glow.CenterColor = Color.FromArgb((int)Math.Round(55 * wave), accent);
-                    glow.SurroundColors = new[] { Color.FromArgb(0, accent) };
-                    graphics.FillPath(glow, glowPath);
-                }
-            }
-            using (var bolt = new SolidBrush(Color.FromArgb((int)Math.Round(255 * (0.65f + 0.35f * wave)), accent)))
-                graphics.FillPolygon(bolt, points);
+            GraphicsPath path = RoundedRect(16, 24, 8);
+            using (var offset = new Matrix(1, 0, 0, 1, 16.5f, 5))
+                path.Transform(offset);
+            path.StartFigure();
+            path.AddLine(24.5f, 8, 24.5f, 13);
+            using (var pen = new Pen(Color.Black, 1.55f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                path.Widen(pen, null, 0.04f);
+            return path;
         }
+
+        private static GraphicsPath CreateChargingBolt()
+        {
+            var path = new GraphicsPath();
+            path.AddPolygon(new[] {
+                new PointF(42, 9), new PointF(38, 16.56f), new PointF(41, 16.56f),
+                new PointF(40, 23), new PointF(45, 14.32f), new PointF(42, 14.32f)
+            });
+            return path;
+        }
+
+        private static bool ReadClientAreaAnimation()
+        {
+            const uint getClientAreaAnimation = 0x1042;
+            int enabled;
+            return !SystemParametersInfo(getClientAreaAnimation, 0, out enabled, 0) || enabled != 0;
+        }
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SystemParametersInfo(uint action, uint parameter, out int value, uint flags);
 
         private void UpdateChargingAnimation()
         {
-            bool active = Visible && (headset.Status.Charging || mouse.Status.Charging) && !cancellation.IsCancellationRequested;
+            bool active = chargingMotionEnabled && Visible && (headset.Status.Charging || mouse.Status.Charging) &&
+                !cancellation.IsCancellationRequested;
             if (active && !chargingTimer.Enabled)
             {
                 chargingClock.Restart();
@@ -509,11 +571,6 @@ namespace BarracudaOverlay
                 ? (float)Math.Min(1, headsetLinkClock.Elapsed.TotalMilliseconds / HeadsetLinkVisuals.AnimationMs) : 1f;
             HeadsetLinkVisuals.Draw(g, overlayWidth, disconnected, progress,
                 settings.HeadsetDisconnectAnimation, settings.HeadsetRestoreAnimation);
-        }
-
-        private static void DrawHeadset(Graphics g, Pen pen, Brush fill, float x)
-        {
-            HeadsetLinkVisuals.DrawHeadset(g, pen, fill, x);
         }
 
         private void DrawMutedMicrophoneBadge(Graphics graphics)
@@ -1406,6 +1463,9 @@ namespace BarracudaOverlay
                     audioDialog.Dispose();
                 headsetLinkTimer.Dispose();
                 chargingTimer.Dispose();
+                headsetGlyph.Dispose();
+                mouseGlyph.Dispose();
+                chargingBolt.Dispose();
                 headset.Dispose();
                 mouse.Dispose();
                 sharedTray.Dispose();

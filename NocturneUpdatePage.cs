@@ -18,6 +18,9 @@ namespace BarracudaOverlay
         private static readonly Font Small = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
         private static readonly Font SmallStrong = new Font("Segoe UI Semibold", 13, FontStyle.Regular, GraphicsUnit.Pixel);
         private readonly AppUpdates updates;
+        private readonly Label heading = MakeLabel("Обновления", 25, 21, 250, 30, Heading, NocturneTheme.Ink);
+        private readonly Label introduction = MakeLabel("Стабильные выпуски. Проверка перед установкой.",
+            25, 54, 350, 24, Body, NocturneTheme.Muted);
         private readonly NocturneUpdateHero hero = new NocturneUpdateHero { Bounds = new Rectangle(25, 96, 470, 170) };
         private readonly NocturneUpdateHeroIcon heroIcon = new NocturneUpdateHeroIcon {
             Bounds = new Rectangle(18, 18, 42, 42), Icon = NocturneIcon.Replay
@@ -36,6 +39,7 @@ namespace BarracudaOverlay
             Bounds = new Rectangle(366, 23, 129, 29), Radius = 7, TabStop = false
         };
         private readonly Panel download = new Panel { Bounds = new Rectangle(19, 82, 432, 70), BackColor = Color.Transparent };
+        private readonly Label downloadCaption = MakeLabel("Загрузка стабильного выпуска", 0, 12, 330, 20, Small, NocturneTheme.Muted);
         private readonly Label progressValue = MakeLabel("", 370, 12, 62, 20, SmallStrong, Blue);
         private readonly Panel progress = new Panel { Bounds = new Rectangle(0, 44, 432, 6), BackColor = Color.FromArgb(52, 60, 70) };
         private readonly Panel progressFill = new Panel { Height = 6, BackColor = Blue };
@@ -56,9 +60,8 @@ namespace BarracudaOverlay
         {
             this.updates = updates;
             BackColor = PageBack;
-            Controls.Add(MakeLabel("Обновления", 25, 21, 250, 30, Heading, NocturneTheme.Ink));
-            Controls.Add(MakeLabel("Стабильные выпуски. Проверка перед установкой.",
-                25, 54, 350, 24, Body, NocturneTheme.Muted));
+            Controls.Add(heading);
+            Controls.Add(introduction);
             channel.Controls.Add(MakeLabel("GitHub Releases", 8, 1, 113, 26, Small, NocturneTheme.Muted));
             Controls.Add(channel);
 
@@ -84,7 +87,7 @@ namespace BarracudaOverlay
             hero.Controls.Add(route);
 
             progressValue.TextAlign = ContentAlignment.MiddleRight;
-            download.Controls.Add(MakeLabel("Загрузка стабильного выпуска", 0, 12, 330, 20, Small, NocturneTheme.Muted));
+            download.Controls.Add(downloadCaption);
             download.Controls.Add(progressValue);
             progress.Controls.Add(progressFill);
             download.Controls.Add(progress);
@@ -109,6 +112,7 @@ namespace BarracudaOverlay
             };
             Controls.Add(action);
             SizeChanged += delegate { Arrange(); };
+            VisibleChanged += delegate { if (Visible) Arrange(); };
             progress.SizeChanged += delegate { UpdateProgressFill(); };
             updates.Changed += Render;
             Render();
@@ -271,33 +275,45 @@ namespace BarracudaOverlay
             try
             {
                 int left = hero.Left;
-                int width = Math.Max(ScaleY(470), ClientSize.Width - ScaleY(27));
+                int width = Math.Max(1, ClientSize.Width - left - ScaleY(2));
                 hero.Width = width;
                 channel.Left = hero.Right - channel.Width;
+                heading.Width = Math.Max(1, Math.Min(ScaleY(250), channel.Left - heading.Left - ScaleY(8)));
+                introduction.Width = Math.Min(ScaleY(350), width);
+
                 heroVersion.Left = width - heroVersion.Width - ScaleY(20);
-                int insetWidth = width - ScaleY(38);
+                heroKicker.Width = heroTitle.Width = Math.Max(1,
+                    Math.Min(ScaleY(260), heroVersion.Left - heroTitle.Left - ScaleY(8)));
+                int insetWidth = Math.Max(1, width - ScaleY(38));
                 route.Width = download.Width = routeDivider.Width = progress.Width = insetWidth;
+                arrow.Left = (insetWidth - arrow.Width) / 2;
+                int columnWidth = Math.Max(1, Math.Min(ScaleY(150), arrow.Left - ScaleY(6)));
+                sourceCaption.Width = sourceVersion.Width = targetCaption.Width = targetVersion.Width = columnWidth;
                 targetCaption.Left = insetWidth - targetCaption.Width;
                 targetVersion.Left = insetWidth - targetVersion.Width;
-                arrow.Left = (insetWidth - arrow.Width) / 2;
                 progressValue.Left = insetWidth - progressValue.Width;
+                downloadCaption.Width = Math.Max(1, Math.Min(ScaleY(330), progressValue.Left - ScaleY(8)));
+
                 int notesTop = hero.Bottom + ScaleY(20);
-                notesTitle.SetBounds(left, notesTop, ScaleY(250), ScaleY(26));
-                notesMeta.SetBounds(left + width - ScaleY(220), notesTop, ScaleY(220), ScaleY(26));
+                int metaWidth = Math.Min(ScaleY(220), width / 2);
+                notesTitle.SetBounds(left, notesTop, width - metaWidth, ScaleY(26));
+                notesMeta.SetBounds(left + width - metaWidth, notesTop, metaWidth, ScaleY(26));
                 if (hasNotes)
                 {
-                    int heightLimit = ScaleY(88);
+                    int viewportTop = notesTop + ScaleY(32);
+                    int spaceBelow = ScaleY(20) + ScaleY(43) + ScaleY(9) + ScaleY(24);
+                    int heightLimit = Math.Max(ScaleY(24), Math.Min(ScaleY(88), ClientSize.Height - viewportTop - spaceBelow));
                     int textWidth = width;
                     int textHeight = MeasureNotes(textWidth);
                     if (textHeight > heightLimit)
                     {
-                        textWidth -= SystemInformation.VerticalScrollBarWidth;
+                        textWidth = Math.Max(1, textWidth - SystemInformation.VerticalScrollBarWidth);
                         textHeight = MeasureNotes(textWidth);
                     }
                     notesViewport.SuspendLayout();
                     try
                     {
-                        notesViewport.SetBounds(left, notesTop + ScaleY(32), width, Math.Min(heightLimit, textHeight));
+                        notesViewport.SetBounds(left, viewportTop, width, Math.Min(heightLimit, textHeight));
                         notes.Size = new Size(textWidth, textHeight);
                         notesViewport.AutoScrollMinSize = new Size(0, textHeight);
                     }
