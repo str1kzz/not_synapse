@@ -87,6 +87,7 @@ namespace BarracudaOverlay
         private const int WindowPositionChangedMessage = 0x0047;
         private const int NcCalcSizeMessage = 0x0083;
         private const int NcHitTestMessage = 0x0084;
+        private const int NcActivateMessage = 0x0086;
         private const int ThickFrameStyle = 0x00040000;
         private const int SystemMenuStyle = 0x00080000;
         private const int MinimizeBoxStyle = 0x00020000;
@@ -1032,6 +1033,11 @@ namespace BarracudaOverlay
             {
                 message.Result = IntPtr.Zero;
                 return;
+            }
+            if (message.Msg == NcActivateMessage && !IsIconic(message.HWnd))
+            {
+                // Let Windows change focus without repainting the frame drawn by Nocturne.
+                message.LParam = new IntPtr(-1);
             }
             if (message.Msg == WindowPositionChangedMessage)
             {
