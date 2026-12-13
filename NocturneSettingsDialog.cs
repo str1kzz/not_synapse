@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -15,7 +16,7 @@ namespace BarracudaOverlay
         internal static void DrawText(Graphics graphics, string text, Font font, Rectangle bounds, Color color,
             TextFormatFlags flags)
         {
-            graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             using (var format = new StringFormat())
             using (var brush = new SolidBrush(color))
             {
@@ -566,7 +567,7 @@ namespace BarracudaOverlay
         }
 
         private Panel MakeAnimationCard(int x, int y, string title, bool restored,
-            NocturneSettingsAnimationPreview animationPreview, ComboBox picker)
+            NocturneSettingsAnimationPreview animationPreview, NocturneSettingsComboBox picker)
         {
             var card = new NocturneSettingsCard { Bounds = new Rectangle(x, y, 437, 228), Radius = 14 };
             card.Controls.Add(MakeLabel(title, 26, 11, 317, 28, BodyFont, NocturneTheme.Ink));
@@ -1493,7 +1494,7 @@ namespace BarracudaOverlay
         {
             base.OnPaint(e);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            e.Graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             var bounds = new RectangleF(.5f, .5f, Width - 1, Height - 1);
             using (var brush = new SolidBrush(Color.FromArgb(20, 24, 29)))
                 NocturneTheme.FillRounded(e.Graphics, brush, bounds, 10);
@@ -1625,59 +1626,53 @@ namespace BarracudaOverlay
         }
     }
 
-    internal sealed class NocturneSettingsComboBox : ComboBox
+    internal sealed class NocturneSettingsComboBox : Control
     {
         private const int CornerRadius = 8;
-        private const int WmPaint = 0x000F;
-        private const int WmLButtonDown = 0x0201;
-        private const int WmLButtonDoubleClick = 0x0203;
+        private readonly List<object> items = new List<object>();
+        private int selectedIndex = -1;
         private ToolStripDropDownMenu optionsMenu;
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct PaintStruct
-        {
-            internal IntPtr Hdc;
-            internal bool Erase;
-            internal Rectangle PaintBounds;
-            internal bool Restore;
-            internal bool IncUpdate;
-            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
-            internal byte[] Reserved;
-        }
-
-        [DllImport("user32.dll")]
-        private static extern IntPtr BeginPaint(IntPtr window, out PaintStruct paint);
-
-        [DllImport("user32.dll")]
-        private static extern bool EndPaint(IntPtr window, ref PaintStruct paint);
 
         public NocturneSettingsComboBox()
         {
-            DropDownStyle = ComboBoxStyle.DropDownList;
-            DrawMode = DrawMode.OwnerDrawFixed;
-            FlatStyle = FlatStyle.Flat;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.Opaque | ControlStyles.ResizeRedraw, true);
             BackColor = Color.FromArgb(32, 37, 44);
             ForeColor = NocturneTheme.Ink;
             Font = new Font("Segoe UI Semibold", 15, FontStyle.Regular, GraphicsUnit.Pixel);
-            ItemHeight = 34;
-            IntegralHeight = false;
-            DropDownHeight = 82;
+            AccessibleRole = AccessibleRole.ComboBox;
+        }
+
+        public List<object> Items { get { return items; } }
+        public bool DroppedDown { get { return optionsMenu != null && optionsMenu.Visible; } }
+        public event EventHandler SelectedIndexChanged;
+
+        public int SelectedIndex
+        {
+            get { return selectedIndex; }
+            set
+            {
+                if (value < -1 || value >= items.Count) throw new ArgumentOutOfRangeException("value");
+                if (selectedIndex == value) return;
+                selectedIndex = value;
+                EventHandler handler = SelectedIndexChanged;
+                if (handler != null) handler(this, EventArgs.Empty);
+                Invalidate();
+            }
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
-            if (e.Button == MouseButtons.Left && Enabled)
-            {
-                Focus();
-                if (optionsMenu == null) ShowOptions();
-                else CloseOptions();
-                return;
-            }
             base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left || !Enabled) return;
+            Focus();
+            if (optionsMenu == null) ShowOptions();
+            else CloseOptions();
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            base.OnKeyDown(e);
             if (e.KeyCode == Keys.F4 || (e.Alt && (e.KeyCode == Keys.Down || e.KeyCode == Keys.Up)))
             {
                 e.Handled = e.SuppressKeyPress = true;
@@ -1685,21 +1680,21 @@ namespace BarracudaOverlay
                 else CloseOptions();
                 return;
             }
-            base.OnKeyDown(e);
-        }
-
-        protected override void OnDropDown(EventArgs e)
-        {
-            base.OnDropDown(e);
-            DroppedDown = false;
-            if (!IsHandleCreated || optionsMenu != null) return;
-            BeginInvoke(new Action(ShowOptions));
+            if (e.Alt || Items.Count == 0) return;
+            int next = SelectedIndex;
+            if (e.KeyCode == Keys.Down) next = Math.Min(Items.Count - 1, SelectedIndex + 1);
+            else if (e.KeyCode == Keys.Up) next = Math.Max(0, SelectedIndex - 1);
+            else if (e.KeyCode == Keys.Home) next = 0;
+            else if (e.KeyCode == Keys.End) next = Items.Count - 1;
+            else return;
+            SelectedIndex = next;
+            e.Handled = e.SuppressKeyPress = true;
         }
 
         private void ShowOptions()
         {
             if (optionsMenu != null || !Enabled || Items.Count == 0 || !Visible) return;
-            var popup = new ToolStripDropDownMenu { CanOverflow = true };
+            var popup = new ToolStripDropDownMenu { CanOverflow = Items.Count > 6, DropShadowEnabled = false };
             for (int i = 0; i < Items.Count; i++)
             {
                 var item = new ToolStripMenuItem(Items[i].ToString()) { Checked = i == SelectedIndex, Tag = i };
@@ -1709,8 +1704,14 @@ namespace BarracudaOverlay
             NocturneMenuRenderer.StyleDropDown(popup, Math.Max(80, Width - 12));
             foreach (ToolStripItem item in popup.Items) item.Size = new Size(item.Width, 34);
             popup.MinimumSize = new Size(Width, 0);
-            popup.MaximumSize = new Size(Width, Math.Min(Items.Count, 6) * 34 + 12);
+            popup.MaximumSize = new Size(Width, Items.Count > 6 ? 6 * 34 + 12 : 0);
             optionsMenu = popup;
+            popup.Closing += delegate(object sender, ToolStripDropDownClosingEventArgs e)
+            {
+                if (e.CloseReason == ToolStripDropDownCloseReason.AppClicked &&
+                    RectangleToScreen(ClientRectangle).Contains(Cursor.Position))
+                    e.Cancel = true;
+            };
             popup.Closed += delegate
             {
                 if (optionsMenu == popup) optionsMenu = null;
@@ -1720,6 +1721,8 @@ namespace BarracudaOverlay
                     {
                         popup.Dispose();
                         Invalidate();
+                        Form form = FindForm();
+                        if (form != null) form.Invalidate(true);
                     }));
                 }
                 else popup.Dispose();
@@ -1758,58 +1761,8 @@ namespace BarracudaOverlay
             Invalidate();
         }
 
-        protected override void OnSelectedIndexChanged(EventArgs e)
-        {
-            base.OnSelectedIndexChanged(e);
-            Invalidate();
-        }
-
-        protected override void OnDrawItem(DrawItemEventArgs e)
-        {
-            if (e.Index < 0)
-                return;
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-            bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-            using (var brush = new SolidBrush(selected ? Color.FromArgb(48, 55, 48) : BackColor))
-                e.Graphics.FillRectangle(brush, e.Bounds);
-            NocturneSettingsText.DrawText(e.Graphics, Items[e.Index].ToString(), Font,
-                new Rectangle(e.Bounds.X + 10, e.Bounds.Y, e.Bounds.Width - 20, e.Bounds.Height),
-                selected ? Color.FromArgb(220, 247, 196) : ForeColor,
-                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
-        }
-
-        protected override void WndProc(ref Message message)
-        {
-            if ((message.Msg == WmLButtonDown || message.Msg == WmLButtonDoubleClick) && Enabled)
-            {
-                int raw = message.LParam.ToInt32();
-                OnMouseDown(new MouseEventArgs(MouseButtons.Left, 1,
-                    (short)(raw & 0xffff), (short)((raw >> 16) & 0xffff), 0));
-                message.Result = IntPtr.Zero;
-                return;
-            }
-            if (message.Msg == WmPaint && IsHandleCreated && Width > 0 && Height > 0)
-            {
-                var paint = new PaintStruct();
-                IntPtr hdc = BeginPaint(Handle, out paint);
-                try
-                {
-                    using (Graphics graphics = Graphics.FromHdc(hdc))
-                        PaintControl(graphics);
-                }
-                finally
-                {
-                    EndPaint(Handle, ref paint);
-                }
-                return;
-            }
-            base.WndProc(ref message);
-        }
-
         protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
-        protected override void OnDropDownClosed(EventArgs e) { base.OnDropDownClosed(e); Invalidate(); }
 
         protected override void OnSizeChanged(EventArgs e)
         {
@@ -1821,8 +1774,10 @@ namespace BarracudaOverlay
             if (previous != null) previous.Dispose();
         }
 
-        private void PaintControl(Graphics graphics)
+        protected override void OnPaint(PaintEventArgs e)
         {
+            base.OnPaint(e);
+            Graphics graphics = e.Graphics;
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);

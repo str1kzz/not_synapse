@@ -597,7 +597,7 @@ namespace BarracudaOverlay
             return combo;
         }
 
-        private static void Fill(ComboBox combo, System.Collections.Generic.IEnumerable<string> items, int selection)
+        private static void Fill(NocturneSettingsComboBox combo, System.Collections.Generic.IEnumerable<string> items, int selection)
         {
             combo.Items.Clear();
             combo.Items.AddRange(items.Cast<object>().ToArray());

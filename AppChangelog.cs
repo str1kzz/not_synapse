@@ -29,10 +29,17 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.19.5";
+        internal const string CurrentVersion = "0.19.6";
         internal const string CurrentDate = "13.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Исправление выключения подсветки",
+            new AppRelease(CurrentVersion, CurrentDate, "Чёткий текст и списки Nocturne",
+                "Текст стал чётче благодаря субпиксельному сглаживанию. Выпадающие поля полностью рисуются приложением и не оставляют системных рамок после закрытия.",
+                new string[0], new[] {
+                    "ClearTypeGridFit улучшил чёткость текста в настройках, истории, эквалайзере, подсветке и окне звука.",
+                    "Собственные выпадающие поля не оставляют системных рамок и пунктира после закрытия меню.",
+                    "Повторный клик по полю и клик вне списка закрывают меню с первого раза."
+                }),
+            new AppRelease("0.19.5", "13.12.2026", "Исправление выключения подсветки",
                 "В режиме «Оверлей» выключение подсветки подтверждает яркость 0% и отправляет чёрный кадр обеим чашкам.",
                 new string[0], new[] {
                     "При выключении оверлей сохраняет управление цветом.",

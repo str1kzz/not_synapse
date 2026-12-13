@@ -450,7 +450,7 @@ namespace BarracudaOverlay
         internal static void Draw(Graphics graphics, string text, Font font, Color ink, Rectangle bounds,
             StringAlignment alignment = StringAlignment.Near, bool wrap = false)
         {
-            graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             using (var format = new StringFormat {
                 Alignment = alignment, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter,
                 FormatFlags = wrap ? StringFormatFlags.LineLimit : StringFormatFlags.NoWrap
