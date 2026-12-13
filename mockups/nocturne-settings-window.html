@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Размер окна настроек · Nocturne</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 15px/1.35 "Segoe UI", system-ui, sans-serif;
+      --min-width: 704px;
+      --min-height: 682px;
+      --accent: #9bea55;
+      --ink: #edf0f3;
+      --muted: #a4afbb;
+      --line: #30363e;
+      --page: #171b21;
+      --card: #1c2127;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; color: var(--ink); background: #101318; }
+    button, select, input { font: inherit; }
+    button { color: inherit; cursor: pointer; }
+    button:disabled { cursor: default; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+    .viewport { position: fixed; inset: 0 0 48px; overflow: auto; }
+    .desktop {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-width: var(--min-width);
+      min-height: var(--min-height);
+      background: radial-gradient(ellipse at 42% 28%, #242b31, #15191e 58%, #101318);
+    }
+    .settings {
+      position: absolute;
+      display: grid;
+      grid-template-rows: 75px minmax(0, 1fr) 70px;
+      min-width: var(--min-width);
+      min-height: var(--min-height);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--page);
+      box-shadow: 0 20px 70px #0008;
+    }
+    .settings[data-maximized="true"] { border-radius: 0; box-shadow: none; }
+    .settings[data-maximized="true"] .resize-handle { display: none; }
+    .caption {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 21px;
+      border-bottom: 1px solid var(--line);
+      border-radius: 17px 17px 0 0;
+      background: linear-gradient(125deg, #20252c, #252a31);
+      user-select: none;
+      touch-action: none;
+    }
+    .settings[data-maximized="true"] .caption { border-radius: 0; }
+    .app-icon {
+      display: inline-grid;
+      place-items: center;
+      flex: 0 0 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: #25371e;
+      color: var(--accent);
+    }
+    .app-icon::before, .corner-icon::before {
+      content: "";
+      width: 15px;
+      height: 12px;
+      border: 1px solid currentColor;
+      border-radius: 3px;
+      background: linear-gradient(currentColor, currentColor) 0 3px / 100% 1px no-repeat,
+        linear-gradient(currentColor, currentColor) 4px 3px / 1px 100% no-repeat;
+    }
+    .caption strong, .caption small { display: block; }
+    .caption strong { font-size: 16px; font-weight: 600; }
+    .caption small { margin-top: 2px; color: var(--muted); font-size: 13px; }
+    .window-actions { display: flex; gap: 3px; margin-left: auto; }
+    .window-action {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      background: transparent;
+      color: #b7c1cc;
+    }
+    .window-action:hover { border-color: #424b55; background: #303740; color: white; }
+    .window-action.close:hover { border-color: #83434a; background: #662d36; }
+    .window-action span { position: relative; display: block; width: 12px; height: 12px; }
+    .window-action span::before, .window-action span::after { position: absolute; content: ""; }
+    .minimize span::before { inset: auto 1px 2px; border-bottom: 1px solid; }
+    .maximize span::before { inset: 1px; border: 1px solid; border-radius: 1px; }
+    .settings[data-maximized="true"] .maximize span::before { inset: 3px 3px 0 0; background: var(--caption-button, #252a31); z-index: 1; }
+    .settings[data-maximized="true"] .maximize span::after { inset: 0 0 3px 3px; border: 1px solid; border-radius: 1px; }
+    .maximize:hover { --caption-button: #303740; }
+    .close span::before, .close span::after { top: 5px; left: 0; width: 12px; border-top: 1px solid; transform: rotate(45deg); }
+    .close span::after { transform: rotate(-45deg); }
+
+    .window-body { display: grid; grid-template-columns: 199px minmax(0, 1fr); min-height: 0; }
+    .sidebar { display: flex; flex-direction: column; padding: 19px 11px 15px; background: #13171c; }
+    .nav-title { margin: 0 11px 4px; color: var(--muted); font-size: 13px; font-weight: 600; }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      height: 43px;
+      margin: 0 0 5px;
+      padding: 0 11px;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--muted);
+      text-align: left;
+      font-size: 14px;
+    }
+    .nav-item:hover { background: #222830; }
+    .nav-item[aria-pressed="true"] { color: #dcf7c4; border-color: #33492a; background: #1f2d19; }
+    .nav-icon { display: inline-grid; place-items: center; width: 18px; font-size: 16px; }
+    .nav-item[aria-pressed="true"] .nav-icon { color: var(--accent); }
+    .beta { margin-left: auto; padding: 2px 4px; border: 1px solid #6b5630; border-radius: 5px; color: #f2d89b; background: #403522; font-size: 10px; }
+    .version { margin: auto 0 6px 11px; color: var(--muted); font-size: 13px; }
+    .body-scroll { overflow: auto; scrollbar-color: #424b55 var(--page); }
+    .content { width: 100%; max-width: 900px; margin-inline: auto; padding: 19px 9px 12px 25px; }
+    h1 { margin: 0; font-size: 22px; font-weight: 600; }
+    h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+    .intro { margin: 5px 0 10px; color: var(--muted); font-size: 14px; }
+    .preview { position: relative; height: 158px; border: 1px solid var(--line); border-radius: 12px; background: #101419; }
+    .preview-label, .preview-scale { position: absolute; left: 12px; color: #8e9ba8; font-size: 13px; }
+    .preview-label { top: 8px; }
+    .preview-label::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 8px 2px 0; border-radius: 50%; background: var(--accent); }
+    .preview-scale { bottom: 8px; }
+    .battery { position: absolute; right: 17px; top: 29px; width: 133px; border: 1px solid #414a55; border-radius: 9px; background: #141a22; }
+    .battery[data-corner^="left"] { left: 17px; right: auto; }
+    .battery[data-corner$="bottom"] { top: auto; bottom: 29px; }
+    .reading { display: flex; align-items: center; gap: 10px; height: 33px; padding: 0 11px; font-size: 13px; }
+    .reading + .reading { border-top: 1px solid #343d48; }
+    .device-icon { position: relative; width: 13px; height: 12px; margin-right: auto; border: 1px solid #82cefa; border-bottom: 0; border-radius: 7px 7px 0 0; color: #82cefa; }
+    .device-icon::before, .device-icon::after { position: absolute; bottom: -1px; width: 3px; height: 5px; border: 1px solid; border-radius: 2px; content: ""; }
+    .device-icon::before { left: -2px; }
+    .device-icon::after { right: -2px; }
+    .mouse-icon { width: 9px; height: 14px; margin-right: auto; border: 1px solid #75d9a0; border-radius: 5px; background: linear-gradient(#75d9a0, #75d9a0) 0 4px / 100% 1px no-repeat; }
+    .runtime { color: #a0bdce; }
+    .group-label { margin: 16px 0 7px; color: var(--muted); font-size: 13px; font-weight: 600; }
+    .segments, .positions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
+    .segments { padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: #11151a; }
+    .choice, .setting-button {
+      min-height: 36px;
+      padding: 0 10px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--card);
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .choice:hover, .setting-button:hover:not(:disabled) { background: #303740; color: var(--ink); }
+    .choice[aria-pressed="true"] { color: #dcf7c4; border-color: #496833; background: #1d2b19; }
+    .segments .choice { border-color: transparent; background: transparent; }
+    .segments .choice[aria-pressed="true"] { background: #333840; color: var(--ink); }
+    .positions { margin-top: 10px; }
+    .positions .choice { display: flex; align-items: center; gap: 10px; min-height: 39px; text-align: left; }
+    .corner-icon { display: inline-grid; place-items: center; }
+    .corner-icon::before { width: 16px; border-radius: 1px; background: linear-gradient(currentColor, currentColor) var(--marker) / 4px 3px no-repeat; }
+    .card { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+    .card p { margin: 5px 0 0; color: var(--muted); font-size: 14px; }
+    .card + .card { margin-top: 10px; }
+    .mode-panel { min-height: 84px; }
+    .startup { min-height: 72px; margin-top: 32px; }
+    .startup p { margin-left: 26px; }
+    .startup label, .check-row { display: flex; align-items: center; gap: 10px; }
+    input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--accent); }
+    input[type="checkbox"] { width: 16px; height: 16px; margin: 0; }
+    .setting-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .setting-grid .card { margin: 0; }
+    .animation-card { min-height: 228px; }
+    .animation-card select { margin-top: 14px; }
+    .animation-preview { display: grid; place-items: center; min-height: 78px; margin-top: 12px; border: 1px solid var(--line); border-radius: 9px; background: #11151a; color: var(--muted); }
+    .control-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .control-row + .control-row { margin-top: 14px; }
+    select, kbd { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #11151a; color: var(--ink); }
+    .window-footer { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 0 21px; border-top: 1px solid var(--line); border-radius: 0 0 17px 17px; background: #191d23; }
+    .settings[data-maximized="true"] .window-footer { border-radius: 0; }
+    .status { margin-right: auto; color: var(--muted); }
+    .status.saved { color: var(--accent); }
+    .window-footer button { min-width: 90px; background: #272d35; color: var(--ink); font-size: 15px; }
+    .window-footer .save { min-width: 94px; border-color: transparent; background: var(--accent); color: #17220e; }
+    .window-footer .save:hover:not(:disabled) { background: #b0f377; color: #17220e; }
+    .window-footer .save:disabled { background: #4a6138; color: #a8b69e; }
+
+    .resize-handle { position: absolute; z-index: 2; touch-action: none; }
+    .resize-handle[data-edge="n"], .resize-handle[data-edge="s"] { left: 18px; right: 18px; height: 7px; cursor: ns-resize; }
+    .resize-handle[data-edge="n"] { top: -3px; }
+    .resize-handle[data-edge="s"] { bottom: -3px; }
+    .resize-handle[data-edge="w"], .resize-handle[data-edge="e"] { top: 18px; bottom: 18px; width: 7px; cursor: ew-resize; }
+    .resize-handle[data-edge="w"] { left: -3px; }
+    .resize-handle[data-edge="e"] { right: -3px; }
+    .resize-handle[data-edge="nw"], .resize-handle[data-edge="ne"],
+    .resize-handle[data-edge="sw"], .resize-handle[data-edge="se"] { width: 21px; height: 21px; }
+    .resize-handle[data-edge="nw"] { top: -3px; left: -3px; cursor: nwse-resize; }
+    .resize-handle[data-edge="ne"] { top: -3px; right: -3px; cursor: nesw-resize; }
+    .resize-handle[data-edge="sw"] { bottom: -3px; left: -3px; cursor: nesw-resize; }
+    .resize-handle[data-edge="se"] { bottom: -3px; right: -3px; padding: 0; border: 0; background: transparent; color: #76818d; cursor: nwse-resize; }
+    .resize-handle[data-edge="se"]::after { position: absolute; right: 7px; bottom: 8px; width: 2px; height: 2px; background: currentColor; box-shadow: 0 -4px, -4px 0, 0 -8px, -4px -4px, -8px 0; content: ""; }
+    .resize-handle[data-edge="se"]:hover { color: var(--accent); }
+
+    .taskbar { position: fixed; bottom: 0; display: flex; align-items: center; gap: 12px; width: 100%; height: 48px; padding: 0 13px; border-top: 1px solid #292f37; background: #111519; }
+    .task-button { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; min-height: 33px; padding: 0 10px; border: 1px solid #343c45; border-radius: 7px; background: #222831; font-size: 13px; }
+    .task-button:hover { background: #303740; }
+    .task-button .app-icon { flex-basis: 21px; height: 21px; border-radius: 5px; }
+    .task-button .app-icon::before { transform: scale(.74); }
+    .task-hint { color: var(--muted); font-size: 13px; }
+    .dimensions { margin-left: auto; color: var(--muted); font: 13px "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    @media (max-width: 760px) { .task-hint { display: none; } }
+    noscript { position: fixed; inset: 1rem auto auto 1rem; z-index: 3; background: #303740; padding: 12px; }
+  </style>
+</head>
+<body>
+  <main class="viewport">
+    <div class="desktop">
+      <section class="settings" aria-labelledby="window-title" hidden>
+        <header class="caption">
+          <span class="app-icon" aria-hidden="true"></span>
+          <div><strong id="window-title">Настройки</strong><small>Peripheral Battery Overlay</small></div>
+          <div class="window-actions">
+            <button type="button" class="window-action minimize" title="Свернуть" aria-label="Свернуть"><span aria-hidden="true"></span></button>
+            <button type="button" class="window-action maximize" title="Развернуть" aria-label="Развернуть"><span aria-hidden="true"></span></button>
+            <button type="button" class="window-action close" title="Закрыть настройки" aria-label="Закрыть настройки"><span aria-hidden="true"></span></button>
+          </div>
+        </header>
+        <div class="window-body">
+          <aside class="sidebar">
+            <nav aria-label="Разделы настроек">
+              <p class="nav-title">ПАРАМЕТРЫ</p>
+              <button type="button" class="nav-item" data-tab="overlay" aria-controls="overlay" aria-pressed="true"><span class="nav-icon corner-icon" aria-hidden="true" style="--marker: 2px 2px"></span>Оверлей</button>
+              <button type="button" class="nav-item" data-tab="tray" aria-controls="tray" aria-pressed="false"><span class="nav-icon" aria-hidden="true">▤</span>Трей</button>
+              <button type="button" class="nav-item" data-tab="animation" aria-controls="animation" aria-pressed="false"><span class="nav-icon" aria-hidden="true">∿</span>Анимации</button>
+              <button type="button" class="nav-item" data-tab="hotkeys" aria-controls="hotkeys" aria-pressed="false"><span class="nav-icon" aria-hidden="true">⌨</span>Горячие клавиши</button>
+              <button type="button" class="nav-item" data-tab="lighting" aria-controls="lighting" aria-pressed="false"><span class="nav-icon" aria-hidden="true">☆</span>Подсветка<span class="beta">БЕТА</span></button>
+              <button type="button" class="nav-item" data-tab="updates" aria-controls="updates" aria-pressed="false"><span class="nav-icon" aria-hidden="true">↻</span>Обновления</button>
+            </nav>
+            <span class="version">Версия 0.19.6</span>
+          </aside>
+          <form id="mock-settings" class="body-scroll">
+            <section id="overlay" class="content">
+              <h1>Внешний вид и положение</h1>
+              <p class="intro">Выберите, где панель будет появляться на основном экране.</p>
+              <div class="preview">
+                <span class="preview-label">Предпросмотр</span>
+                <div class="battery" data-corner="right-top">
+                  <div class="reading"><span class="device-icon" role="img" aria-label="Наушники"></span><span class="runtime">≈19 ч</span><strong>57%</strong></div>
+                  <div class="reading"><span class="mouse-icon" role="img" aria-label="Мышь"></span><strong>76%</strong></div>
+                </div>
+                <span class="preview-scale">Масштаб 1:1</span>
+              </div>
+              <p class="group-label">ПОЛОЖЕНИЕ НА ЭКРАНЕ</p>
+              <div class="segments" role="group" aria-label="Режим положения">
+                <button type="button" class="choice" data-mode="corner" aria-pressed="true">По углу экрана</button>
+                <button type="button" class="choice" data-mode="manual" aria-pressed="false">Вручную</button>
+              </div>
+              <div class="mode-panel">
+                <div class="positions" role="group" aria-label="Угол экрана">
+                  <button type="button" class="choice" data-corner="left-top" aria-pressed="false"><span class="corner-icon" style="--marker: 2px 2px" aria-hidden="true"></span>Слева вверху</button>
+                  <button type="button" class="choice" data-corner="right-top" aria-pressed="true"><span class="corner-icon" style="--marker: right 2px top 2px" aria-hidden="true"></span>Справа вверху</button>
+                  <button type="button" class="choice" data-corner="left-bottom" aria-pressed="false"><span class="corner-icon" style="--marker: left 2px bottom 2px" aria-hidden="true"></span>Слева внизу</button>
+                  <button type="button" class="choice" data-corner="right-bottom" aria-pressed="false"><span class="corner-icon" style="--marker: right 2px bottom 2px" aria-hidden="true"></span>Справа внизу</button>
+                </div>
+                <div class="card manual" style="margin-top: 10px" hidden>
+                  <h2>Свободное положение</h2>
+                  <p>Положение оверлея задаётся на рабочем столе.</p>
+                </div>
+              </div>
+              <div class="card startup">
+                <label><input type="checkbox" name="startup">Добавить в автозагрузку</label>
+                <p>После входа в вашу учётную запись Windows.</p>
+              </div>
+            </section>
+            <section id="tray" class="content" hidden>
+              <h1>Значки в трее</h1>
+              <p class="intro">Выберите, как показывать заряд устройств рядом с часами.</p>
+              <div class="setting-grid">
+                <label class="card"><input type="radio" name="tray" value="separate" checked> Два отдельных значка</label>
+                <label class="card"><input type="radio" name="tray" value="shared"> Один общий значок</label>
+              </div>
+            </section>
+            <section id="animation" class="content" hidden>
+              <h1>Анимации связи</h1>
+              <p class="intro">Выберите, как оверлей покажет потерю и восстановление связи.</p>
+              <div class="card animation-card">
+                <h2>Потеря связи</h2>
+                <div class="animation-preview">Наушники · —</div>
+                <select name="disconnect" aria-label="Анимация потери связи"><option>Пульсация</option><option>Без анимации</option></select>
+              </div>
+              <div class="card animation-card">
+                <h2>Восстановление связи</h2>
+                <div class="animation-preview">Наушники · 57%</div>
+                <select name="restore" aria-label="Анимация восстановления связи"><option>Пульсация</option><option>Без анимации</option></select>
+              </div>
+              <div class="card"><p>Анимация автоматически заканчивается через 2 секунды.</p></div>
+            </section>
+            <section id="hotkeys" class="content" hidden>
+              <h1>Горячие клавиши</h1>
+              <p class="intro">Управление оверлеем из любого приложения.</p>
+              <div class="card">
+                <div class="control-row"><span>Показать или скрыть оверлей</span><kbd>Ctrl + Alt + B</kbd></div>
+                <div class="control-row"><span>Переместить оверлей</span><kbd>Ctrl + Alt + M</kbd></div>
+                <div class="control-row"><span>Переключить режим оверлея</span><kbd>Ctrl + Alt + T</kbd></div>
+              </div>
+            </section>
+            <section id="lighting" class="content" hidden>
+              <h1>Подсветка Barracuda</h1>
+              <p class="intro">Настройки подсветки наушников.</p>
+              <div class="card">
+                <label class="check-row"><input type="checkbox" name="lighting" checked>Подсветка включена</label>
+                <label class="control-row" style="margin-top: 14px"><span>Яркость</span><input type="range" name="brightness" value="60"></label>
+              </div>
+            </section>
+            <section id="updates" class="content" hidden>
+              <h1>Обновления</h1>
+              <p class="intro">Стабильный канал</p>
+              <div class="card"><h2>0.19.6</h2><p>Установленная версия</p></div>
+            </section>
+          </form>
+        </div>
+        <footer class="window-footer">
+          <span class="status" role="status"></span>
+          <button type="button" class="setting-button cancel">Отмена</button>
+          <button type="submit" form="mock-settings" class="setting-button save" disabled>Сохранить</button>
+        </footer>
+        <div class="resize-handle" data-edge="n" aria-hidden="true"></div>
+        <div class="resize-handle" data-edge="s" aria-hidden="true"></div>
+        <div class="resize-handle" data-edge="e" aria-hidden="true"></div>
+        <div class="resize-handle" data-edge="w" aria-hidden="true"></div>
+        <div class="resize-handle" data-edge="nw" aria-hidden="true"></div>
+        <div class="resize-handle" data-edge="ne" aria-hidden="true"></div>
+        <div class="resize-handle" data-edge="sw" aria-hidden="true"></div>
+        <button type="button" class="resize-handle" data-edge="se" aria-label="Изменить размер окна стрелками" title="Потяните за угол или используйте стрелки"></button>
+      </section>
+    </div>
+  </main>
+  <footer class="taskbar" aria-label="Панель макета">
+    <button type="button" class="task-button"><span class="app-icon" aria-hidden="true"></span><span>Настройки</span></button>
+    <span class="task-hint">Потяните за край или угол окна</span>
+    <span class="dimensions"></span>
+  </footer>
+  <noscript>Включите JavaScript, чтобы проверить управление окном.</noscript>
+  <script>
+    const desktop = document.querySelector('.desktop');
+    const settings = document.querySelector('.settings');
+    const caption = document.querySelector('.caption');
+    const minimize = document.querySelector('.minimize');
+    const maximize = document.querySelector('.maximize');
+    const close = document.querySelector('.close');
+    const task = document.querySelector('.task-button');
+    const dimensions = document.querySelector('.dimensions');
+    const hint = document.querySelector('.task-hint');
+    const handles = document.querySelectorAll('.resize-handle');
+    const grip = document.querySelector('[data-edge="se"]');
+    const desktopStyle = getComputedStyle(desktop);
+    const minimumWidth = parseFloat(desktopStyle.minWidth);
+    const minimumHeight = parseFloat(desktopStyle.minHeight);
+    const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+
+    let bounds = centeredBounds();
+    let visibility = 'open';
+    let maximized = false;
+    let gesture;
+    let lastFocused = maximize;
+
+    function centeredBounds() {
+      return {
+        x: Math.floor((desktop.clientWidth - minimumWidth) / 2),
+        y: Math.floor((desktop.clientHeight - minimumHeight) / 2),
+        width: minimumWidth,
+        height: minimumHeight
+      };
+    }
+
+    function fit(rect) {
+      const width = Math.min(rect.width, desktop.clientWidth);
+      const height = Math.min(rect.height, desktop.clientHeight);
+      return {
+        x: clamp(rect.x, 0, desktop.clientWidth - width),
+        y: clamp(rect.y, 0, desktop.clientHeight - height),
+        width,
+        height
+      };
+    }
+
+    function renderWindow() {
+      const rect = maximized
+        ? { x: 0, y: 0, width: desktop.clientWidth, height: desktop.clientHeight }
+        : fit(bounds);
+      settings.hidden = visibility !== 'open';
+      settings.dataset.maximized = String(maximized);
+      Object.assign(settings.style, {
+        left: rect.x + 'px', top: rect.y + 'px',
+        width: rect.width + 'px', height: rect.height + 'px'
+      });
+
+      const title = maximized ? 'Восстановить размер' : 'Развернуть';
+      maximize.title = title;
+      maximize.setAttribute('aria-label', title);
+      const taskLabel = { open: 'Настройки', minimized: 'Вернуть настройки', closed: 'Открыть настройки' };
+      task.lastElementChild.textContent = taskLabel[visibility];
+      task.title = visibility === 'open' ? 'Свернуть настройки' : taskLabel[visibility];
+      hint.textContent = { open: 'Потяните за край или угол окна', minimized: 'Окно свёрнуто', closed: 'Окно закрыто' }[visibility];
+      hint.hidden = visibility === 'open' && maximized;
+      dimensions.textContent = visibility === 'open'
+        ? rect.width + ' × ' + rect.height + ' · мин. ' + minimumWidth + ' × ' + minimumHeight
+        : '';
+    }
+
+    function toggleMaximize() {
+      maximized = !maximized;
+      renderWindow();
+    }
+
+    function minimizeWindow() {
+      lastFocused = settings.contains(document.activeElement) ? document.activeElement : minimize;
+      visibility = 'minimized';
+      renderWindow();
+      task.focus();
+    }
+
+    function closeWindow() {
+      restoreDraft();
+      visibility = 'closed';
+      renderWindow();
+      task.focus();
+    }
+
+    function resizeFrom(start, edge, dx, dy) {
+      let { x, y, width, height } = start;
+      if (edge.includes('e')) width = clamp(start.width + dx, minimumWidth, desktop.clientWidth - x);
+      if (edge.includes('s')) height = clamp(start.height + dy, minimumHeight, desktop.clientHeight - y);
+      if (edge.includes('w')) {
+        x = clamp(start.x + dx, 0, start.x + start.width - minimumWidth);
+        width = start.x + start.width - x;
+      }
+      if (edge.includes('n')) {
+        y = clamp(start.y + dy, 0, start.y + start.height - minimumHeight);
+        height = start.y + start.height - y;
+      }
+      return { x, y, width, height };
+    }
+
+    function startGesture(event, edge) {
+      if (maximized || event.button !== 0 || !event.isPrimary || gesture) return;
+      gesture = { edge, rect: fit(bounds), x: event.clientX, y: event.clientY, id: event.pointerId };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+
+    function moveGesture(event) {
+      if (!gesture || event.pointerId !== gesture.id) return;
+      const { rect, edge } = gesture;
+      const dx = event.clientX - gesture.x;
+      const dy = event.clientY - gesture.y;
+      if (dx === 0 && dy === 0 && !gesture.moved) return;
+      gesture.moved = true;
+      bounds = edge
+        ? resizeFrom(rect, edge, dx, dy)
+        : fit({ ...rect, x: rect.x + dx, y: rect.y + dy });
+      renderWindow();
+    }
+
+    function endGesture(event) {
+      if (gesture?.id === event.pointerId) gesture = undefined;
+    }
+
+    caption.addEventListener('pointerdown', event => {
+      if (!event.target.closest('button')) startGesture(event, '');
+    });
+    caption.addEventListener('dblclick', event => {
+      if (!event.target.closest('button')) toggleMaximize();
+    });
+    for (const handle of handles) {
+      handle.addEventListener('pointerdown', event => startGesture(event, handle.dataset.edge));
+    }
+    window.addEventListener('pointermove', moveGesture);
+    window.addEventListener('pointerup', endGesture);
+    window.addEventListener('pointercancel', endGesture);
+    window.addEventListener('lostpointercapture', endGesture);
+    grip.addEventListener('keydown', event => {
+      const step = event.shiftKey ? 40 : 10;
+      const delta = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
+      if (!delta) return;
+      event.preventDefault();
+      bounds = resizeFrom(fit(bounds), 'se', ...delta);
+      renderWindow();
+    });
+    maximize.addEventListener('click', toggleMaximize);
+    minimize.addEventListener('click', minimizeWindow);
+    close.addEventListener('click', closeWindow);
+    document.querySelector('.cancel').addEventListener('click', closeWindow);
+    task.addEventListener('click', () => {
+      if (visibility === 'open') {
+        minimizeWindow();
+        return;
+      }
+      if (visibility === 'closed') {
+        bounds = centeredBounds();
+        maximized = false;
+        lastFocused = maximize;
+        showTab('overlay');
+      }
+      visibility = 'open';
+      renderWindow();
+      lastFocused.focus();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && visibility === 'open') closeWindow();
+    });
+    new ResizeObserver(renderWindow).observe(desktop);
+
+    const form = document.querySelector('#mock-settings');
+    const tabButtons = document.querySelectorAll('.nav-item');
+    const modeButtons = document.querySelectorAll('[data-mode]');
+    const positionButtons = document.querySelectorAll('.positions button');
+    const status = document.querySelector('.status');
+    const save = document.querySelector('.save');
+    let mode = 'corner';
+    let corner = 'right-top';
+    let saved = readDraft();
+    let statusTimer;
+
+    function showTab(id) {
+      for (const button of tabButtons) {
+        const selected = button.dataset.tab === id;
+        button.setAttribute('aria-pressed', String(selected));
+        document.getElementById(button.dataset.tab).hidden = !selected;
+      }
+      form.scrollTop = 0;
+    }
+
+    function renderPosition() {
+      for (const button of modeButtons) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+      for (const button of positionButtons) button.setAttribute('aria-pressed', String(button.dataset.corner === corner));
+      document.querySelector('.battery').dataset.corner = corner;
+      document.querySelector('.positions').hidden = mode === 'manual';
+      document.querySelector('.manual').hidden = mode !== 'manual';
+    }
+
+    function readDraft() {
+      return { mode, corner, fields: Object.fromEntries(new FormData(form)) };
+    }
+
+    function updateStatus(message = '') {
+      clearTimeout(statusTimer);
+      const changed = JSON.stringify(readDraft()) !== JSON.stringify(saved);
+      save.disabled = !changed;
+      status.textContent = message || (changed ? 'Есть несохранённые изменения' : '');
+      status.classList.toggle('saved', Boolean(message));
+      if (message) statusTimer = setTimeout(updateStatus, 3000);
+    }
+
+    function restoreDraft() {
+      mode = saved.mode;
+      corner = saved.corner;
+      for (const field of form.elements) {
+        if (!field.name) continue;
+        if (field.type === 'checkbox') field.checked = field.name in saved.fields;
+        else if (field.type === 'radio') field.checked = saved.fields[field.name] === field.value;
+        else field.value = saved.fields[field.name];
+      }
+      renderPosition();
+      updateStatus();
+    }
+
+    for (const button of tabButtons) button.addEventListener('click', () => showTab(button.dataset.tab));
+    for (const button of modeButtons) {
+      button.addEventListener('click', () => {
+        mode = button.dataset.mode;
+        renderPosition();
+        updateStatus();
+      });
+    }
+    for (const button of positionButtons) {
+      button.addEventListener('click', () => {
+        corner = button.dataset.corner;
+        renderPosition();
+        updateStatus();
+      });
+    }
+    form.addEventListener('input', () => updateStatus());
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      saved = readDraft();
+      updateStatus('✓  Настройки сохранены');
+    });
+    renderWindow();
+  </script>
+</body>
+</html>

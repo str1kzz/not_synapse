@@ -29,10 +29,17 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.19.6";
+        internal const string CurrentVersion = "0.20.0";
         internal const string CurrentDate = "13.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Чёткий текст и списки Nocturne",
+            new AppRelease(CurrentVersion, CurrentDate, "Изменяемый размер окна настроек",
+                "Окно настроек можно свернуть в панель задач, развернуть до рабочей области экрана и растянуть за любую сторону или угол.",
+                new[] {
+                    "Минимальный размер окна настроек — 704 × 682 при масштабе Windows 100%.",
+                    "Двойной клик по заголовку разворачивает окно и возвращает прежние размеры.",
+                    "После сворачивания сохраняются открытая вкладка и несохранённые изменения."
+                }, new string[0]),
+            new AppRelease("0.19.6", "13.12.2026", "Чёткий текст и списки Nocturne",
                 "Текст стал чётче благодаря субпиксельному сглаживанию. Выпадающие поля полностью рисуются приложением и не оставляют системных рамок после закрытия.",
                 new string[0], new[] {
                     "ClearTypeGridFit улучшил чёткость текста в настройках, истории, эквалайзере, подсветке и окне звука.",

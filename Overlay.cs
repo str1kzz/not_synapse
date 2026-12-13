@@ -107,6 +107,10 @@ namespace BarracudaOverlay
         private KeyboardHookProc keyboardHookProc;
         private readonly HashSet<Keys> consumedKeys = new HashSet<Keys>();
         private SettingsDialog settingsDialog;
+        private bool SettingsWindowOpen
+        {
+            get { return settingsDialog != null && settingsDialog.WindowState != FormWindowState.Minimized; }
+        }
         private HeadsetEqualizerDialog equalizerDialog;
         private NocturneAudioDialog audioDialog;
         private Task headsetWatch;
@@ -247,7 +251,7 @@ namespace BarracudaOverlay
                 lighting.DisplayChanged(displayOff.Value);
             if (message.Msg == ChordMessage)
             {
-                if (settingsDialog == null && !cancellation.IsCancellationRequested)
+                if (!SettingsWindowOpen && !cancellation.IsCancellationRequested)
                     RunShortcut((Keys)message.LParam.ToInt32());
                 return;
             }
@@ -260,7 +264,7 @@ namespace BarracudaOverlay
                     {
                         if (binding.Value != id)
                             continue;
-                        if (settingsDialog != null)
+                        if (SettingsWindowOpen)
                             settingsDialog.CaptureRegisteredShortcut(binding.Key);
                         else
                             RunShortcut(binding.Key);
@@ -927,6 +931,8 @@ namespace BarracudaOverlay
             if (closing || cancellation.IsCancellationRequested)
                 return;
             closing = true;
+            if (settingsDialog != null)
+                settingsDialog.Close();
             if (audioDialog != null)
                 audioDialog.Close();
             microphone.SetTestLevel(null);
@@ -995,8 +1001,13 @@ namespace BarracudaOverlay
 
         private void OpenSettings()
         {
-            if (settingsDialog != null || cancellation.IsCancellationRequested)
+            if (closing || cancellation.IsCancellationRequested)
                 return;
+            if (settingsDialog != null)
+            {
+                settingsDialog.ActivateFromTray();
+                return;
+            }
             string warning = null;
             if (!ShortcutAvailable(settings.Hotkey))
                 warning = "Сочетание для показа и скрытия сейчас недоступно.";
@@ -1007,19 +1018,11 @@ namespace BarracudaOverlay
                 warning = (warning == null ? "" : warning + Environment.NewLine) +
                     "Сочетание для переключения режима сейчас недоступно.";
 
-            try
-            {
-                using (var dialog = new SettingsDialog(settings, Location, warning, ApplySettings,
-                    delegate { SetMoveMode(true); }, updates, lighting))
-                {
-                    settingsDialog = dialog;
-                    dialog.ShowDialog(this);
-                }
-            }
-            finally
-            {
-                settingsDialog = null;
-            }
+            var dialog = new SettingsDialog(settings, Location, warning, ApplySettings,
+                delegate { SetMoveMode(true); }, updates, lighting) { GetOverlayLocation = delegate { return Location; } };
+            dialog.FormClosed += delegate { settingsDialog = null; };
+            settingsDialog = dialog;
+            dialog.Show();
         }
 
         private string UpdateRestartBlocker()
@@ -1189,7 +1192,7 @@ namespace BarracudaOverlay
                         consumedKeys.Remove(key);
                     return new IntPtr(1);
                 }
-                if (!released && settingsDialog == null && !cancellation.IsCancellationRequested)
+                if (!released && !SettingsWindowOpen && !cancellation.IsCancellationRequested)
                 {
                     Keys shortcut = MatchesChord(settings.MoveHotkey, key) ? settings.MoveHotkey
                         : MatchesChord(settings.Hotkey, key) ? settings.Hotkey

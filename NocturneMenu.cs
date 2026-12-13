@@ -38,7 +38,10 @@ namespace BarracudaOverlay
         Plus,
         Trash,
         Lock,
-        Volume
+        Volume,
+        Minimize,
+        Maximize,
+        Restore
     }
 
     internal static class NocturneTheme
@@ -708,6 +711,18 @@ namespace BarracudaOverlay
                     case NocturneIcon.Close:
                         graphics.DrawLine(pen, 6, 6, 18, 18);
                         graphics.DrawLine(pen, 18, 6, 6, 18);
+                        break;
+                    case NocturneIcon.Minimize:
+                        graphics.DrawLine(pen, 5, 16, 19, 16);
+                        break;
+                    case NocturneIcon.Maximize:
+                        graphics.DrawRectangle(pen, 6, 6, 12, 12);
+                        break;
+                    case NocturneIcon.Restore:
+                        graphics.DrawRectangle(pen, 4, 8, 12, 12);
+                        graphics.DrawLines(pen, new[] {
+                            new PointF(8, 8), new PointF(8, 4), new PointF(20, 4), new PointF(20, 16), new PointF(16, 16)
+                        });
                         break;
                     case NocturneIcon.Power:
                         graphics.DrawLine(pen, 12, 2, 12, 11);

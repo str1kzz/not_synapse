@@ -30,6 +30,11 @@ namespace BarracudaOverlay
         private readonly Label sourceVersion = MakeLabel("", 0, 33, 150, 24, BodyStrong, NocturneTheme.Ink);
         private readonly Label targetCaption = MakeLabel("После обновления", 282, 12, 150, 20, Small, NocturneTheme.Muted);
         private readonly Label targetVersion = MakeLabel("", 282, 33, 150, 24, BodyStrong, Blue);
+        private readonly Label arrow = MakeLabel("→", 197, 26, 38, 26, Strong, NocturneTheme.Muted);
+        private readonly NocturneSettingsDivider routeDivider = new NocturneSettingsDivider { Bounds = new Rectangle(0, 0, 432, 1) };
+        private readonly NocturneSettingsCard channel = new NocturneSettingsCard {
+            Bounds = new Rectangle(366, 23, 129, 29), Radius = 7, TabStop = false
+        };
         private readonly Panel download = new Panel { Bounds = new Rectangle(19, 82, 432, 70), BackColor = Color.Transparent };
         private readonly Label progressValue = MakeLabel("", 370, 12, 62, 20, SmallStrong, Blue);
         private readonly Panel progress = new Panel { Bounds = new Rectangle(0, 44, 432, 6), BackColor = Color.FromArgb(52, 60, 70) };
@@ -54,7 +59,6 @@ namespace BarracudaOverlay
             Controls.Add(MakeLabel("Обновления", 25, 21, 250, 30, Heading, NocturneTheme.Ink));
             Controls.Add(MakeLabel("Стабильные выпуски. Проверка перед установкой.",
                 25, 54, 350, 24, Body, NocturneTheme.Muted));
-            var channel = new NocturneSettingsCard { Bounds = new Rectangle(366, 23, 129, 29), Radius = 7, TabStop = false };
             channel.Controls.Add(MakeLabel("GitHub Releases", 8, 1, 113, 26, Small, NocturneTheme.Muted));
             Controls.Add(channel);
 
@@ -70,10 +74,9 @@ namespace BarracudaOverlay
             hero.Controls.Add(heroTitle);
             hero.Controls.Add(heroVersion);
 
-            route.Controls.Add(new NocturneSettingsDivider { Bounds = new Rectangle(0, 0, 432, 1) });
+            route.Controls.Add(routeDivider);
             route.Controls.Add(sourceCaption);
             route.Controls.Add(sourceVersion);
-            var arrow = MakeLabel("→", 197, 26, 38, 26, Strong, NocturneTheme.Muted);
             arrow.TextAlign = ContentAlignment.MiddleCenter;
             route.Controls.Add(arrow);
             route.Controls.Add(targetCaption);
@@ -268,11 +271,19 @@ namespace BarracudaOverlay
             try
             {
                 int left = hero.Left;
-                int width = hero.Width;
+                int width = Math.Max(ScaleY(470), ClientSize.Width - ScaleY(27));
+                hero.Width = width;
+                channel.Left = hero.Right - channel.Width;
+                heroVersion.Left = width - heroVersion.Width - ScaleY(20);
+                int insetWidth = width - ScaleY(38);
+                route.Width = download.Width = routeDivider.Width = progress.Width = insetWidth;
+                targetCaption.Left = insetWidth - targetCaption.Width;
+                targetVersion.Left = insetWidth - targetVersion.Width;
+                arrow.Left = (insetWidth - arrow.Width) / 2;
+                progressValue.Left = insetWidth - progressValue.Width;
                 int notesTop = hero.Bottom + ScaleY(20);
-                notesTitle.SetBounds(left, notesTop, ScaleX(250), ScaleY(26));
-                notesMeta.SetBounds(left + width - ScaleX(220), notesTop, ScaleX(220), ScaleY(26));
-                int notesHeight = 0;
+                notesTitle.SetBounds(left, notesTop, ScaleY(250), ScaleY(26));
+                notesMeta.SetBounds(left + width - ScaleY(220), notesTop, ScaleY(220), ScaleY(26));
                 if (hasNotes)
                 {
                     notesViewport.SetBounds(left, notesTop + ScaleY(32), width, ScaleY(50));
@@ -286,7 +297,6 @@ namespace BarracudaOverlay
                         notesViewport.AutoScrollMinSize = new Size(0, notes.Height);
                         notesViewport.Height = Math.Min(ScaleY(88), notes.Height);
                     }
-                    notesHeight = notesViewport.Height;
                 }
                 int actionTop = hasNotes ? notesViewport.Bottom + ScaleY(20) : hero.Bottom + ScaleY(20);
                 action.SetBounds(left, actionTop, width, ScaleY(43));
@@ -296,7 +306,6 @@ namespace BarracudaOverlay
             finally { arranging = false; }
         }
 
-        private int ScaleX(int value) { return (int)Math.Round(value * hero.Width / 470f); }
         private int ScaleY(int value) { return (int)Math.Round(value * hero.Height / 170f); }
 
         private void UpdateProgressFill()
