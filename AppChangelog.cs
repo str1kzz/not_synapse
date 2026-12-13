@@ -29,10 +29,16 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.19.4";
+        internal const string CurrentVersion = "0.19.5";
         internal const string CurrentDate = "13.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Автозагрузка и сохранение настроек",
+            new AppRelease(CurrentVersion, CurrentDate, "Исправление выключения подсветки",
+                "В режиме «Оверлей» выключение подсветки подтверждает яркость 0% и отправляет чёрный кадр обеим чашкам.",
+                new string[0], new[] {
+                    "При выключении оверлей сохраняет управление цветом.",
+                    "Строка состояния показывает отправку эффекта и подтверждённую яркость."
+                }),
+            new AppRelease("0.19.4", "13.12.2026", "Автозагрузка и сохранение настроек",
                 "Оверлей можно запускать при входе в Windows. После обновления сохраняются автозагрузка, настройки оверлея, профили Chroma и пресеты эквалайзера.",
                 new[] {
                     "Добавьте оверлей в автозагрузку через «Настройки → Оверлей».",

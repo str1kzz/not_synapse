@@ -177,20 +177,17 @@ namespace BarracudaOverlay
                     if (!backup.Brightness.HasValue) backup.Brightness = read(0x41);
                     if (!backup.Brightness.HasValue)
                         throw new IOException("Исходная яркость не прочитана.");
-                    if (settings.Enabled)
+                    if (lamp == null)
                     {
                         if (!backup.Route.HasValue) backup.Route = read(0x43);
                         if (backup.Route != 0 && backup.Route != 1)
                             throw new IOException("Исходный режим подсветки не прочитан.");
-                        if (lamp == null)
-                        {
-                            lamp = HeadsetLighting.OpenLamp(receiver);
-                            if (lamp == null) throw new IOException("Нет доступа к шести зонам подсветки.");
-                            backup.RouteChanged = true;
-                            if (!SetVerified(0x43, 0xC3, 0, current, read, write))
-                                throw new IOException("Гарнитура не подтвердила режим RGB.");
-                            backup.LastRoute = 0;
-                        }
+                        lamp = HeadsetLighting.OpenLamp(receiver);
+                        if (lamp == null) throw new IOException("Нет доступа к шести зонам подсветки.");
+                        backup.RouteChanged = true;
+                        if (!SetVerified(0x43, 0xC3, 0, current, read, write))
+                            throw new IOException("Гарнитура не подтвердила режим RGB.");
+                        backup.LastRoute = 0;
                     }
                     int desired = settings.Enabled ? settings.Brightness : 0;
                     backup.BrightnessChanged = true;
@@ -198,29 +195,26 @@ namespace BarracudaOverlay
                         throw new IOException("Гарнитура не подтвердила яркость.");
                     backup.LastBrightness = desired;
                     controller.ReportBrightness(desired);
-                    if (settings.Enabled)
-                    {
-                        if (!current() || !HeadsetLighting.Control(lamp, false))
-                            throw new IOException("USB не принял управление цветом.");
-                    }
-                    else
-                        DropLamp(true, current);
+                    if (!current() || !HeadsetLighting.Control(lamp, false))
+                        throw new IOException("USB не принял управление цветом.");
 
                     layers = settings.ActiveLayers;
-                    animated = layers.Any(layer => layer.Effect != LightingEffect.Static);
-                    usesAudio = layers.Any(layer => layer.Effect == LightingEffect.Audio);
-                    usesScreen = layers.Any(layer => layer.Effect == LightingEffect.Ambient);
+                    animated = settings.Enabled && layers.Any(layer => layer.Effect != LightingEffect.Static);
+                    usesAudio = animated && layers.Any(layer => layer.Effect == LightingEffect.Audio);
+                    usesScreen = animated && layers.Any(layer => layer.Effect == LightingEffect.Ambient);
                     if (!usesAudio) CloseMeter();
                     frameKnown = false;
                     nextFrame = 0;
                     applied = settings;
                 }
-                bool shouldSleep = settings.Enabled && controller.Sleeping(settings);
+                // Zero device brightness alone may leave the autonomous effect visible.
+                bool shouldSleep = !settings.Enabled || controller.Sleeping(settings);
                 if (shouldSleep != sleeping) frameKnown = false;
                 sleeping = shouldSleep;
                 SendFrame(current);
-                controller.Report(!settings.Enabled ? "Кольца выключены · подтверждено 0%." :
-                    sleeping ? "Кольца выключены автоматически." : "Подсветка активна · " + settings.Brightness + "%.");
+                if (!frameKnown) return;
+                controller.Report(!settings.Enabled ? "Чёрный кадр отправлен · яркость 0%." :
+                    sleeping ? "Кольца выключены автоматически." : "Эффект отправлен · яркость " + settings.Brightness + "%.");
             }
             catch (Exception error)
             {
