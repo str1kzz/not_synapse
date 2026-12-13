@@ -42,7 +42,7 @@ namespace BarracudaOverlay
         private readonly TextBox profileName;
         private LightingSettings draft;
         private LightingLayer[] previewLayers;
-        private int layerIndex, selectedProfile;
+        private int layerIndex;
         private bool updating, dirty;
         private double? pausedAt;
 
@@ -131,7 +131,7 @@ namespace BarracudaOverlay
             profile.SelectedIndexChanged += delegate
             {
                 if (updating || profile.SelectedIndex < 0) return;
-                selectedProfile = draft.Profile = profile.SelectedIndex;
+                draft.LastProfile = draft.Profile = profile.SelectedIndex;
                 layerIndex = 0;
                 Edit(true);
             };
@@ -230,7 +230,6 @@ namespace BarracudaOverlay
                 draft.Enabled = controller.Brightness > 0;
                 if (draft.Enabled) draft.Brightness = controller.Brightness;
             }
-            selectedProfile = Math.Max(0, draft.Profile);
             RefreshEditors();
             timer.Tick += delegate { PaintPreview(); };
             VisibleChanged += delegate
@@ -274,7 +273,7 @@ namespace BarracudaOverlay
         private void ResetDraft()
         {
             draft = new LightingSettings();
-            selectedProfile = layerIndex = 0;
+            layerIndex = 0;
             Edit(true);
         }
 
@@ -284,7 +283,7 @@ namespace BarracudaOverlay
             if (enableProfiles)
             {
                 if (draft.Profiles.Length == 0) { AddProfile(); return; }
-                draft.Profile = Math.Min(selectedProfile, draft.Profiles.Length - 1);
+                draft.Profile = draft.LastProfile;
             }
             else draft.Profile = -1;
             layerIndex = 0;
@@ -295,7 +294,7 @@ namespace BarracudaOverlay
         {
             if (draft.Profiles.Length >= 24) return;
             draft.Profiles = draft.Profiles.Concat(new[] { new LightingProfile() }).ToArray();
-            draft.Profile = selectedProfile = draft.Profiles.Length - 1;
+            draft.Profile = draft.LastProfile = draft.Profiles.Length - 1;
             layerIndex = 0;
             Edit(true);
             profileName.Focus();
@@ -307,8 +306,8 @@ namespace BarracudaOverlay
             if (draft.Profile < 0) return;
             int removed = draft.Profile;
             draft.Profiles = draft.Profiles.Where((item, index) => index != removed).ToArray();
-            selectedProfile = Math.Max(0, removed - 1);
-            draft.Profile = draft.Profiles.Length == 0 ? -1 : selectedProfile;
+            draft.LastProfile = Math.Max(0, removed - 1);
+            draft.Profile = draft.Profiles.Length == 0 ? -1 : draft.LastProfile;
             layerIndex = 0;
             Edit(true);
         }

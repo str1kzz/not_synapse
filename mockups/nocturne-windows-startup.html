@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Автозагрузка Windows · Настройки Nocturne</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 15px/1.35 "Segoe UI", system-ui, sans-serif;
+      --ink: #f1f3f5;
+      --muted: #a0a9b3;
+      --accent: #9bea55;
+      --outline: #30363e;
+      --page: #171b21;
+      --card: #1c2127;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: #101318; }
+    main { width: min(704px, calc(100% - 24px)); margin: 26px auto; }
+    button, select { font: inherit; color: inherit; }
+    button, select { padding: 7px 12px; border: 1px solid #3b434c; border-radius: 8px; background: #252b33; }
+    button:not(:disabled), select { cursor: pointer; }
+    button:hover:not(:disabled), select:hover { background: #303841; }
+    button:disabled { opacity: .43; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .demo { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 12px; font-size: 13px; }
+    .demo label { color: var(--muted); }
+    .window { overflow: hidden; border: 1px solid var(--outline); border-radius: 18px; background: var(--page); box-shadow: 0 24px 70px #0007; }
+    .window-header { height: 74px; padding: 0 22px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--outline); background: #222830; }
+    .window-icon { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 11px; background: #25371e; color: var(--accent); font-size: 22px; }
+    .window-header strong { display: block; font-size: 16px; font-weight: 600; }
+    .window-header small { font-size: 13px; color: var(--muted); }
+    .close { margin-left: auto; font-size: 20px; line-height: 1; background: transparent; border-color: transparent; }
+    .body { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 537px; }
+    aside { display: flex; flex-direction: column; padding: 18px 12px; border-right: 1px solid #292f37; background: #13171c; }
+    .nav-title { margin: 0 11px 6px; color: var(--muted); font-size: 13px; font-weight: 600; }
+    .nav-item { display: flex; align-items: center; gap: 9px; min-height: 43px; margin-bottom: 5px; padding: 0 10px 0 11px; color: var(--muted); border: 1px solid transparent; border-radius: 9px; font-size: 14px; }
+    .nav-item[aria-current] { color: var(--ink); border-color: #3a5230; background: #26351f; }
+    .nav-icon { width: 18px; text-align: center; }
+    .nav-item[aria-current] .nav-icon { color: var(--accent); }
+    .beta { margin-left: auto; padding: 2px 4px; border-radius: 4px; background: #3a2d21; color: #f1ca94; font-size: 10px; }
+    .version { margin: auto 9px 3px; padding-top: 20px; color: var(--muted); font-size: 13px; }
+    .page { padding: 19px 9px 12px 25px; }
+    h1 { margin: 0; font-size: 22px; font-weight: 600; }
+    .intro { margin: 6px 0 10px; color: var(--muted); font-size: 14px; }
+    .preview { position: relative; height: 158px; border: 1px solid var(--outline); border-radius: 12px; background: linear-gradient(140deg, #1d2534, #10151d); }
+    .preview::before { content: ""; position: absolute; inset: 14px 34px 18px; border: 1px solid #475261; border-radius: 7px; background: linear-gradient(130deg, #263345, #18212e); }
+    .battery { position: absolute; top: 23px; right: 43px; display: flex; gap: 9px; padding: 4px 7px; border: 1px solid #465163; border-radius: 5px; background: #151a22; font-size: 12px; font-weight: 600; }
+    .battery span:first-child { color: #96baff; }
+    .battery span:last-child { color: #a8e882; }
+    .caption { margin: 15px 0 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
+    .segments, .positions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .segments { padding: 3px; border: 1px solid var(--outline); border-radius: 11px; background: #11151a; }
+    .positions { gap: 6px 8px; margin-top: 10px; }
+    .segment, .position { display: grid; align-items: center; min-height: 35px; text-align: center; border: 1px solid transparent; border-radius: 8px; color: var(--muted); font-size: 14px; }
+    .position { min-height: 39px; border-color: var(--outline); background: var(--card); }
+    .chosen { border-color: #496833; background: #252f20; color: var(--ink); }
+    .startup { min-height: 72px; margin-top: 30px; padding: 8px 13px 10px 15px; border: 1px solid var(--outline); border-radius: 12px; background: var(--card); }
+    .startup-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; flex-wrap: wrap; }
+    .check { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; }
+    .check input { appearance: none; flex: 0 0 16px; width: 16px; height: 16px; margin: 0; border: 1px solid var(--muted); border-radius: 4px; background: #11151a; cursor: inherit; }
+    .check input:checked { border-color: var(--accent); background: var(--accent); }
+    .check input:checked::after { display: block; width: 7px; height: 4px; margin: 3px 0 0 3px; border: solid #11151a; border-width: 0 0 2px 2px; transform: rotate(-45deg); content: ""; }
+    .copy { padding: 4px 10px; font-size: 13px; font-weight: 600; }
+    .startup p { margin: 0 0 0 26px; color: var(--muted); font-size: 14px; }
+    footer { display: flex; align-items: center; gap: 10px; min-height: 68px; padding: 8px 21px; border-top: 1px solid var(--outline); background: #191d23; }
+    .status { flex: 1 1 0; color: var(--muted); }
+    .status[data-tone="saved"] { color: var(--accent); }
+    .status[data-tone="error"] { color: #ff9b9b; }
+    .save { background: var(--accent); color: #142008; border-color: transparent; font-weight: 600; }
+    .save:hover:not(:disabled) { background: #b0f377; }
+    [hidden] { display: none !important; }
+    @media (max-width: 620px) {
+      .body { grid-template-columns: 52px minmax(0, 1fr); }
+      aside { padding: 13px 4px; }
+      .nav-title, .nav-label, .version, .beta { display: none; }
+      .nav-item { justify-content: center; padding: 0; }
+      .page { padding-left: 12px; }
+      .startup { margin-top: 22px; }
+      .startup-line { padding-bottom: 4px; }
+      footer { flex-wrap: wrap; justify-content: flex-end; }
+      .status { flex-basis: 100%; }
+      .status:empty { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="demo">
+      <label for="scenario">Сценарий макета</label>
+      <select id="scenario">
+        <option value="off">Автозагрузка выключена</option>
+        <option value="current">Текущая копия в автозагрузке</option>
+        <option value="other">Другая копия в автозагрузке</option>
+        <option value="error">Ошибка при сохранении</option>
+      </select>
+      <button id="open" type="button" hidden>Открыть настройки</button>
+    </div>
+    <section class="window" aria-label="Настройки оверлея">
+      <header class="window-header">
+        <span class="window-icon" aria-hidden="true">▣</span>
+        <div><strong>Настройки</strong><small>Peripheral Battery Overlay</small></div>
+        <button class="close" type="button" aria-label="Закрыть настройки">×</button>
+      </header>
+      <div class="body">
+        <aside aria-label="Разделы настроек">
+          <div class="nav-title">ПАРАМЕТРЫ</div>
+          <div class="nav-item" aria-current="page"><span class="nav-icon" aria-hidden="true">▣</span><span class="nav-label">Оверлей</span></div>
+          <div class="nav-item"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-label">Трей</span></div>
+          <div class="nav-item"><span class="nav-icon" aria-hidden="true">⌁</span><span class="nav-label">Анимации</span></div>
+          <div class="nav-item"><span class="nav-icon" aria-hidden="true">⌨</span><span class="nav-label">Горячие клавиши</span></div>
+          <div class="nav-item"><span class="nav-icon" aria-hidden="true">☆</span><span class="nav-label">Подсветка</span><span class="beta">БЕТА</span></div>
+          <div class="nav-item"><span class="nav-icon" aria-hidden="true">↻</span><span class="nav-label">Обновления</span></div>
+          <div class="version">Версия 0.19.4</div>
+        </aside>
+        <div class="page">
+          <h1>Внешний вид и положение</h1>
+          <div aria-hidden="true">
+            <p class="intro">Выберите, где панель будет появляться на основном экране.</p>
+            <div class="preview"><div class="battery"><span>▱ 64%</span><span>◈ 82%</span></div></div>
+            <div class="caption">ПОЛОЖЕНИЕ НА ЭКРАНЕ</div>
+            <div class="segments"><span class="segment chosen">По углу экрана</span><span class="segment">Вручную</span></div>
+            <div class="positions">
+              <span class="position">Слева вверху</span><span class="position chosen">Справа вверху</span>
+              <span class="position">Слева внизу</span><span class="position">Справа внизу</span>
+            </div>
+          </div>
+          <div class="startup">
+            <div class="startup-line">
+              <label class="check"><input id="startup" type="checkbox" aria-describedby="startup-detail">Добавить в автозагрузку</label>
+              <button id="copy" class="copy" type="button" hidden>Выбрать эту копию</button>
+            </div>
+            <p id="startup-detail"></p>
+          </div>
+        </div>
+      </div>
+      <footer>
+        <span class="status" role="status" aria-live="polite"></span>
+        <button id="cancel" type="button">Отмена</button>
+        <button id="save" class="save" type="button" disabled>Сохранить</button>
+      </footer>
+    </section>
+  </main>
+  <script>
+    const scenario = document.querySelector('#scenario');
+    const settings = document.querySelector('.window');
+    const checkbox = document.querySelector('#startup');
+    const detail = document.querySelector('#startup-detail');
+    const copy = document.querySelector('#copy');
+    const save = document.querySelector('#save');
+    const reopen = document.querySelector('#open');
+    const status = document.querySelector('.status');
+    let saved = null;
+    let draft = null;
+    let timer;
+
+    function render(message = draft === saved ? '' : 'Есть несохранённые изменения', tone = '') {
+      clearTimeout(timer);
+      checkbox.checked = draft !== null;
+      copy.hidden = draft !== 'other';
+      detail.textContent = {
+        other: 'В автозагрузке указана другая копия программы.',
+        current: 'Запуском управляет раздел «Автозагрузка» в Windows.'
+      }[draft] ?? 'После входа в вашу учётную запись Windows.';
+      save.disabled = draft === saved;
+      status.textContent = message;
+      status.dataset.tone = tone;
+    }
+
+    function open() {
+      settings.hidden = false;
+      reopen.hidden = true;
+      render();
+    }
+
+    function close() {
+      draft = saved;
+      settings.hidden = true;
+      reopen.hidden = false;
+      reopen.focus();
+    }
+
+    scenario.addEventListener('change', () => {
+      saved = draft = ['current', 'other'].includes(scenario.value) ? scenario.value : null;
+      open();
+    });
+    checkbox.addEventListener('change', () => {
+      draft = checkbox.checked ? (saved ?? 'current') : null;
+      render();
+    });
+    copy.addEventListener('click', () => {
+      draft = 'current';
+      render();
+      checkbox.focus();
+    });
+    save.addEventListener('click', () => {
+      if (scenario.value === 'error') {
+        render('Не удалось изменить автозагрузку Windows.', 'error');
+        return;
+      }
+      saved = draft;
+      render('✓  Настройки сохранены', 'saved');
+      timer = setTimeout(render, 3000);
+    });
+    reopen.addEventListener('click', open);
+    document.querySelector('.close').addEventListener('click', close);
+    document.querySelector('#cancel').addEventListener('click', close);
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !settings.hidden) close();
+    });
+    render();
+  </script>
+</body>
+</html>

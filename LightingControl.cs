@@ -11,12 +11,21 @@ namespace BarracudaOverlay
 {
     internal sealed class LightingControl
     {
-        private LightingSettings settings = LightingSettings.Load();
+        private readonly string storagePath;
+        private LightingSettings settings;
         private string status = "Настройки применяются по кнопке «Сохранить».";
         private int displayOff;
         private int reportedBrightness = -1;
         private string backedUpReceiver;
         private LightingBackup backup;
+
+        internal LightingControl() : this(null) { }
+
+        internal LightingControl(string storagePath)
+        {
+            this.storagePath = storagePath;
+            settings = LightingSettings.Load(storagePath);
+        }
 
         internal LightingSettings Current { get { return Volatile.Read(ref settings); } }
         internal string Status { get { return Volatile.Read(ref status); } }
@@ -26,7 +35,7 @@ namespace BarracudaOverlay
         {
             LightingSettings next = draft.Copy();
             next.Normalize();
-            next.Save();
+            next.Save(storagePath);
             Volatile.Write(ref settings, next);
             Report("Настройки сохранены. Ожидание подтверждения гарнитуры…");
         }

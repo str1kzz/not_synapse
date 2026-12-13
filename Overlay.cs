@@ -99,7 +99,8 @@ namespace BarracudaOverlay
         private readonly DeviceIndicator mouse;
         private readonly NotifyIcon sharedTray;
         private readonly Icon sharedTrayIcon;
-        private OverlaySettings settings = OverlaySettings.Load();
+        private readonly string settingsPath;
+        private OverlaySettings settings;
         private Dictionary<Keys, int> registeredShortcuts = new Dictionary<Keys, int>();
         private IntPtr hotkeyWindow;
         private IntPtr keyboardHook;
@@ -113,7 +114,6 @@ namespace BarracudaOverlay
         private bool canClose;
         private bool closing;
         private bool moveMode;
-        private bool showRuntime;
         private bool equalizerBusy;
         private bool synapseClosing;
         private Task<SynapseCloseResult> synapseCloseRequest;
@@ -124,8 +124,12 @@ namespace BarracudaOverlay
 
         public BatteryOverlay() : this(UpdateState.Idle) { }
 
-        internal BatteryOverlay(UpdateState updateState)
+        internal BatteryOverlay(UpdateState updateState) : this(updateState, null) { }
+
+        internal BatteryOverlay(UpdateState updateState, string settingsPath)
         {
+            this.settingsPath = settingsPath;
+            settings = OverlaySettings.Load(settingsPath);
 #if EXPERIMENTAL_HEADSET_LIGHTING
             updates = null;
 #else
@@ -138,28 +142,30 @@ namespace BarracudaOverlay
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
             TopMost = true;
-            Opacity = 0.94;
+            Opacity = settings.OverlayHidden ? 0 : 0.94;
             BackColor = Color.FromArgb(21, 26, 34);
             DoubleBuffered = true;
 
             using (Graphics display = CreateGraphics())
                 overlayScale = display.DpiX / 96f;
-            ResizeOverlay(CompactWidth);
-            PlaceOverlay();
 
             NocturneMenuRenderer.Apply(menu);
             menu.Items.Add(new NocturneCaptionItem());
             headset = new DeviceIndicator("Barracuda X Chroma", NocturneIcon.Headset, TrayIcons.HeadsetNumberColor, menu, Toggle);
             mouse = new DeviceIndicator("Мышь Bloody", NocturneIcon.Mouse, TrayIcons.MouseNumberColor, menu, Toggle);
+            UpdateOverlaySize();
+            PlaceOverlay();
             sharedTrayIcon = TrayIcons.CreateShared();
             sharedTray = CreateTray(menu, Toggle);
             sharedTray.Icon = sharedTrayIcon;
             sharedTray.Text = Text;
-            visibilityItem = new NocturneActionItem("Скрыть оверлей", NocturneIcon.EyeOff, delegate { Toggle(); });
+            visibilityItem = new NocturneActionItem(VisibilityAction(settings.OverlayHidden), NocturneIcon.EyeOff,
+                delegate { Toggle(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(visibilityItem);
             var runtimeAction = new NocturneActionItem("Показывать время работы Razer", NocturneIcon.Clock, delegate { ToggleRuntime(); });
             runtimeAction.ShowCheck = true;
+            runtimeAction.Checked = settings.ShowRuntime;
             runtimeItem = runtimeAction;
             menu.Items.Add(runtimeItem);
             equalizerItem = new NocturneActionItem("Эквалайзер Razer", NocturneIcon.Equalizer);
@@ -198,6 +204,12 @@ namespace BarracudaOverlay
                 if (headsetLinkClock.ElapsedMilliseconds >= HeadsetLinkVisuals.AnimationMs)
                     headsetLinkTimer.Stop();
                 Invalidate();
+            };
+            Shown += delegate
+            {
+                if (settings.OverlayHidden)
+                    Hide();
+                Opacity = 0.94;
             };
             Shown += StartReading;
             if (updates != null)
@@ -363,11 +375,11 @@ namespace BarracudaOverlay
 
             string value = PercentText(reading);
             using (var brush = new SolidBrush(reading.Percent.HasValue && !reading.IsLastKnown ? Ink : Muted))
-            using (var align = showRuntime ? StringFormat.GenericTypographic : new StringFormat())
+            using (var align = settings.ShowRuntime ? StringFormat.GenericTypographic : new StringFormat())
             {
                 align.Alignment = StringAlignment.Far;
                 align.LineAlignment = StringAlignment.Center;
-                if (!showRuntime)
+                if (!settings.ShowRuntime)
                     g.DrawString(value, digits, brush, new RectangleF(42, 0, 53, 34), align);
                 else
                 {
@@ -469,7 +481,7 @@ namespace BarracudaOverlay
 
         private void UpdateOverlaySize()
         {
-            if (!showRuntime)
+            if (!settings.ShowRuntime)
             {
                 ResizeOverlay(CompactWidth);
                 return;
@@ -492,12 +504,13 @@ namespace BarracudaOverlay
 
         private void ToggleRuntime()
         {
-            showRuntime = !showRuntime;
-            runtimeItem.Checked = showRuntime;
+            string problem = SaveOverlayPreference(settings.WithPreferences(showRuntime: !settings.ShowRuntime));
+            runtimeItem.Checked = settings.ShowRuntime;
             UpdateOverlaySize();
             if (!moveMode)
                 PlaceOverlay();
             Invalidate();
+            ShowPreferenceSaveProblem(problem);
         }
 
         private void StartReading(object sender, EventArgs e)
@@ -548,7 +561,7 @@ namespace BarracudaOverlay
                     headsetLinkTimer.Stop();
                 if (reading.Link != HeadsetLink.Unknown)
                     lastKnownHeadsetLink = reading.Link;
-                if (showRuntime)
+                if (settings.ShowRuntime)
                     UpdateOverlaySize();
             }
 
@@ -953,25 +966,31 @@ namespace BarracudaOverlay
 
         private void SaveCurrentPosition()
         {
-            var desired = new OverlaySettings(settings.Corner, settings.Hotkey, settings.MoveHotkey,
-                settings.ModeHotkey, Location, settings.HeadsetDisconnectAnimation, settings.HeadsetRestoreAnimation,
-                settings.TrayMode);
+            OverlaySettings desired = settings.WithPosition(Location);
             Point location = desired.Locate(Screen.PrimaryScreen.WorkingArea, Size);
             Location = location;
-            settings = new OverlaySettings(settings.Corner, settings.Hotkey, settings.MoveHotkey,
-                settings.ModeHotkey, location, settings.HeadsetDisconnectAnimation, settings.HeadsetRestoreAnimation,
-                settings.TrayMode);
-            try { settings.Save(); }
+            ShowPreferenceSaveProblem(SaveOverlayPreference(settings.WithPosition(location)));
+        }
+
+        private string SaveOverlayPreference(OverlaySettings updated)
+        {
+            settings = updated;
+            try { settings.Save(settingsPath); }
             catch (IOException)
             {
-                MessageBox.Show("Положение изменено, но не удалось сохранить его в настройках.", Text,
-                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return "Не удалось записать изменение в файл настроек.";
             }
             catch (UnauthorizedAccessException)
             {
-                MessageBox.Show("Положение изменено, но нет доступа к файлу настроек.", Text,
-                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return "Нет доступа к файлу настроек.";
             }
+            return null;
+        }
+
+        private void ShowPreferenceSaveProblem(string problem)
+        {
+            if (problem != null)
+                MessageBox.Show(problem, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         private void OpenSettings()
@@ -1029,7 +1048,8 @@ namespace BarracudaOverlay
                 return;
             if (audioDialog == null)
             {
-                audioDialog = new NocturneAudioDialog(microphone, () => headset.Status.Link);
+                audioDialog = new NocturneAudioDialog(microphone, () => headset.Status.Link, settings.MonitorLevel,
+                    level => SaveOverlayPreference(settings.WithPreferences(monitorLevel: level)));
                 audioDialog.FormClosed += delegate { audioDialog = null; };
                 audioDialog.Show();
             }
@@ -1056,7 +1076,8 @@ namespace BarracudaOverlay
                     return "Сочетание для переключения режима занято или недоступно.";
                 if (HasChord(updated) && !StartKeyboardHook())
                     return "Windows не приняла сочетание с двумя обычными клавишами.";
-                updated.Save();
+                updated = updated.WithPreferences(settings.ShowRuntime, settings.OverlayHidden, settings.MonitorLevel);
+                updated.Save(settingsPath);
                 ReleaseUnusedShortcuts(registeredShortcuts, nextShortcuts);
                 registeredShortcuts = nextShortcuts;
             }
@@ -1258,7 +1279,13 @@ namespace BarracudaOverlay
                 PlaceOverlay();
                 Show();
             }
-            visibilityItem.Text = Visible ? "Скрыть оверлей" : "Показать оверлей";
+            visibilityItem.Text = VisibilityAction(!Visible);
+            ShowPreferenceSaveProblem(SaveOverlayPreference(settings.WithPreferences(overlayHidden: !Visible)));
+        }
+
+        private static string VisibilityAction(bool hidden)
+        {
+            return hidden ? "Показать оверлей" : "Скрыть оверлей";
         }
 
         protected override void Dispose(bool disposing)

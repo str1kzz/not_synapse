@@ -14,6 +14,7 @@ namespace BarracudaOverlay
     internal sealed class OverlaySettings
     {
         private const Keys DefaultModeHotkey = Keys.Control | Keys.F2;
+        private const int DefaultMonitorLevel = 6;
         private static readonly string SettingsPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "PeripheralBatteryOverlay", "settings.ini");
@@ -26,9 +27,18 @@ namespace BarracudaOverlay
         public readonly DisconnectAnimation HeadsetDisconnectAnimation;
         public readonly RestoreAnimation HeadsetRestoreAnimation;
         public readonly TrayIconMode TrayMode;
+        public readonly bool ShowRuntime;
+        public readonly bool OverlayHidden;
+        public readonly int MonitorLevel;
 
         public OverlaySettings(OverlayCorner corner, Keys hotkey, Keys moveHotkey, Keys modeHotkey, Point? customPosition,
             DisconnectAnimation headsetDisconnectAnimation, RestoreAnimation headsetRestoreAnimation, TrayIconMode trayMode)
+            : this(corner, hotkey, moveHotkey, modeHotkey, customPosition, headsetDisconnectAnimation,
+                headsetRestoreAnimation, trayMode, false, false, DefaultMonitorLevel) { }
+
+        internal OverlaySettings(OverlayCorner corner, Keys hotkey, Keys moveHotkey, Keys modeHotkey, Point? customPosition,
+            DisconnectAnimation headsetDisconnectAnimation, RestoreAnimation headsetRestoreAnimation, TrayIconMode trayMode,
+            bool showRuntime, bool overlayHidden, int monitorLevel)
         {
             Corner = corner;
             Hotkey = hotkey;
@@ -38,9 +48,14 @@ namespace BarracudaOverlay
             HeadsetDisconnectAnimation = headsetDisconnectAnimation;
             HeadsetRestoreAnimation = headsetRestoreAnimation;
             TrayMode = trayMode;
+            ShowRuntime = showRuntime;
+            OverlayHidden = overlayHidden;
+            MonitorLevel = monitorLevel;
         }
 
-        public static OverlaySettings Load()
+        public static OverlaySettings Load() { return Load(null); }
+
+        internal static OverlaySettings Load(string path)
         {
             OverlayCorner corner = OverlayCorner.TopRight;
             Keys hotkey = Keys.None;
@@ -49,13 +64,16 @@ namespace BarracudaOverlay
             DisconnectAnimation disconnectAnimation = DisconnectAnimation.DoublePulse;
             RestoreAnimation restoreAnimation = RestoreAnimation.GreenWave;
             TrayIconMode trayMode = TrayIconMode.Separate;
+            bool showRuntime = false;
+            bool overlayHidden = false;
+            int monitorLevel = DefaultMonitorLevel;
             int x = 0;
             int y = 0;
             bool hasX = false;
             bool hasY = false;
             try
             {
-                foreach (string line in File.ReadAllLines(SettingsPath))
+                foreach (string line in File.ReadAllLines(path ?? SettingsPath))
                 {
                     string[] entry = line.Split(new[] { '=' }, 2);
                     if (entry.Length != 2)
@@ -66,6 +84,8 @@ namespace BarracudaOverlay
                     RestoreAnimation savedRestoreAnimation;
                     TrayIconMode savedTrayMode;
                     int savedHotkey;
+                    int savedLevel;
+                    bool savedFlag;
                     if (entry[0] == "Corner" && Enum.TryParse(entry[1], out savedCorner) &&
                         Enum.IsDefined(typeof(OverlayCorner), savedCorner))
                         corner = savedCorner;
@@ -78,6 +98,14 @@ namespace BarracudaOverlay
                     if (entry[0] == "TrayMode" && Enum.TryParse(entry[1], out savedTrayMode) &&
                         Enum.IsDefined(typeof(TrayIconMode), savedTrayMode))
                         trayMode = savedTrayMode;
+                    if (entry[0] == "ShowRuntime" && Boolean.TryParse(entry[1], out savedFlag))
+                        showRuntime = savedFlag;
+                    if (entry[0] == "OverlayHidden" && Boolean.TryParse(entry[1], out savedFlag))
+                        overlayHidden = savedFlag;
+                    if (entry[0] == "MonitorLevel" && int.TryParse(entry[1], NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out savedLevel) && savedLevel >= 0 &&
+                        savedLevel <= HeadsetMicrophone.MaximumMonitorLevel)
+                        monitorLevel = savedLevel;
                     if ((entry[0] == "Hotkey" || entry[0] == "MoveHotkey" || entry[0] == "ModeHotkey") &&
                         int.TryParse(entry[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out savedHotkey) &&
                         (savedHotkey == 0 || IsHotkey((Keys)savedHotkey)))
@@ -103,13 +131,14 @@ namespace BarracudaOverlay
             if (modeHotkey == hotkey || modeHotkey == moveHotkey)
                 modeHotkey = Keys.None;
             return new OverlaySettings(corner, hotkey, moveHotkey, modeHotkey, customPosition, disconnectAnimation,
-                restoreAnimation, trayMode);
+                restoreAnimation, trayMode, showRuntime, overlayHidden, monitorLevel);
         }
 
-        public void Save()
+        internal void Save(string path)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
-            string staged = SettingsPath + ".tmp";
+            path = path ?? SettingsPath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string staged = path + ".tmp";
             File.WriteAllLines(staged, new[] {
                 "Corner=" + Corner,
                 "Hotkey=" + ((int)Hotkey).ToString(CultureInfo.InvariantCulture),
@@ -118,13 +147,29 @@ namespace BarracudaOverlay
                 "HeadsetDisconnectAnimation=" + HeadsetDisconnectAnimation,
                 "HeadsetRestoreAnimation=" + HeadsetRestoreAnimation,
                 "TrayMode=" + TrayMode,
+                "ShowRuntime=" + ShowRuntime,
+                "OverlayHidden=" + OverlayHidden,
+                "MonitorLevel=" + MonitorLevel.ToString(CultureInfo.InvariantCulture),
                 "PositionX=" + (CustomPosition.HasValue ? CustomPosition.Value.X.ToString(CultureInfo.InvariantCulture) : ""),
                 "PositionY=" + (CustomPosition.HasValue ? CustomPosition.Value.Y.ToString(CultureInfo.InvariantCulture) : "")
             });
-            if (File.Exists(SettingsPath))
-                File.Replace(staged, SettingsPath, null);
+            if (File.Exists(path))
+                File.Replace(staged, path, null);
             else
-                File.Move(staged, SettingsPath);
+                File.Move(staged, path);
+        }
+
+        internal OverlaySettings WithPosition(Point position)
+        {
+            return new OverlaySettings(Corner, Hotkey, MoveHotkey, ModeHotkey, position, HeadsetDisconnectAnimation,
+                HeadsetRestoreAnimation, TrayMode, ShowRuntime, OverlayHidden, MonitorLevel);
+        }
+
+        internal OverlaySettings WithPreferences(bool? showRuntime = null, bool? overlayHidden = null, int? monitorLevel = null)
+        {
+            return new OverlaySettings(Corner, Hotkey, MoveHotkey, ModeHotkey, CustomPosition, HeadsetDisconnectAnimation,
+                HeadsetRestoreAnimation, TrayMode, showRuntime ?? ShowRuntime, overlayHidden ?? OverlayHidden,
+                monitorLevel ?? MonitorLevel);
         }
 
         public Point Locate(Rectangle workArea, Size size)

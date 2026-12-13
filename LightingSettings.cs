@@ -63,6 +63,7 @@ namespace BarracudaOverlay
         [DataMember] public LightingOwner Owner;
         [DataMember] public LightingLayer Quick = new LightingLayer { Effect = LightingEffect.Wheel };
         [DataMember] public int Profile = -1;
+        [DataMember(EmitDefaultValue = false)] public int LastProfile;
         [DataMember] public LightingProfile[] Profiles = {
             new LightingProfile { Name = "Полярное сияние", Layers = new[] {
                 new LightingLayer { Effect = LightingEffect.Breathing, Zones = 21, Color = 0xBC8DFF },
@@ -89,11 +90,11 @@ namespace BarracudaOverlay
             return Math.Min(upper, Math.Max(lower, value));
         }
 
-        internal static LightingSettings Load()
+        internal static LightingSettings Load(string path)
         {
             try
             {
-                using (var stream = File.OpenRead(PathOnDisk))
+                using (var stream = File.OpenRead(path ?? PathOnDisk))
                 {
                     var settings = (LightingSettings)new DataContractJsonSerializer(typeof(LightingSettings)).ReadObject(stream);
                     if (settings != null) settings.Normalize();
@@ -105,16 +106,17 @@ namespace BarracudaOverlay
             catch (SerializationException) { return null; }
         }
 
-        internal void Save()
+        internal void Save(string path)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(PathOnDisk));
-            string staged = PathOnDisk + ".tmp";
+            path = path ?? PathOnDisk;
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string staged = path + ".tmp";
             using (var stream = File.Create(staged))
                 new DataContractJsonSerializer(typeof(LightingSettings)).WriteObject(stream, this);
-            if (File.Exists(PathOnDisk))
-                File.Replace(staged, PathOnDisk, null);
+            if (File.Exists(path))
+                File.Replace(staged, path, null);
             else
-                File.Move(staged, PathOnDisk);
+                File.Move(staged, path);
         }
 
         internal void Normalize()
@@ -135,6 +137,7 @@ namespace BarracudaOverlay
                 foreach (LightingLayer layer in profile.Layers) layer.Normalize();
             }
             if (Profile >= Profiles.Length || Profile < -1) Profile = -1;
+            LastProfile = Profile >= 0 ? Profile : Clamp(LastProfile, 0, Math.Max(0, Profiles.Length - 1));
         }
     }
 

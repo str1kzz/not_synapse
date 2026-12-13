@@ -27,7 +27,7 @@ namespace BarracudaOverlay
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "PeripheralBatteryOverlay", "razer-equalizer-presets.ini");
         private readonly string path;
-        private readonly List<HeadsetCustomPreset> items = new List<HeadsetCustomPreset>();
+        private List<HeadsetCustomPreset> items = new List<HeadsetCustomPreset>();
 
         private HeadsetPresetStore(string storagePath)
         {
@@ -53,20 +53,22 @@ namespace BarracudaOverlay
         {
             Validate(name, curve);
             var preset = new HeadsetCustomPreset(name.Trim(), (sbyte[])curve.Clone());
+            var next = new List<HeadsetCustomPreset>(items);
             if (slot < 0)
             {
                 if (items.Count >= MaximumCustomPresets)
                     throw new InvalidOperationException("Можно сохранить не больше двух своих пресетов");
-                items.Add(preset);
-                slot = items.Count - 1;
+                slot = next.Count;
+                next.Add(preset);
             }
             else
             {
                 if (slot >= items.Count)
                     throw new ArgumentOutOfRangeException("slot");
-                items[slot] = preset;
+                next[slot] = preset;
             }
-            Write();
+            Write(next, ActiveProfile);
+            items = next;
             return slot;
         }
 
@@ -74,16 +76,20 @@ namespace BarracudaOverlay
         {
             if (slot < 0 || slot >= items.Count)
                 throw new ArgumentOutOfRangeException("slot");
-            items.RemoveAt(slot);
-            if (ActiveProfile == "custom:" + slot.ToString(CultureInfo.InvariantCulture))
-                ActiveProfile = null;
-            else if (ActiveProfile != null && ActiveProfile.StartsWith("custom:", StringComparison.Ordinal))
+            var next = new List<HeadsetCustomPreset>(items);
+            next.RemoveAt(slot);
+            string active = ActiveProfile;
+            if (active == "custom:" + slot.ToString(CultureInfo.InvariantCulture))
+                active = null;
+            else if (active != null && active.StartsWith("custom:", StringComparison.Ordinal))
             {
                 int activeSlot;
-                if (int.TryParse(ActiveProfile.Substring(7), NumberStyles.None, CultureInfo.InvariantCulture, out activeSlot) && activeSlot > slot)
-                    ActiveProfile = "custom:" + (activeSlot - 1).ToString(CultureInfo.InvariantCulture);
+                if (int.TryParse(active.Substring(7), NumberStyles.None, CultureInfo.InvariantCulture, out activeSlot) && activeSlot > slot)
+                    active = "custom:" + (activeSlot - 1).ToString(CultureInfo.InvariantCulture);
             }
-            Write();
+            Write(next, active);
+            items = next;
+            ActiveProfile = active;
         }
 
         internal void SetActiveProfile(string profile)
@@ -98,8 +104,8 @@ namespace BarracudaOverlay
             }
             if (ActiveProfile == profile)
                 return;
+            Write(items, profile);
             ActiveProfile = profile;
-            Write();
         }
 
         internal static sbyte[] BuiltInCurve(HeadsetEqPreset preset)
@@ -167,15 +173,15 @@ namespace BarracudaOverlay
             catch (UnauthorizedAccessException) { }
         }
 
-        private void Write()
+        private void Write(List<HeadsetCustomPreset> presets, string active)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            var lines = new List<string> { "Active=" + (ActiveProfile ?? String.Empty) };
-            for (int i = 0; i < items.Count; i++)
+            var lines = new List<string> { "Active=" + (active ?? String.Empty) };
+            for (int i = 0; i < presets.Count; i++)
             {
-                lines.Add("Name" + i.ToString(CultureInfo.InvariantCulture) + "=" + items[i].Name);
+                lines.Add("Name" + i.ToString(CultureInfo.InvariantCulture) + "=" + presets[i].Name);
                 lines.Add("Curve" + i.ToString(CultureInfo.InvariantCulture) + "=" +
-                    String.Join(",", Array.ConvertAll(items[i].Curve, gain => gain.ToString(CultureInfo.InvariantCulture))));
+                    String.Join(",", Array.ConvertAll(presets[i].Curve, gain => gain.ToString(CultureInfo.InvariantCulture))));
             }
             string staged = path + ".tmp";
             File.WriteAllLines(staged, lines.ToArray());

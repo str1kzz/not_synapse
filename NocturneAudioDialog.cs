@@ -24,6 +24,7 @@ namespace BarracudaOverlay
         private static readonly Font NoteFont = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
         private readonly HeadsetMicrophone microphone;
         private readonly Func<HeadsetLink> link;
+        private readonly Func<int, string> saveMonitorLevel;
         private readonly Timer refreshTimer = new Timer { Interval = 600 };
         private readonly Timer meterTimer = new Timer { Interval = 45 };
         private readonly ToolTip physicalHint = new ToolTip();
@@ -52,10 +53,12 @@ namespace BarracudaOverlay
         private bool showVolume;
         private bool synapse;
 
-        internal NocturneAudioDialog(HeadsetMicrophone microphone, Func<HeadsetLink> link)
+        internal NocturneAudioDialog(HeadsetMicrophone microphone, Func<HeadsetLink> link, int monitorLevel,
+            Func<int, string> saveMonitorLevel)
         {
             this.microphone = microphone;
             this.link = link;
+            this.saveMonitorLevel = saveMonitorLevel;
             Text = "Микрофон и громкость";
             BackColor = Surface;
             StartPosition = FormStartPosition.CenterScreen;
@@ -69,6 +72,7 @@ namespace BarracudaOverlay
             CancelButton = null;
             BuildHeader();
             BuildMicrophone();
+            voiceLevel.SetReading(monitorLevel);
             BuildVolume();
             Place(this, message, 22, 428, 400, 34);
             ShowPage(false);
@@ -117,8 +121,11 @@ namespace BarracudaOverlay
             Place(test, meter, 11, 69, 373, 7);
             Place(test, testNote, 10, 80, 376, 30);
             Place(test, voiceLevel, 10, 111, 376, 43);
-            voiceLevel.SetReading(6);
-            voiceLevel.UserChanged += delegate { UpdateTest(); };
+            voiceLevel.UserChanged += delegate(int level)
+            {
+                message.Text = saveMonitorLevel(level) ?? "";
+                UpdateTest();
+            };
             testButton.Click += delegate { ToggleTest(); };
         }
 

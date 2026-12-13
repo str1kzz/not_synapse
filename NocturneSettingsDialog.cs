@@ -3,7 +3,9 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.IO;
 using System.Runtime.InteropServices;
+using System.Security;
 using System.Windows.Forms;
 
 namespace BarracudaOverlay
@@ -92,6 +94,14 @@ namespace BarracudaOverlay
         private readonly Action beginMove;
         private readonly AppUpdates updates;
         private readonly LightingControl lighting;
+        private readonly WindowsStartupRegistration startupRegistration;
+        private readonly string startupCommand = "\"" + Application.ExecutablePath + "\"";
+        private string savedStartupCommand;
+        private string draftStartupCommand;
+        private bool startupAvailable;
+        private NocturneStartupCheckBox startupCheckBox;
+        private NocturneDialogButton useCurrentCopy;
+        private Label startupDetail;
         private readonly HotkeyBox hotkey = new HotkeyBox { AccessibleName = "Показать или скрыть оверлей" };
         private readonly HotkeyBox moveHotkey = new HotkeyBox { AccessibleName = "Переместить оверлей" };
         private readonly HotkeyBox modeHotkey = new HotkeyBox { AccessibleName = "Переключить режим оверлея" };
@@ -164,6 +174,12 @@ namespace BarracudaOverlay
 
         internal SettingsDialog(OverlaySettings current, Point currentLocation, string shortcutWarning,
             Func<OverlaySettings, string> apply, Action beginMove, AppUpdates updates, LightingControl lighting)
+            : this(current, currentLocation, shortcutWarning, apply, beginMove, updates, lighting,
+                new WindowsStartupRegistration()) { }
+
+        internal SettingsDialog(OverlaySettings current, Point currentLocation, string shortcutWarning,
+            Func<OverlaySettings, string> apply, Action beginMove, AppUpdates updates, LightingControl lighting,
+            WindowsStartupRegistration startupRegistration)
         {
             this.current = current;
             this.currentLocation = currentLocation;
@@ -172,6 +188,7 @@ namespace BarracudaOverlay
             this.beginMove = beginMove;
             this.updates = updates;
             this.lighting = lighting;
+            this.startupRegistration = startupRegistration;
             selectedCorner = current.Corner;
             manual = current.CustomPosition.HasValue;
 
@@ -388,9 +405,96 @@ namespace BarracudaOverlay
             };
             manualCard.Controls.Add(move);
             overlayPage.Controls.Add(manualCard);
+            BuildStartupCard();
             Controls.Add(overlayPage);
 
             overlayPage.Tag = new[] { cornerMode, manualMode };
+        }
+
+        private void BuildStartupCard()
+        {
+            var card = new NocturneSettingsCard { Bounds = new Rectangle(25, 452, 470, 72) };
+            startupCheckBox = new NocturneStartupCheckBox {
+                Text = "Добавить в автозагрузку", Font = BodyFont,
+                Bounds = new Rectangle(12, 8, 278, 30), AutoCheck = false
+            };
+            startupDetail = MakeLabel("", 40, 35, 415, 28, SecondaryFont, NocturneTheme.Muted);
+            useCurrentCopy = new NocturneDialogButton {
+                Text = "Выбрать эту копию", Font = SmallBoldFont,
+                Bounds = new Rectangle(305, 8, 151, 29)
+            };
+            startupCheckBox.Click += delegate
+            {
+                draftStartupCommand = startupCheckBox.Checked ? null : savedStartupCommand ?? startupCommand;
+                UpdateStartupCard();
+                UpdateStatus();
+            };
+            useCurrentCopy.Click += delegate
+            {
+                draftStartupCommand = startupCommand;
+                UpdateStartupCard();
+                startupCheckBox.Focus();
+                UpdateStatus();
+            };
+            card.Controls.Add(startupCheckBox);
+            card.Controls.Add(startupDetail);
+            card.Controls.Add(useCurrentCopy);
+            overlayPage.Controls.Add(card);
+            ReadStartupRegistration();
+        }
+
+        private void ReadStartupRegistration()
+        {
+            startupAvailable = false;
+            try
+            {
+                draftStartupCommand = savedStartupCommand = startupRegistration.Read();
+                startupAvailable = true;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (SecurityException) { }
+            UpdateStartupCard();
+        }
+
+        private void UpdateStartupCard()
+        {
+            bool anotherCopy = draftStartupCommand != null &&
+                !String.Equals(draftStartupCommand, startupCommand, StringComparison.OrdinalIgnoreCase);
+            startupCheckBox.Enabled = startupAvailable;
+            startupCheckBox.Checked = startupAvailable && draftStartupCommand != null;
+            useCurrentCopy.Visible = startupAvailable && anotherCopy;
+            if (!startupAvailable)
+                startupDetail.Text = "Не удалось прочитать параметры автозагрузки Windows.";
+            else if (anotherCopy)
+                startupDetail.Text = "В автозагрузке указана другая копия программы.";
+            else if (draftStartupCommand != null)
+                startupDetail.Text = "Запуском управляет раздел «Автозагрузка» в Windows.";
+            else
+                startupDetail.Text = "После входа в вашу учётную запись Windows.";
+        }
+
+        private string SaveStartupRegistration()
+        {
+            if (!HasStartupChanges)
+                return null;
+            if (draftStartupCommand != null && draftStartupCommand.Length > 260)
+                return "Путь к EXE слишком длинный. Переместите файл в другую папку.";
+            try
+            {
+                if (!startupRegistration.TrySave(savedStartupCommand, draftStartupCommand))
+                {
+                    ReadStartupRegistration();
+                    save.Enabled = HasUnsavedChanges;
+                    return "Автозагрузка изменилась. Проверьте текущий выбор.";
+                }
+                savedStartupCommand = draftStartupCommand;
+                return null;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (SecurityException) { }
+            return "Не удалось изменить автозагрузку Windows.";
         }
 
         private void BuildTrayPage()
@@ -602,7 +706,8 @@ namespace BarracudaOverlay
             return new OverlaySettings(manual ? current.Corner : selectedCorner, hotkey.Hotkey, moveHotkey.Hotkey,
                 modeHotkey.Hotkey, customPosition, (DisconnectAnimation)disconnectAnimation.SelectedIndex,
                 (RestoreAnimation)restoreAnimation.SelectedIndex,
-                sharedTrayOption.Checked ? TrayIconMode.Shared : TrayIconMode.Separate);
+                sharedTrayOption.Checked ? TrayIconMode.Shared : TrayIconMode.Separate,
+                current.ShowRuntime, current.OverlayHidden, current.MonitorLevel);
         }
 
         private bool ApplyCurrent(bool includeLighting = false)
@@ -618,6 +723,8 @@ namespace BarracudaOverlay
                 if (includeLighting && lightingPage != null)
                     problem = lightingPage.ApplyDraft();
                 if (problem == null)
+                    problem = SaveStartupRegistration();
+                if (problem == null)
                     return true;
             }
             status.Text = problem;
@@ -627,7 +734,12 @@ namespace BarracudaOverlay
 
         internal bool HasUnsavedChanges
         {
-            get { return HasOverlayChanges || (lightingPage != null && lightingPage.HasChanges); }
+            get { return HasOverlayChanges || HasStartupChanges || (lightingPage != null && lightingPage.HasChanges); }
+        }
+
+        private bool HasStartupChanges
+        {
+            get { return startupAvailable && !String.Equals(savedStartupCommand, draftStartupCommand, StringComparison.Ordinal); }
         }
 
         private bool HasOverlayChanges
@@ -740,6 +852,39 @@ namespace BarracudaOverlay
         private static Rectangle Rect(float x, float y, float width, float height, float scale)
         {
             return new Rectangle((int)(x * scale), (int)(y * scale), (int)(width * scale), (int)(height * scale));
+        }
+    }
+
+    internal sealed class NocturneStartupCheckBox : CheckBox
+    {
+        internal NocturneStartupCheckBox()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            Cursor = Cursors.Hand;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaintBackground(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            float scale = Height / 30f;
+            var box = new RectangleF(4 * scale, 7 * scale, 16 * scale, 16 * scale);
+            using (var fill = new SolidBrush(Checked ? NocturneTheme.Accent : Color.FromArgb(17, 21, 26)))
+                NocturneTheme.FillRounded(e.Graphics, fill, box, 4 * scale);
+            using (var border = new Pen(Focused || Checked ? NocturneTheme.Accent : NocturneTheme.Muted))
+                NocturneTheme.DrawRounded(e.Graphics, border, box, 4 * scale);
+            if (Checked)
+                NocturneIcons.Draw(e.Graphics, NocturneIcon.Check,
+                    new RectangleF(5 * scale, 8 * scale, 14 * scale, 14 * scale), Color.FromArgb(17, 21, 26));
+
+            int left = (int)(28 * scale);
+            NocturneSettingsText.DrawText(e.Graphics, Text, Font, new Rectangle(left, 0, Width - left, Height),
+                Enabled ? NocturneTheme.Ink : NocturneTheme.Muted, TextFormatFlags.NoPrefix |
+                TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            if (Focused)
+                ControlPaint.DrawFocusRectangle(e.Graphics, new Rectangle(left - 2, 1, Width - left + 1, Height - 2));
         }
     }
 

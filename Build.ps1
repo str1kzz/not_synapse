@@ -30,6 +30,7 @@ $dischargeSource = Join-Path $PSScriptRoot 'HeadsetDischarge.cs'
 $overlaySource = Join-Path $PSScriptRoot 'Overlay.cs'
 $mouseSource = Join-Path $PSScriptRoot 'MouseCharge.cs'
 $settingsSource = Join-Path $PSScriptRoot 'OverlaySettings.cs'
+$startupSource = Join-Path $PSScriptRoot 'WindowsStartupRegistration.cs'
 $nocturneSource = Join-Path $PSScriptRoot 'NocturneMenu.cs'
 $settingsDialogSource = Join-Path $PSScriptRoot 'NocturneSettingsDialog.cs'
 $changelogSource = Join-Path $PSScriptRoot 'AppChangelog.cs'
@@ -39,6 +40,6 @@ $updateSources = 'AppUpdates.cs', 'UpdateInstaller.cs', 'NocturneUpdatePage.cs' 
     ForEach-Object { Join-Path $PSScriptRoot $_ }
 $icon = Join-Path $PSScriptRoot 'assets\not-synapse.ico'
 $releaseKey = Join-Path $PSScriptRoot 'assets\release-public-key.xml'
-& $compiler /nologo /target:winexe /optimize+ "/out:$executable" "/win32icon:$icon" "/resource:$releaseKey,release-public-key.xml" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll /r:System.Runtime.Serialization.dll $batterySource $historySource $equalizerSource $equalizerDialogSource $presetSource $autoOffSource $autoOffMenuSource $dischargeSource $overlaySource $mouseSource $settingsSource $nocturneSource $settingsDialogSource $changelogSource $headsetLinkVisualsSource $synapseCloserSource @audioSources @updateSources @lightingSources @lightingArgs
+& $compiler /nologo /target:winexe /optimize+ "/out:$executable" "/win32icon:$icon" "/resource:$releaseKey,release-public-key.xml" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll /r:System.Runtime.Serialization.dll $batterySource $historySource $equalizerSource $equalizerDialogSource $presetSource $autoOffSource $autoOffMenuSource $dischargeSource $overlaySource $mouseSource $settingsSource $startupSource $nocturneSource $settingsDialogSource $changelogSource $headsetLinkVisualsSource $synapseCloserSource @audioSources @updateSources @lightingSources @lightingArgs
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed with exit code $LASTEXITCODE" }
 Get-Item -LiteralPath $executable
