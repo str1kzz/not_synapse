@@ -58,6 +58,7 @@ namespace BarracudaOverlay
         private const int OverlayHeight = 68;
         private const float ReadingRightInset = 8.5f;
         private const float RuntimeGap = 5f;
+        private const int ChargingAnimationMs = 2400;
         private const int HotkeyMessage = 0x0312;
         private const int ChordMessage = 0x8001;
         private const int NcHitTestMessage = 0x0084;
@@ -73,6 +74,8 @@ namespace BarracudaOverlay
         private readonly CancellationTokenSource cancellation = new CancellationTokenSource();
         private readonly System.Windows.Forms.Timer headsetLinkTimer = new System.Windows.Forms.Timer { Interval = 16 };
         private readonly Stopwatch headsetLinkClock = new Stopwatch();
+        private readonly System.Windows.Forms.Timer chargingTimer = new System.Windows.Forms.Timer { Interval = 33 };
+        private readonly Stopwatch chargingClock = new Stopwatch();
         private readonly ContextMenuStrip menu = new ContextMenuStrip();
         private readonly ToolStripMenuItem visibilityItem;
         private readonly ToolStripMenuItem moveItem;
@@ -209,6 +212,7 @@ namespace BarracudaOverlay
                     headsetLinkTimer.Stop();
                 Invalidate();
             };
+            chargingTimer.Tick += delegate { Invalidate(); };
             Shown += delegate
             {
                 if (settings.OverlayHidden)
@@ -339,7 +343,11 @@ namespace BarracudaOverlay
                 return;
             }
 
+            float chargingProgress = (float)((chargingClock.ElapsedMilliseconds % ChargingAnimationMs) / (double)ChargingAnimationMs);
+            float chargingWave = (float)Math.Sin(Math.PI * chargingProgress);
             Color accent = device.DisplayColor;
+            if (reading.Charging)
+                accent = Color.FromArgb((int)Math.Round(255 * (0.76f + 0.24f * chargingWave)), accent);
             g.TranslateTransform(0, y);
             using (var pen = new Pen(accent, 1.55f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
             using (var fill = new SolidBrush(accent))
@@ -358,10 +366,8 @@ namespace BarracudaOverlay
                 }
                 if (reading.Charging)
                 {
-                    g.FillPolygon(fill, new[] {
-                        new PointF(39, 10), new PointF(35, 17), new PointF(38, 17),
-                        new PointF(37, 23), new PointF(42, 15), new PointF(39, 15)
-                    });
+                    DrawChargingFlow(g, glyph, chargingProgress);
+                    DrawChargingBolt(g, device.DisplayColor, chargingWave);
                 }
                 else if (reading.IsLastKnown)
                 {
@@ -401,6 +407,100 @@ namespace BarracudaOverlay
                 }
             }
             g.TranslateTransform(0, -y);
+        }
+
+        private static void DrawChargingFlow(Graphics graphics, DeviceGlyph glyph, float progress)
+        {
+            float travel = Math.Min(1f, progress / 0.88f);
+            float eased = travel * travel * (3f - 2f * travel);
+            float opacity = progress < 0.12f ? progress / 0.12f
+                : progress > 0.78f ? Math.Max(0f, (1f - progress) / 0.22f) : 1f;
+            if (opacity <= 0f)
+                return;
+
+            var band = new RectangleF(10, 28 - 39 * eased, 28, 8);
+            using (GraphicsPath clip = ChargingClip(glyph))
+            using (var brush = new LinearGradientBrush(band, Color.Empty, Color.Empty, LinearGradientMode.Vertical))
+            {
+                var blend = new ColorBlend {
+                    Positions = new[] { 0f, 0.5f, 1f },
+                    Colors = new[] {
+                        Color.FromArgb(0, Color.White),
+                        Color.FromArgb((int)Math.Round(220 * opacity), Color.White),
+                        Color.FromArgb(0, Color.White)
+                    }
+                };
+                brush.InterpolationColors = blend;
+                GraphicsState state = graphics.Save();
+                graphics.SetClip(clip, CombineMode.Intersect);
+                graphics.FillRectangle(brush, band);
+                graphics.Restore(state);
+            }
+        }
+
+        private static GraphicsPath ChargingClip(DeviceGlyph glyph)
+        {
+            var path = new GraphicsPath();
+            if (glyph == DeviceGlyph.Headset)
+            {
+                path.AddArc(13, 7, 22, 21, 180, 180);
+                path.StartFigure();
+                path.AddLine(13, 17, 13, 23);
+                path.StartFigure();
+                path.AddLine(35, 17, 35, 23);
+                using (var pen = new Pen(Color.Black, 1.8f))
+                    path.Widen(pen);
+                path.AddRectangle(new RectangleF(12, 16, 5, 11));
+                path.AddRectangle(new RectangleF(31, 16, 5, 11));
+                return path;
+            }
+
+            using (GraphicsPath body = RoundedRect(15, 23, 7.5f))
+            using (var offset = new Matrix(1, 0, 0, 1, 16.5f, 5))
+            {
+                body.Transform(offset);
+                path.AddPath(body, false);
+            }
+            path.StartFigure();
+            path.AddLine(24, 9, 24, 13);
+            using (var pen = new Pen(Color.Black, 1.8f))
+                path.Widen(pen);
+            return path;
+        }
+
+        private static void DrawChargingBolt(Graphics graphics, Color accent, float wave)
+        {
+            var points = new[] {
+                new PointF(42, 10), new PointF(38, 17), new PointF(41, 17),
+                new PointF(40, 23), new PointF(45, 15), new PointF(42, 15)
+            };
+            using (var glowPath = new GraphicsPath())
+            {
+                glowPath.AddEllipse(36, 8, 11, 17);
+                using (var glow = new PathGradientBrush(glowPath))
+                {
+                    glow.CenterColor = Color.FromArgb((int)Math.Round(55 * wave), accent);
+                    glow.SurroundColors = new[] { Color.FromArgb(0, accent) };
+                    graphics.FillPath(glow, glowPath);
+                }
+            }
+            using (var bolt = new SolidBrush(Color.FromArgb((int)Math.Round(255 * (0.65f + 0.35f * wave)), accent)))
+                graphics.FillPolygon(bolt, points);
+        }
+
+        private void UpdateChargingAnimation()
+        {
+            bool active = Visible && (headset.Status.Charging || mouse.Status.Charging) && !cancellation.IsCancellationRequested;
+            if (active && !chargingTimer.Enabled)
+            {
+                chargingClock.Restart();
+                chargingTimer.Start();
+            }
+            else if (!active && chargingTimer.Enabled)
+            {
+                chargingTimer.Stop();
+                chargingClock.Stop();
+            }
         }
 
         private void DrawHeadsetLink(Graphics g, bool disconnected)
@@ -570,6 +670,7 @@ namespace BarracudaOverlay
             }
 
             UpdateAccessibleDescription();
+            UpdateChargingAnimation();
             if (!moveMode)
                 PlaceOverlay();
             Invalidate();
@@ -918,6 +1019,7 @@ namespace BarracudaOverlay
 
         private async void StopReading(object sender, FormClosingEventArgs e)
         {
+            chargingTimer.Stop();
             if (canClose || mouseWatch == null)
                 return;
 
@@ -1284,6 +1386,7 @@ namespace BarracudaOverlay
             }
             visibilityItem.Text = VisibilityAction(!Visible);
             ShowPreferenceSaveProblem(SaveOverlayPreference(settings.WithPreferences(overlayHidden: !Visible)));
+            UpdateChargingAnimation();
         }
 
         private static string VisibilityAction(bool hidden)
@@ -1302,6 +1405,7 @@ namespace BarracudaOverlay
                 if (audioDialog != null)
                     audioDialog.Dispose();
                 headsetLinkTimer.Dispose();
+                chargingTimer.Dispose();
                 headset.Dispose();
                 mouse.Dispose();
                 sharedTray.Dispose();

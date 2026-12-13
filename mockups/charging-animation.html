@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Анимация зарядки наушников и мыши</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+      color: #172539;
+      background: #edf2f8;
+      --muted: #5b6b7f;
+      --line: #dbe4ee;
+      --panel: #fbfdff;
+      --blue: #81cbff;
+      --green: #75e6a9;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    button { font: inherit; }
+    main { max-width: 1080px; margin: auto; padding: 48px 28px 42px; }
+    .eyebrow { margin: 0 0 8px; color: #52708f; font-size: .75rem; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+    h1 { max-width: 760px; margin: 0; font-size: clamp(2rem, 5vw, 3.15rem); line-height: 1.08; letter-spacing: -.045em; }
+    .intro { max-width: 700px; margin: 14px 0 26px; color: var(--muted); font-size: 1.0625rem; }
+
+    .concept { overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 12px 35px #263d5510; }
+    .concept-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 19px 22px; border-bottom: 1px solid var(--line); }
+    .concept-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    h2 { margin: 0; font-size: 1.125rem; line-height: 1.3; }
+    .recommended { flex: none; padding: 3px 8px; color: #176543; background: #e2f7ec; border: 1px solid #bfe8d1; border-radius: 999px; font-size: .6875rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+    .cycle { flex: none; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(260px, .85fr); }
+    .preview-column { min-width: 0; padding: 16px; }
+    .desktop {
+      position: relative;
+      display: grid;
+      place-items: center;
+      min-height: 302px;
+      overflow: hidden;
+      background-color: #263648;
+      background-image: radial-gradient(circle at 78% 18%, #54718d30, transparent 34%), radial-gradient(circle, #9db7d02b 1px, transparent 1px);
+      background-size: auto, 14px 14px;
+      border: 1px solid #1e2d3d;
+      border-radius: 14px;
+    }
+    .desktop::before { content: ""; position: absolute; inset: 18px; border: 1px solid #b8cee312; border-radius: 9px; pointer-events: none; }
+    .large-preview { zoom: 3; }
+    .preview-label { position: absolute; left: 15px; bottom: 12px; color: #c1d1e0; font-size: .75rem; }
+    .live-dot { display: inline-block; width: 6px; height: 6px; margin-right: 6px; background: var(--green); border-radius: 50%; box-shadow: 0 0 8px #75e6a980; }
+    .actual { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 100px; margin-top: 12px; padding: 14px 16px; background: #f1f5fa; border: 1px solid var(--line); border-radius: 12px; }
+    .actual-copy strong { display: block; font-size: .875rem; }
+    .actual-copy span { display: block; margin-top: 2px; color: var(--muted); font-size: .75rem; }
+    .actual .overlay { flex: none; }
+
+    .controls { padding: 22px 20px; background: #f8faff; border-left: 1px solid var(--line); }
+    .control-group + .control-group { margin-top: 22px; }
+    .control-label { display: block; margin-bottom: 9px; color: #455a72; font-size: .75rem; font-weight: 700; letter-spacing: .025em; }
+    .effects { display: grid; gap: 7px; }
+    .effect, .state, .pause { border: 1px solid #ccd9e6; color: #253b52; background: #fff; cursor: pointer; }
+    .effect { display: grid; grid-template-columns: 30px 1fr; align-items: center; gap: 10px; width: 100%; min-height: 54px; padding: 8px 11px; text-align: left; border-radius: 10px; }
+    .effect:hover, .state:hover, .pause:hover { background: #f2f7fc; }
+    .effect[aria-pressed="true"] { border-color: #49739e; background: #edf5fc; box-shadow: inset 0 0 0 1px #49739e; }
+    .effect-icon { display: grid; place-items: center; width: 30px; height: 30px; color: #3477a9; background: #e4f1fa; border-radius: 8px; }
+    .effect-icon svg { width: 18px; height: 18px; }
+    .effect strong { display: block; font-size: .875rem; line-height: 1.2; }
+    .effect small { display: block; margin-top: 3px; color: var(--muted); font-size: .75rem; line-height: 1.25; }
+    .states { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .state { min-height: 37px; padding: 6px 8px; border-radius: 8px; font-size: .8125rem; }
+    .state[aria-pressed="true"] { color: #fff; background: #234f77; border-color: #234f77; }
+    .pause { width: 100%; min-height: 38px; margin-top: 20px; border-radius: 8px; font-size: .8125rem; }
+    :is(.effect, .state, .pause):focus-visible { outline: 2px solid #2e69ad; outline-offset: 3px; }
+    .status { min-height: 38px; margin: 10px 0 0; color: var(--muted); font-size: .75rem; }
+
+    .overlay {
+      --headset-color: var(--blue);
+      --mouse-color: var(--green);
+      position: relative;
+      display: block;
+      width: 103px;
+      height: 68px;
+      flex: none;
+      overflow: hidden;
+      color: #f0f4f9;
+      background: rgb(21 26 34 / 96%);
+      border: 1px solid #3e4855;
+      border-radius: 8px;
+      box-shadow: 0 5px 16px #0005;
+      font-family: "Segoe UI Semibold", "Segoe UI", sans-serif;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+    }
+    .overlay::after { content: ""; position: absolute; top: 33px; left: 11px; right: 11px; height: 1px; background: #3e4855; }
+    .device { position: absolute; left: 0; top: 0; display: block; width: 48px; height: 34px; color: var(--headset-color); }
+    .mouse-device { top: 34px; color: var(--mouse-color); }
+    .device-icon { position: absolute; display: block; overflow: visible; }
+    .headset-device .device-icon { left: 12px; top: 6px; width: 24px; height: 22px; }
+    .mouse-device .device-icon { left: 15.5px; top: 4px; width: 18px; height: 26px; }
+    .icon-base { color: inherit; }
+    .energy-band { fill: url(#energy-gradient); opacity: 0; }
+    .bolt { position: absolute; left: 38px; top: 9px; display: block; width: 7px; height: 14px; color: inherit; background: currentColor; clip-path: polygon(57% 0, 0 54%, 43% 54%, 29% 100%, 100% 38%, 57% 38%); }
+    .device[data-charging="false"] .bolt { display: none; }
+    .reading { position: absolute; right: 8px; width: 53px; height: 34px; margin: 0; font-size: 18px; line-height: 32px; text-align: right; }
+    .headset-reading { top: 0; }
+    .mouse-reading { top: 34px; }
+
+    .overlay[data-effect="flow"] .device[data-charging="true"] .device-icon { animation: device-flow-breathe 2.4s ease-in-out infinite; }
+    .overlay[data-effect="flow"] .device[data-charging="true"] .energy-band { animation: energy-flow 2.4s ease-in-out infinite; }
+    .overlay[data-effect="flow"] .device[data-charging="true"] .bolt { animation: bolt-flow 2.4s ease-in-out infinite; }
+    .overlay[data-effect="breathe"] .device[data-charging="true"] .device-icon { animation: device-breathe 2.4s ease-in-out infinite; }
+    .overlay[data-effect="breathe"] .device[data-charging="true"] .bolt,
+    .overlay[data-effect="bolt"] .device[data-charging="true"] .bolt { animation: bolt-breathe 2.4s ease-in-out infinite; }
+    .overlay[data-effect="bolt"] .energy-band,
+    .overlay[data-effect="breathe"] .energy-band { display: none; }
+    .overlay.is-paused *, .overlay.is-paused *::before, .overlay.is-paused *::after { animation-play-state: paused !important; }
+
+    @keyframes energy-flow {
+      0% { transform: translateY(27px); opacity: 0; }
+      18% { opacity: .9; }
+      68% { opacity: .9; }
+      88%, 100% { transform: translateY(-9px); opacity: 0; }
+    }
+    @keyframes bolt-flow {
+      0%, 12%, 90%, 100% { opacity: .65; filter: drop-shadow(0 0 0 transparent); }
+      48% { opacity: 1; filter: drop-shadow(0 0 2.5px currentColor); }
+    }
+    @keyframes device-flow-breathe {
+      0%, 100% { opacity: .76; filter: drop-shadow(0 0 0 transparent); }
+      50% { opacity: 1; filter: drop-shadow(0 0 1.5px currentColor); }
+    }
+    @keyframes device-breathe {
+      0%, 100% { opacity: .58; filter: drop-shadow(0 0 0 transparent); }
+      50% { opacity: 1; filter: drop-shadow(0 0 2px currentColor); }
+    }
+    @keyframes bolt-breathe {
+      0%, 100% { opacity: .5; filter: drop-shadow(0 0 0 transparent); }
+      50% { opacity: 1; filter: drop-shadow(0 0 3px currentColor); }
+    }
+
+    .principles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+    .principle { padding: 17px 18px; background: #f8fbff; border: 1px solid var(--line); border-radius: 14px; }
+    .principle-number { color: #6c89a5; font-size: .6875rem; font-weight: 700; letter-spacing: .1em; }
+    .principle h3 { margin: 6px 0 5px; font-size: .9375rem; }
+    .principle p { margin: 0; color: var(--muted); font-size: .8125rem; }
+    .footnote { margin: 17px 2px 0; color: var(--muted); font-size: .75rem; }
+
+    @media (max-width: 790px) {
+      main { padding: 32px 18px; }
+      .workspace { grid-template-columns: 1fr; }
+      .controls { border-top: 1px solid var(--line); border-left: 0; }
+      .effects { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .effect { grid-template-columns: 1fr; align-content: start; }
+      .effect-icon { display: none; }
+      .states { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .pause { max-width: 220px; }
+      .principles { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 520px) {
+      main { padding: 26px 12px; }
+      h1 { font-size: 2rem; }
+      .intro { font-size: .9375rem; }
+      .concept-head { align-items: flex-start; padding: 15px; }
+      .cycle { display: none; }
+      .concept-title { align-items: flex-start; flex-direction: column; gap: 7px; }
+      .preview-column { padding: 10px; }
+      .desktop { min-height: 245px; }
+      .large-preview { zoom: 2.25; }
+      .actual { padding: 12px; }
+      .actual-copy span { max-width: 130px; }
+      .controls { padding: 18px 14px; }
+      .effects { grid-template-columns: 1fr; }
+      .effect { grid-template-columns: 1fr; }
+      .effect small { margin-top: 2px; }
+      .states { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (pointer: coarse) {
+      .state, .pause { min-height: 44px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .overlay * { animation: none !important; }
+      .energy-band { display: none; }
+      .device[data-charging="true"] .bolt { opacity: 1; filter: none; }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden">
+    <defs>
+      <linearGradient id="energy-gradient" x1="0" y1="1" x2="0" y2="0">
+        <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+        <stop offset=".45" stop-color="#fff" stop-opacity=".95"/>
+        <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+      </linearGradient>
+      <g id="headset-art">
+        <path d="M2.5 12V10a9.5 9.5 0 0 1 19 0v2" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/>
+        <rect x="1" y="10" width="5" height="11" rx="1.5" fill="currentColor"/>
+        <rect x="18" y="10" width="5" height="11" rx="1.5" fill="currentColor"/>
+      </g>
+      <g id="mouse-art">
+        <rect x="1" y="1" width="16" height="24" rx="8" fill="none" stroke="currentColor" stroke-width="1.55"/>
+        <path d="M9 4v5" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/>
+      </g>
+      <mask id="headset-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="22">
+        <use href="#headset-art" color="#fff"/>
+      </mask>
+      <mask id="mouse-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="18" height="26">
+        <use href="#mouse-art" color="#fff"/>
+      </mask>
+    </defs>
+  </svg>
+
+  <main>
+    <header>
+      <p class="eyebrow">Nocturne · концепт оверлея</p>
+      <h1>Зарядка, которую видно с первого взгляда</h1>
+      <p class="intro">Спокойная анимация в текущей панели 103 × 68 px. Устройство остаётся узнаваемым, процент не двигается, а состояние зарядки считывается даже на небольшом экране.</p>
+    </header>
+
+    <section class="concept" aria-labelledby="concept-title">
+      <div class="concept-head">
+        <div class="concept-title">
+          <h2 id="concept-title">Дыхание + поток</h2>
+          <span class="recommended">Рекомендую</span>
+        </div>
+        <span class="cycle">Один цикл · 2,4 с</span>
+      </div>
+
+      <div class="workspace">
+        <div class="preview-column">
+          <div class="desktop">
+            <div class="large-preview" id="large-preview"></div>
+            <span class="preview-label"><span class="live-dot"></span><span id="preview-caption">Оба устройства заряжаются · масштаб 3:1</span></span>
+          </div>
+          <div class="actual">
+            <div class="actual-copy">
+              <strong>Реальный размер</strong>
+              <span>Без изменения компоновки панели</span>
+            </div>
+            <div id="actual-preview"></div>
+          </div>
+        </div>
+
+        <aside class="controls" aria-label="Настройки макета">
+          <div class="control-group">
+            <span class="control-label">Характер анимации</span>
+            <div class="effects" role="group" aria-label="Вариант анимации">
+              <button class="effect" type="button" data-effect="flow" aria-pressed="true">
+                <span class="effect-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 16c4-7 10-7 14-8M5 20c4-7 10-7 14-8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
+                <span><strong>Дыхание + поток</strong><small>Блик и мягкая яркость</small></span>
+              </button>
+              <button class="effect" type="button" data-effect="breathe" aria-pressed="false">
+                <span class="effect-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".55"/></svg></span>
+                <span><strong>Дыхание</strong><small>Мягко меняется яркость</small></span>
+              </button>
+              <button class="effect" type="button" data-effect="bolt" aria-pressed="false">
+                <span class="effect-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 2 5 14h6l-1 8 9-13h-6z" fill="currentColor"/></svg></span>
+                <span><strong>Только молния</strong><small>Самый сдержанный вариант</small></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Кто подключён к зарядке</span>
+            <div class="states" role="group" aria-label="Состояние устройств">
+              <button class="state" type="button" data-state="both" aria-pressed="true">Оба</button>
+              <button class="state" type="button" data-state="headset" aria-pressed="false">Наушники</button>
+              <button class="state" type="button" data-state="mouse" aria-pressed="false">Мышь</button>
+              <button class="state" type="button" data-state="none" aria-pressed="false">Никто</button>
+            </div>
+          </div>
+
+          <button class="pause" id="pause" type="button" aria-pressed="false">Приостановить анимацию</button>
+          <p class="status" id="status" role="status">Наушники 68% и мышь 42% заряжаются.</p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="principles" aria-label="Принципы анимации">
+      <article class="principle">
+        <span class="principle-number">01</span>
+        <h3>Цифры остаются на месте</h3>
+        <p>Меняется только свечение значка. Процент не пульсирует и не имитирует рост заряда.</p>
+      </article>
+      <article class="principle">
+        <span class="principle-number">02</span>
+        <h3>Каждое устройство отдельно</h3>
+        <p>Анимация появляется только в строке устройства, которое получило подтверждённый статус зарядки.</p>
+      </article>
+      <article class="principle">
+        <span class="principle-number">03</span>
+        <h3>Спокойный ритм</h3>
+        <p>Один плавный цикл за 2,4 секунды. При отключении анимаций остаётся привычная статичная молния.</p>
+      </article>
+    </section>
+    <p class="footnote">Движение блика обозначает процесс зарядки и не показывает текущий процент. Макет учитывает системную настройку уменьшения движения.</p>
+  </main>
+
+  <template id="overlay-template">
+    <span class="overlay" data-effect="flow" role="img">
+      <span class="device headset-device" data-charging="true">
+        <svg class="device-icon" viewBox="0 0 24 22" aria-hidden="true">
+          <use class="icon-base" href="#headset-art"/>
+          <rect class="energy-band" x="0" y="-4" width="24" height="8" mask="url(#headset-mask)"/>
+        </svg>
+        <span class="bolt"></span>
+      </span>
+      <span class="reading headset-reading">68%</span>
+      <span class="device mouse-device" data-charging="true">
+        <svg class="device-icon" viewBox="0 0 18 26" aria-hidden="true">
+          <use class="icon-base" href="#mouse-art"/>
+          <rect class="energy-band" x="0" y="-4" width="18" height="8" mask="url(#mouse-mask)"/>
+        </svg>
+        <span class="bolt"></span>
+      </span>
+      <span class="reading mouse-reading">42%</span>
+    </span>
+  </template>
+
+  <script>
+    const template = document.getElementById('overlay-template');
+    const effectButtons = [...document.querySelectorAll('.effect')];
+    const stateButtons = [...document.querySelectorAll('.state')];
+    const pauseButton = document.getElementById('pause');
+    const caption = document.getElementById('preview-caption');
+    const status = document.getElementById('status');
+    const effectNames = { flow: 'Дыхание + поток', breathe: 'Дыхание', bolt: 'Только молния' };
+    const stateNames = { both: 'Оба устройства заряжаются', headset: 'Наушники заряжаются', mouse: 'Мышь заряжается', none: 'Зарядка отключена' };
+    const statusNames = {
+      both: 'Наушники 68% и мышь 42% заряжаются.',
+      headset: 'Наушники 68% заряжаются. Мышь 42%, работает от батареи.',
+      mouse: 'Наушники 68%, работают от батареи. Мышь 42% заряжается.',
+      none: 'Наушники 68% и мышь 42% работают от батареи.'
+    };
+    let activeEffect = 'flow';
+    let activeState = 'both';
+    let paused = false;
+
+    function addOverlay(container) {
+      const overlay = template.content.firstElementChild.cloneNode(true);
+      container.append(overlay);
+      return overlay;
+    }
+
+    const overlays = [
+      addOverlay(document.getElementById('large-preview')),
+      addOverlay(document.getElementById('actual-preview'))
+    ];
+
+    function render() {
+      for (const overlay of overlays) {
+        overlay.dataset.effect = activeEffect;
+        overlay.classList.toggle('is-paused', paused);
+        overlay.querySelector('.headset-device').dataset.charging = activeState === 'both' || activeState === 'headset';
+        overlay.querySelector('.mouse-device').dataset.charging = activeState === 'both' || activeState === 'mouse';
+        overlay.setAttribute('aria-label', statusNames[activeState] + ' Анимация: ' + effectNames[activeEffect] + '.');
+      }
+      document.getElementById('concept-title').textContent = effectNames[activeEffect];
+      caption.textContent = stateNames[activeState] + ' · масштаб ' + (window.matchMedia('(max-width: 520px)').matches ? '2,25:1' : '3:1');
+      status.textContent = statusNames[activeState];
+      pauseButton.textContent = paused ? 'Продолжить анимацию' : 'Приостановить анимацию';
+      pauseButton.setAttribute('aria-pressed', paused);
+    }
+
+    for (const button of effectButtons) {
+      button.addEventListener('click', () => {
+        activeEffect = button.dataset.effect;
+        for (const item of effectButtons) item.setAttribute('aria-pressed', item === button);
+        document.querySelector('.recommended').hidden = activeEffect !== 'flow';
+        render();
+      });
+    }
+
+    for (const button of stateButtons) {
+      button.addEventListener('click', () => {
+        activeState = button.dataset.state;
+        for (const item of stateButtons) item.setAttribute('aria-pressed', item === button);
+        render();
+      });
+    }
+
+    pauseButton.addEventListener('click', () => {
+      paused = !paused;
+      render();
+    });
+
+    window.matchMedia('(max-width: 520px)').addEventListener('change', render);
+    render();
+  </script>
+</body>
+</html>
