@@ -29,10 +29,18 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.19.0";
+        internal const string CurrentVersion = "0.19.1";
         internal const string CurrentDate = "13.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Подсветка Barracuda X Chroma",
+            new AppRelease(CurrentVersion, CurrentDate, "Профили Chroma и списки настроек",
+                "Переработан редактор профилей подсветки, а все выпадающие списки настроек получили единое оформление Nocturne.",
+                new[] {
+                    "Полные строки слоёв показывают эффект, зоны и приоритет, а выбранный слой открывается в отдельном редакторе.",
+                    "Скруглённые выпадающие списки с галочкой выбора, прокруткой и управлением с клавиатуры."
+                }, new[] {
+                    "Цвета и параметры слоя разнесены по строкам, действия с профилем и порядком слоёв стали понятнее."
+                }),
+            new AppRelease("0.19.0", "13.12.2026", "Подсветка Barracuda X Chroma",
                 "Новая вкладка «Подсветка» управляет яркостью, цветом и эффектами Barracuda X Chroma через USB-приёмник.",
                 new[] {
                     "Включение и яркость колец, предпросмотр шести зон и восемь быстрых эффектов.",

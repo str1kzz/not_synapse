@@ -24,14 +24,17 @@ namespace BarracudaOverlay
         private readonly Panel quick = new Panel { BackColor = Color.Transparent };
         private readonly Panel profiles = new Panel { BackColor = Color.Transparent };
         private readonly Panel parameters = new Panel { BackColor = Color.Transparent };
-        private readonly NocturneSettingsComboBox profile, layers, layerEffect, owner, idle;
+        private readonly Panel layerList = new Panel { BackColor = Color.Transparent };
+        private readonly NocturneSettingsCard layerEditor = new NocturneSettingsCard { Dark = true };
+        private readonly NocturneSettingsComboBox profile, layerEffect, owner, idle;
         private readonly NocturneMuteSwitch power, screenOff;
         private readonly NocturneAudioSlider brightness;
         private readonly Label deviceStatus;
         private readonly Label deviceName;
         private readonly NocturneDialogButton quickMode, profileMode, pause;
         private readonly NocturneDialogButton openIntegration;
-        private readonly NocturneDialogButton deleteProfile, deleteLayer, layerUp, layerDown;
+        private readonly NocturneDialogButton deleteProfile, deleteLayer, layerUp, layerDown, allZones;
+        private readonly Label layerPosition, layerEditorTitle, zoneSummary;
         private readonly NocturneSettingsCard effectCard, automatic, integration;
         private readonly NocturneDialogButton[] effects = new NocturneDialogButton[8], zones = new NocturneDialogButton[6];
         private readonly TextBox profileName;
@@ -98,7 +101,10 @@ namespace BarracudaOverlay
                     });
             }
 
-            profile = ComboAt(profiles, "Сохранённые профили", new Rectangle(0, 1, 142, 25));
+            LabelAt(profiles, "Профиль", new Rectangle(0, 0, 100, 24), Title);
+            LabelAt(profiles, "Выберите сохранённый или создайте новый", new Rectangle(100, 2, 314, 22), Body, true)
+                .TextAlign = ContentAlignment.MiddleRight;
+            profile = ComboAt(profiles, "Сохранённые профили", new Rectangle(0, 28, 270, 27));
             profile.SelectedIndexChanged += delegate
             {
                 if (updating || profile.SelectedIndex < 0) return;
@@ -106,8 +112,9 @@ namespace BarracudaOverlay
                 layerIndex = 0;
                 Edit(true);
             };
+            LabelAt(profiles, "Название", new Rectangle(0, 65, 80, 25), Body);
             profileName = new TextBox {
-                Bounds = new Rectangle(148, 1, 142, 25), BackColor = Inset, ForeColor = NocturneTheme.Ink,
+                Bounds = new Rectangle(90, 63, 324, 27), BackColor = Inset, ForeColor = NocturneTheme.Ink,
                 Font = Body, MaxLength = 24, AccessibleName = "Название профиля"
             };
             profileName.TextChanged += delegate
@@ -118,17 +125,27 @@ namespace BarracudaOverlay
             };
             profileName.Leave += delegate { if (draft.Profile >= 0) RefreshEditors(); };
             profiles.Controls.Add(profileName);
-            ButtonAt(profiles, "+ Профиль", new Rectangle(296, 0, 76, 26), AddProfile);
-            deleteProfile = ButtonAt(profiles, "×", new Rectangle(376, 0, 43, 26), RemoveProfile);
-            deleteProfile.AccessibleName = "Удалить профиль";
-            layers = ComboAt(profiles, "Слои профиля", new Rectangle(0, 34, 142, 25));
-            layers.SelectedIndexChanged += delegate
-            {
-                if (updating || layers.SelectedIndex < 0) return;
-                layerIndex = layers.SelectedIndex;
-                RefreshEditors();
-            };
-            layerEffect = ComboAt(profiles, "Эффект слоя", new Rectangle(148, 34, 142, 25));
+            ButtonAt(profiles, "+ Создать", new Rectangle(278, 28, 100, 27), AddProfile);
+            deleteProfile = ButtonAt(profiles, "×", new Rectangle(386, 28, 28, 27), RemoveProfile);
+            deleteProfile.AccessibleName = "Удалить текущий профиль";
+            LabelAt(profiles, "Слои профиля", new Rectangle(0, 103, 170, 24), Title);
+            LabelAt(profiles, "Нажмите на слой, чтобы настроить его", new Rectangle(0, 128, 270, 20), Body, true);
+            ButtonAt(profiles, "+ Добавить слой", new Rectangle(278, 102, 136, 27), AddLayer);
+            layerList.Bounds = new Rectangle(0, 153, 424, 0);
+            profiles.Controls.Add(layerList);
+
+            layerEditor.Bounds = new Rectangle(0, 153, 424, 200);
+            profiles.Controls.Add(layerEditor);
+            layerPosition = LabelAt(layerEditor, "Верхний слой", new Rectangle(12, 6, 180, 17), Body, true);
+            layerEditorTitle = LabelAt(layerEditor, "1. Дыхание", new Rectangle(12, 24, 250, 25), Title);
+            layerUp = ButtonAt(layerEditor, "↑", new Rectangle(302, 12, 30, 27), () => MoveLayer(-1));
+            layerDown = ButtonAt(layerEditor, "↓", new Rectangle(340, 12, 30, 27), () => MoveLayer(1));
+            deleteLayer = ButtonAt(layerEditor, "×", new Rectangle(378, 12, 34, 27), RemoveLayer);
+            layerUp.AccessibleName = "Поднять слой";
+            layerDown.AccessibleName = "Опустить слой";
+            deleteLayer.AccessibleName = "Удалить слой";
+            LabelAt(layerEditor, "Эффект слоя", new Rectangle(12, 57, 100, 25), Body);
+            layerEffect = ComboAt(layerEditor, "Эффект слоя", new Rectangle(112, 55, 300, 27));
             layerEffect.Items.AddRange(LightingPatterns.Names);
             layerEffect.SelectedIndexChanged += delegate
             {
@@ -136,23 +153,19 @@ namespace BarracudaOverlay
                 ActiveLayer.Effect = (LightingEffect)layerEffect.SelectedIndex;
                 Edit(true);
             };
-            ButtonAt(profiles, "+ Слой", new Rectangle(296, 33, 76, 26), AddLayer);
-            deleteLayer = ButtonAt(profiles, "×", new Rectangle(376, 33, 43, 26), RemoveLayer);
-            deleteLayer.AccessibleName = "Удалить слой";
+            LabelAt(layerEditor, "Зоны на кольце · обе чашки", new Rectangle(12, 91, 280, 22), Body);
+            allZones = ButtonAt(layerEditor, "Выбрать все", new Rectangle(300, 88, 112, 27), ToggleAllZones);
             for (int i = 0; i < zones.Length; i++)
             {
                 int zone = i;
-                zones[i] = ButtonAt(profiles, (i + 1).ToString(), new Rectangle(i * 35, 70, 31, 26), () =>
+                zones[i] = ButtonAt(layerEditor, (i + 1).ToString(), new Rectangle(12 + i * 67, 119, 61, 27), () =>
                 {
                     ActiveLayer.Zones ^= 1 << zone;
                     Edit(true);
                 });
                 zones[i].AccessibleName = "Зона " + (i + 1);
             }
-            layerUp = ButtonAt(profiles, "↑", new Rectangle(280, 70, 50, 26), () => MoveLayer(-1));
-            layerDown = ButtonAt(profiles, "↓", new Rectangle(338, 70, 50, 26), () => MoveLayer(1));
-            layerUp.AccessibleName = "Поднять слой";
-            layerDown.AccessibleName = "Опустить слой";
+            zoneSummary = LabelAt(layerEditor, "Выбрано 6 из 6 зон", new Rectangle(12, 151, 260, 20), Body, true);
             effectCard.Controls.Add(parameters);
 
             automatic = AddCard(24, 555, 444, 82);
@@ -300,6 +313,41 @@ namespace BarracudaOverlay
             Edit(true);
         }
 
+        private void ToggleAllZones()
+        {
+            ActiveLayer.Zones = ActiveLayer.Zones == 63 ? 0 : 63;
+            Edit(true);
+        }
+
+        private void RebuildLayerList()
+        {
+            foreach (Control old in layerList.Controls.Cast<Control>().ToArray()) old.Dispose();
+            for (int i = 0; i < CurrentProfile.Layers.Length; i++)
+            {
+                int index = i;
+                LightingLayer layer = CurrentProfile.Layers[i];
+                var row = new LightingLayerRow {
+                    Number = i + 1,
+                    Text = LightingPatterns.Names[(int)layer.Effect],
+                    ZoneCount = CountZones(layer),
+                    Position = i == 0 ? "Верхний" : "Нижний",
+                    Selected = i == layerIndex,
+                    Bounds = new Rectangle(0, i * 58, 424, 52)
+                };
+                row.Click += delegate { layerIndex = index; RefreshEditors(); };
+                layerList.Controls.Add(row);
+            }
+            layerList.Height = CurrentProfile.Layers.Length * 58 - 6;
+            layerEditor.Top = layerList.Bottom + 12;
+        }
+
+        private static int CountZones(LightingLayer layer)
+        {
+            int count = 0;
+            for (int i = 0; i < 6; i++) if ((layer.Zones & (1 << i)) != 0) count++;
+            return count;
+        }
+
         private void RefreshEditors()
         {
             updating = true;
@@ -316,10 +364,13 @@ namespace BarracudaOverlay
                 {
                     Fill(profile, draft.Profiles.Select(item => String.IsNullOrWhiteSpace(item.Name) ? "Мой профиль" : item.Name), draft.Profile);
                     profileName.Text = CurrentProfile.Name;
-                    Fill(layers, CurrentProfile.Layers.Select((item, index) =>
-                        (index + 1) + ". " + LightingPatterns.Names[(int)item.Effect]), layerIndex);
+                    layerPosition.Text = layerIndex == 0 ? "Верхний слой" : "Слой " + (layerIndex + 1);
+                    layerEditorTitle.Text = (layerIndex + 1) + ". " + LightingPatterns.Names[(int)ActiveLayer.Effect];
                     layerEffect.SelectedIndex = (int)ActiveLayer.Effect;
                     for (int i = 0; i < zones.Length; i++) Pressed(zones[i], (ActiveLayer.Zones & (1 << i)) != 0);
+                    zoneSummary.Text = "Выбрано " + CountZones(ActiveLayer) + " из 6 зон";
+                    allZones.Text = ActiveLayer.Zones == 63 ? "Снять выбор" : "Выбрать все";
+                    RebuildLayerList();
                     deleteProfile.Enabled = true;
                     deleteLayer.Enabled = CurrentProfile.Layers.Length > 1;
                     layerUp.Enabled = layerIndex > 0;
@@ -348,7 +399,9 @@ namespace BarracudaOverlay
         private void RebuildParameters(bool advanced)
         {
             foreach (Control old in parameters.Controls.Cast<Control>().ToArray()) old.Dispose();
-            parameters.Bounds = new Rectangle(12, advanced ? 156 : 122, 419, advanced ? 104 : 143);
+            if (advanced) layerEditor.Controls.Add(parameters);
+            else effectCard.Controls.Add(parameters);
+            parameters.Bounds = new Rectangle(12, advanced ? 176 : 122, advanced ? 400 : 419, advanced ? 104 : 143);
             LightingLayer active = ActiveLayer;
             int row = 0;
             if (active.Effect == LightingEffect.Static || active.Effect == LightingEffect.Wave)
@@ -360,8 +413,8 @@ namespace BarracudaOverlay
                 if (active.Colors > 0)
                 {
                     AddColor(active, false, row);
-                    if (active.Colors > 1) AddColor(active, true, row);
-                    row++;
+                    if (active.Colors > 1) AddColor(active, true, advanced ? row + 1 : row);
+                    row += advanced ? 2 : 1;
                 }
                 if (active.Effect == LightingEffect.Starlight)
                     AddChoice("Длительность", new[] { "Короткая", "Средняя", "Длинная" }, active.Duration - 1, row++,
@@ -386,7 +439,13 @@ namespace BarracudaOverlay
                 LabelAt(parameters, active.Effect == LightingEffect.Fire ? "Мерцание тёплых цветов." : "Плавная смена цветов.",
                     new Rectangle(5, 0, 405, 28), Body, true);
             parameters.Height = Math.Max(row, 1) * 32;
-            effectCard.Height = parameters.Bottom + 9;
+            if (advanced)
+            {
+                layerEditor.Height = parameters.Bottom + 12;
+                profiles.Height = layerEditor.Bottom;
+                effectCard.Height = profiles.Bottom + 10;
+            }
+            else effectCard.Height = parameters.Bottom + 9;
             automatic.Top = effectCard.Bottom + 12;
             integration.Top = automatic.Bottom + 12;
             scroll.AutoScrollMinSize = new Size(0, 270 + effectCard.Height + automatic.Height + integration.Height + 46);
@@ -395,17 +454,18 @@ namespace BarracudaOverlay
         private void AddChoice(string title, string[] values, int index, int row, Action<int> setter)
         {
             LabelAt(parameters, title, new Rectangle(5, row * 32, 132, 28), Body);
-            var combo = ComboAt(parameters, title, new Rectangle(140, row * 32, 268, 27));
+            var combo = ComboAt(parameters, title, new Rectangle(140, row * 32, parameters.Width - 148, 27));
             Fill(combo, values, index);
             combo.SelectedIndexChanged += delegate { if (!updating && combo.SelectedIndex >= 0) setter(combo.SelectedIndex); };
         }
 
         private void AddColor(LightingLayer active, bool second, int row)
         {
-            int y = row * 32, x = second ? 213 : 5;
-            string label = second ? "Цвет 2" : "Цвет";
+            bool advanced = draft.Profile >= 0;
+            int y = row * 32, x = second && !advanced ? 213 : 5;
+            string label = second ? "Цвет 2" : active.Colors > 1 ? "Цвет 1" : "Цвет";
             int value = second ? active.Second : active.Color;
-            var button = ButtonAt(parameters, label + "  #" + value.ToString("X6"), new Rectangle(x + 24, y, 169, 27), () =>
+            var button = ButtonAt(parameters, label + "  #" + value.ToString("X6"), new Rectangle(x + 24, y, advanced ? 260 : 169, 27), () =>
             {
                 using (var picker = new ColorDialog { Color = Color.FromArgb(unchecked((int)0xFF000000) | value), FullOpen = true })
                 {
@@ -521,6 +581,98 @@ namespace BarracudaOverlay
         {
             if (disposing) timer.Dispose();
             base.Dispose(disposing);
+        }
+    }
+
+    internal sealed class LightingLayerRow : Control
+    {
+        private static readonly Font RowTitle = new Font("Segoe UI Semibold", 14, GraphicsUnit.Pixel);
+        private static readonly Font RowBody = new Font("Segoe UI", 13, GraphicsUnit.Pixel);
+        private int zoneCount;
+        private bool selected;
+        private string position;
+
+        internal int Number { get; set; }
+        internal string Position
+        {
+            get { return position; }
+            set { position = value; UpdateAccessibleName(); Invalidate(); }
+        }
+        internal int ZoneCount
+        {
+            get { return zoneCount; }
+            set { zoneCount = value; UpdateAccessibleName(); Invalidate(); }
+        }
+        internal bool Selected
+        {
+            get { return selected; }
+            set { selected = value; Invalidate(); }
+        }
+
+        public LightingLayerRow()
+        {
+            Number = 1;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+            BackColor = Color.FromArgb(28, 33, 39);
+            AccessibleRole = AccessibleRole.ListItem;
+            Cursor = Cursors.Hand;
+        }
+
+        protected override void OnTextChanged(EventArgs e)
+        {
+            base.OnTextChanged(e);
+            UpdateAccessibleName();
+        }
+
+        private void UpdateAccessibleName()
+        {
+            AccessibleName = "Слой " + Number + ": " + Text + ", " + zoneCount + " из 6 зон, " + position;
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button == MouseButtons.Left) Focus();
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.KeyCode != Keys.Enter && e.KeyCode != Keys.Space) return;
+            e.Handled = e.SuppressKeyPress = true;
+            OnClick(EventArgs.Empty);
+        }
+
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(BackColor);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
+            using (var fill = new SolidBrush(Selected ? Color.FromArgb(42, 55, 40) : Color.FromArgb(26, 33, 41)))
+                NocturneTheme.FillRounded(e.Graphics, fill, bounds, 8);
+            using (var border = new Pen(Selected ? Color.FromArgb(113, 143, 88) : Focused ?
+                Color.FromArgb(113, 128, 145) : Color.FromArgb(53, 64, 76)))
+                NocturneTheme.DrawRounded(e.Graphics, border, bounds, 8);
+            var order = new RectangleF(10, (Height - 25) / 2f, 25, 25);
+            using (var fill = new SolidBrush(Selected ? Color.FromArgb(39, 65, 36) : Color.FromArgb(36, 44, 54)))
+                NocturneTheme.FillRounded(e.Graphics, fill, order, 6);
+            NocturneSettingsText.DrawText(e.Graphics, Number.ToString(), RowBody,
+                new Rectangle(10, order.Y > 0 ? (int)order.Y : 0, 25, 25),
+                Selected ? Color.FromArgb(223, 244, 206) : Color.FromArgb(164, 176, 188),
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+            NocturneSettingsText.DrawText(e.Graphics, Text, RowTitle, new Rectangle(47, 5, Width - 170, 23),
+                Selected ? Color.FromArgb(227, 244, 213) : NocturneTheme.Ink,
+                TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            NocturneSettingsText.DrawText(e.Graphics, zoneCount + " из 6 зон", RowBody,
+                new Rectangle(47, 27, Width - 170, 20), NocturneTheme.Muted,
+                TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+            NocturneSettingsText.DrawText(e.Graphics, position ?? "", RowBody,
+                new Rectangle(Width - 100, 0, 88, Height), Selected ? Color.FromArgb(217, 239, 202) : NocturneTheme.Muted,
+                TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right | TextFormatFlags.EndEllipsis);
         }
     }
 

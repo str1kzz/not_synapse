@@ -1469,6 +1469,7 @@ namespace BarracudaOverlay
     internal sealed class NocturneSettingsComboBox : ComboBox
     {
         private const int WmPaint = 0x000F;
+        private ToolStripDropDownMenu optionsMenu;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct PaintStruct
@@ -1499,6 +1500,109 @@ namespace BarracudaOverlay
             ItemHeight = 34;
             IntegralHeight = false;
             DropDownHeight = 82;
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left && Enabled)
+            {
+                Focus();
+                if (optionsMenu == null) ShowOptions();
+                else CloseOptions();
+                return;
+            }
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.F4 || (e.Alt && (e.KeyCode == Keys.Down || e.KeyCode == Keys.Up)))
+            {
+                e.Handled = e.SuppressKeyPress = true;
+                if (optionsMenu == null) ShowOptions();
+                else CloseOptions();
+                return;
+            }
+            base.OnKeyDown(e);
+        }
+
+        protected override void OnDropDown(EventArgs e)
+        {
+            base.OnDropDown(e);
+            if (!IsHandleCreated) return;
+            BeginInvoke(new Action(() =>
+            {
+                base.DroppedDown = false;
+                ShowOptions();
+            }));
+        }
+
+        private void ShowOptions()
+        {
+            if (optionsMenu != null || !Enabled || Items.Count == 0 || !Visible) return;
+            var popup = new ToolStripDropDownMenu { CanOverflow = true };
+            for (int i = 0; i < Items.Count; i++)
+            {
+                var item = new ToolStripMenuItem(Items[i].ToString()) { Checked = i == SelectedIndex, Tag = i };
+                item.Click += OptionSelected;
+                popup.Items.Add(item);
+            }
+            NocturneMenuRenderer.StyleDropDown(popup, Math.Max(80, Width - 12));
+            foreach (ToolStripItem item in popup.Items) item.Size = new Size(item.Width, 34);
+            popup.MinimumSize = new Size(Width, 0);
+            popup.MaximumSize = new Size(Width, Math.Min(Items.Count, 6) * 34 + 12);
+            optionsMenu = popup;
+            popup.Closed += delegate
+            {
+                if (optionsMenu == popup) optionsMenu = null;
+                if (!IsDisposed && IsHandleCreated)
+                {
+                    BeginInvoke(new Action(() =>
+                    {
+                        popup.Dispose();
+                        Invalidate();
+                    }));
+                }
+                else popup.Dispose();
+            };
+            Rectangle workingArea = Screen.FromControl(this).WorkingArea;
+            int below = workingArea.Bottom - PointToScreen(new Point(0, Height)).Y;
+            int above = PointToScreen(Point.Empty).Y - workingArea.Top;
+            var direction = below < Math.Min(Items.Count, 6) * 34 + 12 && above > below ?
+                ToolStripDropDownDirection.AboveLeft : ToolStripDropDownDirection.BelowLeft;
+            popup.Show(this, new Point(0, direction == ToolStripDropDownDirection.BelowLeft ? Height : 0), direction);
+            if (SelectedIndex >= 0 && SelectedIndex < popup.Items.Count)
+            {
+                popup.Select();
+                popup.Items[SelectedIndex].Select();
+            }
+            Invalidate();
+        }
+
+        private void OptionSelected(object sender, EventArgs e)
+        {
+            var item = (ToolStripMenuItem)sender;
+            SelectedIndex = (int)item.Tag;
+            CloseOptions();
+            if (!IsDisposed) Focus();
+        }
+
+        private void CloseOptions()
+        {
+            if (optionsMenu != null) optionsMenu.Close();
+        }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            if (!Enabled) CloseOptions();
+            Invalidate();
+        }
+
+        protected override void OnSelectedIndexChanged(EventArgs e)
+        {
+            base.OnSelectedIndexChanged(e);
+            Invalidate();
         }
 
         protected override void OnDrawItem(DrawItemEventArgs e)
@@ -1547,7 +1651,7 @@ namespace BarracudaOverlay
             var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
             using (var brush = new SolidBrush(BackColor))
                 NocturneTheme.FillRounded(graphics, brush, bounds, 8);
-            using (var pen = new Pen(Focused ? NocturneTheme.Accent : Color.FromArgb(55, 61, 69)))
+            using (var pen = new Pen(Focused ? Color.FromArgb(113, 128, 145) : Color.FromArgb(55, 61, 69)))
                 NocturneTheme.DrawRounded(graphics, pen, bounds, 8);
             string text = SelectedIndex >= 0 && SelectedIndex < Items.Count ? Items[SelectedIndex].ToString() : "";
             NocturneSettingsText.DrawText(graphics, text, Font, new Rectangle(10, 0, Width - 42, Height), ForeColor,
@@ -1558,6 +1662,12 @@ namespace BarracudaOverlay
                 float y = Height / 2f - 2;
                 graphics.DrawLines(pen, new[] { new PointF(x - 3, y), new PointF(x, y + 3), new PointF(x + 3, y) });
             }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) CloseOptions();
+            base.Dispose(disposing);
         }
     }
 }
