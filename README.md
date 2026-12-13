@@ -243,7 +243,7 @@ Windows хранит запись автозагрузки в профиле п�
 
 ### Полная проверка без записи в устройства
 
-Из корня проекта в PowerShell выполните следующий блок. Проверки могут на время открыть тестовые окна. Каждый сценарий запускается в отдельном процессе и читает основной EXE.
+В рабочей папке проекта с каталогом `verification` выполните следующий блок в PowerShell. Каждый сценарий запускается в отдельном процессе и читает основной EXE. Для ручной проверки окна по публичной сборке используйте [порядок проверки Nocturne](docs/RELEASING.md#изменяемое-окно-настроек-nocturne).
 
 ```powershell
 foreach ($test in 'SettingsStatus','SettingsNotes','SettingsFonts','UpdatesUi','TrayCorners','NocturneMenuWidth','EqualizerPresets','VersionHistory') {
@@ -254,13 +254,18 @@ foreach ($test in 'SettingsStatus','SettingsNotes','SettingsFonts','UpdatesUi','
 if ($LASTEXITCODE -ne 0) { throw "Check-SettingsDropdowns failed ($LASTEXITCODE)" }
 & powershell -NoProfile -File ".\verification\2026-12-13\Check-LightingProfileEditor.ps1"
 if ($LASTEXITCODE -ne 0) { throw "Check-LightingProfileEditor failed ($LASTEXITCODE)" }
+& powershell -NoProfile -STA -File ".\verification\2026-12-13\Check-SettingsWindow.ps1"
+if ($LASTEXITCODE -ne 0) { throw "Check-SettingsWindow failed ($LASTEXITCODE)" }
 ```
+
+Проверка окна настроек переключает фокус и перетягивает рамку указателем Windows. На время её выполнения оставьте мышь свободной.
 
 Сценарии с суффиксом `Live` вынесены отдельно. Они требуют закрытого оверлея. Проверка эквалайзера на оборудовании меняет кривую в гарнитуре. [Результаты и условия проверок](verification/2026-12-12/audit-0.16.0/README.md)
 
 ## Материалы проекта
 
 - [Состояние и история](PROJECT_STATE.md)
+- [Журнал выпусков и проверка обновлений](docs/RELEASING.md)
 - [USB‑протокол и расчёт заряда](docs/USB_PROTOCOL.md)
 - [Диагностика](diagnostics/README.md)
 - [Живые проверки и исходные снимки](verification/2026-12-09/README.md)
