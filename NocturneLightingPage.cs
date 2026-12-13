@@ -34,16 +34,17 @@ namespace BarracudaOverlay
         private readonly Label deviceStatus;
         private readonly Label deviceName;
         private readonly NocturneDialogButton quickMode, profileMode, pause;
-        private readonly NocturneDialogButton openIntegration;
+        private readonly NocturneDialogButton openIntegration, reset, createProfile, addLayer;
         private readonly NocturneDialogButton deleteProfile, deleteLayer, layerUp, layerDown, allZones;
-        private readonly Label layerPosition, layerEditorTitle, zoneSummary;
+        private readonly Label layerPosition, layerEditorTitle, zoneSummary, profileHint;
+        private readonly NocturneSettingsCard display, level, modeTrack, profileNameEditor;
         private readonly NocturneSettingsCard effectCard, automatic, integration;
         private readonly NocturneDialogButton[] effects = new NocturneDialogButton[8], zones = new NocturneDialogButton[6];
         private readonly TextBox profileName;
         private LightingSettings draft;
         private LightingLayer[] previewLayers;
         private int layerIndex;
-        private bool updating, dirty;
+        private bool updating, dirty, arranging;
         private double? pausedAt;
 
         internal event Action Changed;
@@ -61,7 +62,7 @@ namespace BarracudaOverlay
             deviceName.TextAlign = ContentAlignment.MiddleRight;
             deviceStatus = LabelAt(scroll, "", new Rectangle(24, 48, 454, 42), Body, true);
 
-            var display = AddCard(24, 97, 254, 161, true);
+            display = AddCard(24, 97, 254, 161, true);
             LabelAt(display, "Предпросмотр", new Rectangle(12, 8, 155, 22), Body, true);
             pause = ButtonAt(display, "Ⅱ", new Rectangle(213, 7, 29, 25), TogglePreview);
             pause.AccessibleName = "Пауза предпросмотра";
@@ -69,7 +70,7 @@ namespace BarracudaOverlay
             display.Controls.Add(preview);
             LabelAt(display, "6 зон · обе чашки", new Rectangle(12, 135, 220, 19), Body, true);
 
-            var level = AddCard(287, 97, 181, 161);
+            level = AddCard(287, 97, 181, 161);
             power = SwitchAt(level, "Подсветка колец", new Rectangle(12, 15, 157, 30), value => draft.Enabled = value);
             brightness = new NocturneAudioSlider("Яркость", 100, NocturneTheme.Accent) {
                 Bounds = new Rectangle(12, 61, 157, 55), BackColor = Card
@@ -82,12 +83,12 @@ namespace BarracudaOverlay
                 Edit(false);
             };
             level.Controls.Add(brightness);
-            ButtonAt(level, "Сбросить", new Rectangle(12, 121, 157, 28), ResetDraft);
+            reset = ButtonAt(level, "Сбросить", new Rectangle(12, 121, 157, 28), ResetDraft);
 
             effectCard = AddCard(24, 270, 444, 324);
             LabelAt(effectCard, "Эффекты", new Rectangle(12, 9, 100, 25), Title);
             LabelAt(effectCard, "Режим подсветки", new Rectangle(12, 35, 420, 22), Body, true);
-            var modeTrack = new NocturneSettingsCard {
+            modeTrack = new NocturneSettingsCard {
                 Bounds = new Rectangle(12, 60, 420, 48), Dark = true, Radius = 10, BackColor = Card,
                 AccessibleName = "Режим подсветки", AccessibleRole = AccessibleRole.PageTabList
             };
@@ -125,8 +126,8 @@ namespace BarracudaOverlay
             }
 
             LabelAt(profiles, "Профиль", new Rectangle(0, 0, 100, 24), Title);
-            LabelAt(profiles, "Выберите сохранённый или создайте новый", new Rectangle(100, 2, 314, 22), Body, true)
-                .TextAlign = ContentAlignment.MiddleRight;
+            profileHint = LabelAt(profiles, "Выберите сохранённый или создайте новый", new Rectangle(100, 2, 314, 22), Body, true);
+            profileHint.TextAlign = ContentAlignment.MiddleRight;
             profile = ComboAt(profiles, "Сохранённые профили", new Rectangle(0, 28, 270, FieldHeight));
             profile.SelectedIndexChanged += delegate
             {
@@ -136,7 +137,7 @@ namespace BarracudaOverlay
                 Edit(true);
             };
             LabelAt(profiles, "Название", new Rectangle(0, 78, 80, FieldHeight), Body);
-            var profileNameEditor = new NocturneSettingsCard {
+            profileNameEditor = new NocturneSettingsCard {
                 Bounds = new Rectangle(90, 78, 330, FieldHeight), Dark = true, Radius = 8, BackColor = Card
             };
             profileName = new TextBox {
@@ -153,12 +154,12 @@ namespace BarracudaOverlay
             profileName.Leave += delegate { if (draft.Profile >= 0) RefreshEditors(); };
             profileNameEditor.Controls.Add(profileName);
             profiles.Controls.Add(profileNameEditor);
-            ButtonAt(profiles, "+ Создать", new Rectangle(278, 31, 100, 34), AddProfile);
+            createProfile = ButtonAt(profiles, "+ Создать", new Rectangle(278, 31, 100, 34), AddProfile);
             deleteProfile = ButtonAt(profiles, "×", new Rectangle(386, 31, 34, 34), RemoveProfile);
             deleteProfile.AccessibleName = "Удалить текущий профиль";
             LabelAt(profiles, "Слои профиля", new Rectangle(0, 132, 170, 24), Title);
             LabelAt(profiles, "Нажмите на слой, чтобы настроить его", new Rectangle(0, 156, 270, 20), Body, true);
-            ButtonAt(profiles, "+ Добавить слой", new Rectangle(278, 133, 142, 32), AddLayer);
+            addLayer = ButtonAt(profiles, "+ Добавить слой", new Rectangle(278, 133, 142, 32), AddLayer);
             layerList.Bounds = new Rectangle(0, 183, 420, 0);
             profiles.Controls.Add(layerList);
 
@@ -237,6 +238,96 @@ namespace BarracudaOverlay
                 if (Visible) { PaintPreview(); timer.Start(); }
                 else timer.Stop();
             };
+            scroll.ClientSizeChanged += delegate { ArrangeContent(); };
+            ArrangeContent();
+        }
+
+        private int ScaleLength(int value)
+        {
+            return (int)Math.Round(value * (DeviceDpi / 96f));
+        }
+
+        private void ArrangeContent()
+        {
+            if (arranging)
+                return;
+            arranging = true;
+            bool wasUpdating = updating;
+            updating = true;
+            scroll.SuspendLayout();
+            try
+            {
+                scroll.AutoScrollPosition = Point.Empty;
+                int margin = ScaleLength(24);
+                int contentWidth = Math.Max(ScaleLength(280), scroll.Width - ScaleLength(53));
+                deviceName.Left = margin + contentWidth - ScaleLength(248);
+                deviceName.Width = ScaleLength(248);
+                deviceStatus.Width = contentWidth;
+
+                int extra = Math.Max(0, contentWidth - ScaleLength(444));
+                int displayWidth = ScaleLength(254) + extra * 2 / 3;
+                display.SetBounds(margin, ScaleLength(97), displayWidth, ScaleLength(161));
+                level.SetBounds(display.Right + ScaleLength(9), display.Top,
+                    contentWidth - displayWidth - ScaleLength(9), display.Height);
+                pause.Left = display.Width - ScaleLength(12) - pause.Width;
+                preview.Width = display.Width - ScaleLength(25);
+                power.Width = brightness.Width = reset.Width = level.Width - ScaleLength(24);
+
+                effectCard.Width = automatic.Width = integration.Width = contentWidth;
+                int inner = contentWidth - ScaleLength(24);
+                modeTrack.Width = inner;
+                quickMode.Width = (inner - ScaleLength(12)) / 2;
+                profileMode.Left = quickMode.Right + ScaleLength(4);
+                profileMode.Width = inner - profileMode.Left - ScaleLength(4);
+                quick.Width = profiles.Width = inner;
+                int effectGap = ScaleLength(4);
+                int effectWidth = (inner - 3 * effectGap) / 4;
+                for (int index = 0; index < effects.Length; index++)
+                {
+                    effects[index].Left = index % 4 * (effectWidth + effectGap);
+                    effects[index].Width = index % 4 == 3 ? inner - effects[index].Left : effectWidth;
+                }
+
+                profile.Width = inner - ScaleLength(150);
+                createProfile.Left = profile.Right + ScaleLength(8);
+                deleteProfile.Left = inner - ScaleLength(34);
+                profileHint.Width = inner - ScaleLength(106);
+                profileNameEditor.Width = inner - ScaleLength(90);
+                profileName.Width = profileNameEditor.Width - ScaleLength(20);
+                addLayer.Left = inner - ScaleLength(142);
+                layerList.Width = layerEditor.Width = inner;
+                foreach (Control row in layerList.Controls)
+                    row.Width = layerList.Width;
+
+                deleteLayer.Left = inner - ScaleLength(42);
+                layerDown.Left = deleteLayer.Left - ScaleLength(38);
+                layerUp.Left = layerDown.Left - ScaleLength(38);
+                layerEffect.Width = inner - ScaleLength(124);
+                allZones.Left = inner - ScaleLength(124);
+                int zoneGap = ScaleLength(6);
+                int zoneWidth = (inner - ScaleLength(24) - 5 * zoneGap) / 6;
+                for (int index = 0; index < zones.Length; index++)
+                {
+                    zones[index].Left = ScaleLength(12) + index * (zoneWidth + zoneGap);
+                    zones[index].Width = index == zones.Length - 1 ? inner - ScaleLength(12) - zones[index].Left : zoneWidth;
+                }
+                zoneSummary.Width = Math.Max(ScaleLength(80), allZones.Left - ScaleLength(24));
+
+                idle.Left = automatic.Width - ScaleLength(12) - idle.Width;
+                screenOff.Width = Math.Max(ScaleLength(80), idle.Left - ScaleLength(28));
+                int integrationWidth = contentWidth - ScaleLength(24);
+                int integrationGap = ScaleLength(8);
+                owner.Width = ScaleLength(220) + (integrationWidth - ScaleLength(412)) / 2;
+                openIntegration.Left = ScaleLength(12) + owner.Width + integrationGap;
+                openIntegration.Width = integrationWidth - owner.Width - integrationGap;
+                RebuildParameters(draft.Profile >= 0);
+            }
+            finally
+            {
+                scroll.ResumeLayout(true);
+                updating = wasUpdating;
+                arranging = false;
+            }
         }
 
         private LightingProfile CurrentProfile { get { return draft.Profiles[draft.Profile]; } }

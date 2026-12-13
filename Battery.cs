@@ -234,11 +234,25 @@ namespace BarracudaOverlay
 
         internal static bool SynapseRunning()
         {
-            Process[] processes = SynapseProcesses();
-            bool running = processes.Length != 0;
-            foreach (Process process in processes)
-                process.Dispose();
-            return running;
+            Process[] processes = Process.GetProcesses();
+            try
+            {
+                foreach (Process process in processes)
+                {
+                    string processName = process.ProcessName;
+                    foreach (string synapseName in SynapseProcessNames)
+                    {
+                        if (String.Equals(processName, synapseName, StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                }
+                return false;
+            }
+            finally
+            {
+                foreach (Process process in processes)
+                    process.Dispose();
+            }
         }
 
         private static void WatchDirect(string path, IProgress<BatteryStatus> progress, CancellationToken cancellation,

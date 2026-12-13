@@ -33,6 +33,17 @@ namespace BarracudaOverlay
             }
         }
 
+        internal static Size MeasureText(string text, Font font, int width, bool wrap)
+        {
+            using (var bitmap = new Bitmap(1, 1))
+            using (var graphics = Graphics.FromImage(bitmap))
+            using (var format = new StringFormat())
+            {
+                format.FormatFlags = wrap ? StringFormatFlags.LineLimit : StringFormatFlags.NoWrap;
+                return Size.Ceiling(graphics.MeasureString(text, font, width, format));
+            }
+        }
+
         internal static TextFormatFlags LabelFlags(ContentAlignment alignment, bool ellipsis)
         {
             TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
@@ -200,6 +211,10 @@ namespace BarracudaOverlay
         private NocturneLightingPage lightingPage;
         private Panel cornerPanel;
         private Panel manualCard;
+        private Panel startupCard;
+        private Label manualTitle;
+        private Label manualDetail;
+        private NocturneDialogButton move;
         private Panel sidebar;
         private NocturneSettingsIconButton minimize, maximize, close;
         private Panel activePage;
@@ -207,6 +222,7 @@ namespace BarracudaOverlay
         private Size frameSize;
         private bool frameMaximized;
         private bool restorePending;
+        private bool arrangingOverlay;
         private OverlayCorner selectedCorner;
         private bool manual;
         private bool ready;
@@ -427,7 +443,9 @@ namespace BarracudaOverlay
 
         private void BuildOverlayPage()
         {
-            overlayPage = MakePage();
+            overlayPage = new NocturneVerticalScrollPanel {
+                Bounds = InitialPageBounds, BackColor = PageBack, Visible = false, TabStop = false
+            };
             overlayPage.Controls.Add(MakeLabel("Внешний вид и положение", 25, 20, 460, 32, HeadingFont, NocturneTheme.Ink));
             overlayPage.Controls.Add(MakeLabel("Выберите, где панель будет появляться на основном экране.",
                 25, 54, 460, 22, SecondaryFont, NocturneTheme.Muted));
@@ -481,12 +499,14 @@ namespace BarracudaOverlay
             manualCard.Controls.Add(new NocturneSettingsGlyph {
                 Icon = NocturneIcon.Move, ForeColor = NocturneTheme.Accent, Bounds = new Rectangle(14, 17, 24, 24)
             });
-            manualCard.Controls.Add(MakeLabel("Свободное положение", 50, 11, 280, 24, BodyFont, NocturneTheme.Ink));
-            manualCard.Controls.Add(MakeLabel("Перетащите панель в нужное место.\nКоординаты сохранятся после завершения.",
-                50, 36, 292, 46, SmallFont, NocturneTheme.Muted));
-            var move = new NocturneDialogButton {
+            manualTitle = MakeLabel("Свободное положение", 50, 11, 280, 24, BodyFont, NocturneTheme.Ink);
+            manualDetail = MakeLabel("Перетащите панель в нужное место.\nКоординаты сохранятся после завершения.",
+                50, 36, 292, 46, SmallFont, NocturneTheme.Muted);
+            manualCard.Controls.Add(manualTitle);
+            manualCard.Controls.Add(manualDetail);
+            move = new NocturneDialogButton {
                 Text = "Переместить", Bounds = new Rectangle(354, 33, 100, 36), Font = BodyFont,
-                AccessibleName = "Сохранить и переместить оверлей", Anchor = TopRight
+                AccessibleName = "Сохранить и переместить оверлей"
             };
             move.Click += delegate
             {
@@ -500,6 +520,11 @@ namespace BarracudaOverlay
             manualCard.Controls.Add(move);
             overlayPage.Controls.Add(manualCard);
             BuildStartupCard();
+            overlayPage.AutoScroll = true;
+            overlayPage.HorizontalScroll.Enabled = false;
+            overlayPage.SizeChanged += delegate { ArrangeOverlayContent(); };
+            overlayPage.ClientSizeChanged += delegate { ArrangeOverlayContent(); };
+            ArrangeOverlayContent();
             Controls.Add(overlayPage);
 
             overlayPage.Tag = new[] { cornerMode, manualMode };
@@ -507,7 +532,7 @@ namespace BarracudaOverlay
 
         private void BuildStartupCard()
         {
-            var card = new NocturneSettingsCard { Bounds = new Rectangle(25, 452, 470, 72), Anchor = Across };
+            startupCard = new NocturneSettingsCard { Bounds = new Rectangle(25, 452, 470, 72), Anchor = Across };
             startupCheckBox = new NocturneStartupCheckBox {
                 Text = "Добавить в автозагрузку", Font = BodyFont,
                 Bounds = new Rectangle(12, 8, 278, 30), AutoCheck = false
@@ -515,7 +540,7 @@ namespace BarracudaOverlay
             startupDetail = MakeLabel("", 40, 35, 415, 28, SecondaryFont, NocturneTheme.Muted);
             useCurrentCopy = new NocturneDialogButton {
                 Text = "Выбрать эту копию", Font = SmallBoldFont,
-                Bounds = new Rectangle(305, 8, 151, 29), Anchor = TopRight
+                Bounds = new Rectangle(305, 8, 151, 29)
             };
             startupCheckBox.Click += delegate
             {
@@ -530,11 +555,80 @@ namespace BarracudaOverlay
                 startupCheckBox.Focus();
                 UpdateStatus();
             };
-            card.Controls.Add(startupCheckBox);
-            card.Controls.Add(startupDetail);
-            card.Controls.Add(useCurrentCopy);
-            overlayPage.Controls.Add(card);
+            startupCard.Controls.Add(startupCheckBox);
+            startupCard.Controls.Add(startupDetail);
+            startupCard.Controls.Add(useCurrentCopy);
+            overlayPage.Controls.Add(startupCard);
             ReadStartupRegistration();
+        }
+
+        private void ArrangeOverlayContent()
+        {
+            if (arrangingOverlay || manualCard == null || startupCard == null)
+                return;
+            arrangingOverlay = true;
+            overlayPage.SuspendLayout();
+            int clientWidth = overlayPage.ClientSize.Width;
+            try
+            {
+                int cardWidth = Math.Max(ScaleLength(220), clientWidth - ScaleLength(27));
+                foreach (Control child in overlayPage.Controls)
+                    child.Width = Math.Max(ScaleLength(40), clientWidth - child.Left - ScaleLength(2));
+
+                Size moveText = NocturneSettingsText.MeasureText(move.Text, move.Font, 4096, false);
+                move.Size = new Size(Math.Max(ScaleLength(100), moveText.Width + ScaleLength(2)),
+                    Math.Max(ScaleLength(36), moveText.Height + ScaleLength(10)));
+                move.Left = cardWidth - ScaleLength(16) - move.Width;
+
+                int textLeft = ScaleLength(50);
+                int textWidth = Math.Max(ScaleLength(40), move.Left - ScaleLength(12) - textLeft);
+                int titleHeight = Math.Max(ScaleLength(24), NocturneSettingsText.MeasureText(manualTitle.Text,
+                    manualTitle.Font, textWidth, true).Height + ScaleLength(2));
+                manualTitle.SetBounds(textLeft, ScaleLength(11), textWidth, titleHeight);
+                int detailHeight = Math.Max(ScaleLength(46), NocturneSettingsText.MeasureText(manualDetail.Text,
+                    manualDetail.Font, textWidth, true).Height + ScaleLength(4));
+                manualDetail.SetBounds(textLeft, manualTitle.Bottom + ScaleLength(1), textWidth, detailHeight);
+                manualCard.Height = Math.Max(ScaleLength(102), manualDetail.Bottom + ScaleLength(20));
+                move.Top = (manualCard.Height - move.Height) / 2;
+
+                startupCard.Location = new Point(ScaleLength(25), manualCard.Bottom + ScaleLength(14));
+                ArrangeStartupCard();
+                overlayPage.AutoScrollMinSize = new Size(0, startupCard.Bottom + ScaleLength(12));
+                overlayPage.HorizontalScroll.Visible = false;
+            }
+            finally
+            {
+                overlayPage.ResumeLayout(true);
+                arrangingOverlay = false;
+            }
+            if (clientWidth != overlayPage.ClientSize.Width)
+                ArrangeOverlayContent();
+        }
+
+        private void ArrangeStartupCard()
+        {
+            Size checkText = NocturneSettingsText.MeasureText(startupCheckBox.Text, startupCheckBox.Font, 4096, false);
+            int checkHeight = Math.Max(ScaleLength(30), checkText.Height + ScaleLength(8));
+            Size copyText = NocturneSettingsText.MeasureText(useCurrentCopy.Text, useCurrentCopy.Font, 4096, false);
+            useCurrentCopy.Size = new Size(Math.Max(ScaleLength(151), copyText.Width + ScaleLength(16)),
+                Math.Max(ScaleLength(29), copyText.Height + ScaleLength(8)));
+            int copyLeft = startupCard.Width - ScaleLength(14) - useCurrentCopy.Width;
+            bool stackCopy = useCurrentCopy.Visible && checkText.Width + ScaleLength(40) >
+                copyLeft - ScaleLength(24);
+            int checkRight = useCurrentCopy.Visible && !stackCopy ? copyLeft - ScaleLength(12) :
+                startupCard.Width - ScaleLength(12);
+            startupCheckBox.SetBounds(ScaleLength(12), ScaleLength(8),
+                Math.Max(ScaleLength(40), checkRight - ScaleLength(12)), checkHeight);
+            useCurrentCopy.Location = new Point(copyLeft, stackCopy ? startupCheckBox.Bottom + ScaleLength(4) :
+                ScaleLength(8));
+            int detailTop = stackCopy ? useCurrentCopy.Bottom + ScaleLength(4) :
+                startupCheckBox.Bottom - ScaleLength(3);
+
+            int detailWidth = Math.Max(ScaleLength(80), startupCard.Width - ScaleLength(55));
+            int detailHeight = Math.Max(ScaleLength(28), NocturneSettingsText.MeasureText(startupDetail.Text,
+                startupDetail.Font, detailWidth, true).Height + ScaleLength(4));
+            startupDetail.SetBounds(ScaleLength(40), detailTop, detailWidth, detailHeight);
+            startupCard.Height = Math.Max(ScaleLength(72), startupDetail.Bottom + ScaleLength(9));
         }
 
         private void ReadStartupRegistration()
@@ -566,6 +660,7 @@ namespace BarracudaOverlay
                 startupDetail.Text = "Запуском управляет раздел «Автозагрузка» в Windows.";
             else
                 startupDetail.Text = "После входа в вашу учётную запись Windows.";
+            ArrangeOverlayContent();
         }
 
         private string SaveStartupRegistration()
@@ -783,6 +878,12 @@ namespace BarracudaOverlay
         {
             if (selected == null)
                 return;
+            if (selected == overlayPage)
+            {
+                overlayPage.AutoScrollPosition = Point.Empty;
+                overlayPage.VerticalScroll.Visible = false;
+                overlayPage.HorizontalScroll.Visible = false;
+            }
             activePage = selected;
             ArrangePage();
             overlayPage.Visible = selected == overlayPage;
@@ -967,8 +1068,7 @@ namespace BarracudaOverlay
             int top = ScaleLength(CaptionHeight);
             int height = ClientSize.Height - top - ScaleLength(FooterHeight);
             int available = ClientSize.Width - left - ScaleLength(ResizeBorder);
-            // The profile editor uses a fixed grid. Its scroll viewport still grows with the window.
-            int pageWidth = Math.Min(available, ScaleLength(activePage == lightingPage ? PageWidth : 900));
+            int pageWidth = Math.Min(available, ScaleLength(900));
             var bounds = new Rectangle(left + (available - pageWidth) / 2, top, pageWidth, height);
             if (activePage == animationsPage && activePage.Size != bounds.Size)
             {
@@ -1378,6 +1478,7 @@ namespace BarracudaOverlay
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            SetStyle(ControlStyles.StandardClick, false);
             BackColor = Color.Transparent;
             ForeColor = NocturneTheme.Ink;
             AccessibleRole = AccessibleRole.PushButton;

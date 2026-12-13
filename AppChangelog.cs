@@ -29,10 +29,23 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.20.3";
+        internal const string CurrentVersion = "0.20.5";
         internal const string CurrentDate = "13.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Обновление сразу до последней версии",
+            new AppRelease(CurrentVersion, CurrentDate, "Адаптивные настройки и надёжные кнопки",
+                "Настройки учитывают увеличенный текст, подсветка растягивается вместе с окном, а кнопки разворачивания и восстановления срабатывают с первого клика.",
+                new string[0], new[] {
+                    "Карточки оверлея подстраиваются под масштаб и размер текста; при нехватке места появляется вертикальная прокрутка.",
+                    "Вкладка «Подсветка» и редактор профилей растягиваются по ширине окна.",
+                    "Кнопки окна больше не вызывают два действия одним кликом."
+                }),
+            new AppRelease("0.20.4", CurrentDate, "Меньше нагрузки на процессор",
+                "Оверлей тратит меньше времени процессора на проверку Synapse, в том числе при активной RGB-подсветке.",
+                new string[0], new[] {
+                    "Для проверки Synapse используется один снимок списка процессов.",
+                    "При запуске Synapse оверлей передаёт ему подсветку и продолжает читать заряд пассивно. После закрытия Synapse возвращается выбранный эффект."
+                }),
+            new AppRelease("0.20.3", "13.12.2026", "Обновление сразу до последней версии",
                 "Приложение проверяет свежий стабильный выпуск и обновляется до него за один шаг, даже если пропущено несколько версий.",
                 new string[0], new[] {
                     "Проверка обновлений обходит кэш адреса последнего выпуска на GitHub.",
@@ -787,7 +800,7 @@ namespace BarracudaOverlay
         }
     }
 
-    internal sealed class NocturneScrollPanel : Panel
+    internal class NocturneScrollPanel : Panel
     {
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
         private static extern int SetWindowTheme(IntPtr window, string subAppName, string subIdList);
@@ -796,6 +809,16 @@ namespace BarracudaOverlay
         {
             base.OnHandleCreated(e);
             SetWindowTheme(Handle, "DarkMode_Explorer", null);
+        }
+    }
+
+    internal sealed class NocturneVerticalScrollPanel : NocturneScrollPanel
+    {
+        protected override void AdjustFormScrollbars(bool displayScrollbars)
+        {
+            base.AdjustFormScrollbars(displayScrollbars);
+            HorizontalScroll.Visible = false;
+            VerticalScroll.Visible = AutoScroll && AutoScrollMinSize.Height > ClientSize.Height;
         }
     }
 

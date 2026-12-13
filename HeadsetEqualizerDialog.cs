@@ -761,6 +761,7 @@ namespace BarracudaOverlay
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            SetStyle(ControlStyles.StandardClick, false);
             BackColor = Color.Transparent;
             ForeColor = NocturneTheme.Ink;
             Font = NocturneTheme.ActionFont;
