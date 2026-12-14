@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -1933,9 +1933,9 @@ namespace BarracudaOverlay
                 graphics.ScaleTransform(size.Width / 16f, size.Height / 16f);
                 graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 if (headset != null && headset.Charging)
-                    DrawSharedTrack(graphics, design, 2f, headset.Percent, HeadsetNumberColor, frame);
+                    DrawSharedTrack(graphics, design, 1.25f, headset.Percent, HeadsetNumberColor, frame);
                 if (mouse != null && mouse.Charging)
-                    DrawSharedTrack(graphics, design, 9f, mouse.Percent, MouseNumberColor, frame);
+                    DrawSharedTrack(graphics, design, 6.1f, mouse.Percent, MouseNumberColor, frame);
             }
             finally { graphics.Restore(state); }
         }
@@ -1944,9 +1944,9 @@ namespace BarracudaOverlay
             Color accent, int frame)
         {
             if (design == TrayDesign.Battery)
-                DrawBattery(graphics, new RectangleF(left, 1.15f, 4.8f, 3.2f), percent, accent, true, frame);
+                DrawBattery(graphics, new RectangleF(left, 1.15f, 3.4f, 3.2f), percent, accent, true, frame);
             else
-                DrawFluentTrack(graphics, new RectangleF(left, 1.45f, 5f, 1.55f), accent, true, frame);
+                DrawFluentTrack(graphics, new RectangleF(left, 1.45f, 4.4f, 1.55f), accent, true, frame);
         }
 
         private static void DrawFluentTrack(Graphics graphics, RectangleF bounds, Color accent, bool charging, int frame)
