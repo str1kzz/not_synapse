@@ -36,14 +36,29 @@
     .variants button[aria-pressed="true"] { border-color: #648e46; background: #293b22; color: #d7f8bd; }
     .intro { min-height: 3em; margin: 12px 0; color: var(--muted); }
     .settings { overflow: hidden; border: 1px solid var(--line); border-radius: 15px; background: #171b21; }
-    .caption { padding: 16px 21px; border-bottom: 1px solid var(--line); background: #20252c; font-weight: 600; }
+    .caption { min-height: 56px; padding: 6px 12px 6px 20px; border-bottom: 1px solid var(--line); background: #20252c; font-weight: 600; }
+    .caption-actions { display: flex; align-items: center; gap: 2px; }
+    .window-mark, #pin {
+      display: grid; place-items: center; width: 36px; height: 36px;
+      color: #b7c1cc; border-radius: 6px;
+    }
+    .window-mark svg, #pin svg { width: 17px; height: 17px; }
+    #pin { padding: 0; border: 1px solid transparent; background: transparent; }
+    #pin:hover { background: #313943; }
+    [data-pin-style="accent"] #pin[aria-pressed="true"] {
+      border-color: #648e46; background: #293b22; color: #d7f8bd;
+    }
+    [data-pin-style="accent"] #pin[aria-pressed="true"] path { fill: currentColor; }
+    [data-pin-style="position"] #pin[aria-pressed="true"] {
+      border-color: #768391; background: #36404b; color: var(--ink);
+    }
+    [data-pin-style="position"] #pin[aria-pressed="true"] svg { transform: rotate(-45deg); }
     .pin-demo { margin-bottom: 12px; }
     .workspace { position: relative; isolation: isolate; }
     .settings { position: relative; z-index: 1; }
     .settings[data-pinned="true"] { z-index: 3; }
-    #pin[aria-pressed="true"] { border-color: #648e46; background: #293b22; color: #d7f8bd; }
     .other-app {
-      position: absolute; z-index: 2; top: 8px; right: 12px; width: min(390px, 85%);
+      position: absolute; z-index: 2; top: 66px; right: 12px; width: min(390px, 85%);
       border: 1px solid #6c8499; border-radius: 10px; background: #263547;
       box-shadow: 0 12px 36px #0009;
     }
@@ -115,17 +130,32 @@
   <main>
     <h1>Закрепление окна настроек</h1>
     <div class="variants" role="group" aria-label="Варианты компоновки">
-      <button type="button" data-layout="caption" aria-pressed="true">Кнопка в заголовке</button>
-      <button type="button" data-layout="section" aria-pressed="false">Переключатель в разделе</button>
-      <button type="button" data-layout="normal" aria-pressed="false">Обычное окно</button>
+      <button type="button" data-layout="accent" aria-pressed="true">С цветовым акцентом</button>
+      <button type="button" data-layout="position" aria-pressed="false">С поворотом значка</button>
     </div>
-    <p class="intro" id="intro">Настройки открываются обычным окном. Закрепление доступно на любой вкладке и действует до закрытия настроек.</p>
+    <p class="intro" id="intro">При закреплении значок становится залитым, а кнопка подсвечивается цветом Nocturne.</p>
     <button class="pin-demo" type="button" id="show-app" aria-controls="other-app" aria-expanded="false">Показать другое приложение</button>
     <div class="workspace">
-      <section class="settings" id="settings" aria-label="Настройки Nocturne" data-pinned="false">
+      <section class="settings" id="settings" aria-label="Настройки Nocturne" data-pinned="false" data-pin-style="accent">
         <header class="caption row">
           <span>Настройки</span>
-          <button type="button" id="pin" aria-pressed="false">Закрепить окно</button>
+          <div class="caption-actions">
+            <button type="button" id="pin" aria-label="Окно настроек поверх всех окон" aria-pressed="false" title="Закрепить окно поверх всех окон">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m15 3 6 6-2.7.5-4 4 .4 3.2-1.6 1.6-7.4-7.4 1.6-1.6 3.2.4 4-4L15 3Z"/>
+                <path d="m9.3 14.7-6.1 6.1"/>
+              </svg>
+            </button>
+            <span class="window-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 12h14"/></svg>
+            </span>
+            <span class="window-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="6" y="6" width="12" height="12"/></svg>
+            </span>
+            <span class="window-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </span>
+          </div>
         </header>
         <div class="layout">
           <aside aria-label="Разделы настроек">
@@ -151,12 +181,6 @@
               <label class="toggle">
                 <span>Оверлей поверх всех окон</span>
                 <input id="topmost" type="checkbox" role="switch">
-              </label>
-            </div>
-            <div class="card" id="settings-control" hidden>
-              <label class="toggle">
-                <span>Окно настроек поверх всех окон</span>
-                <input id="pin-switch" type="checkbox" role="switch">
               </label>
             </div>
             <div class="card" id="preview-card">
@@ -195,18 +219,16 @@
     const desktop = document.querySelector(".desktop");
     const settings = byId("settings");
     const pin = byId("pin");
-    const pinSwitch = byId("pin-switch");
     const layoutButtons = document.querySelectorAll("[data-layout]");
     const descriptions = {
-      caption: "Настройки открываются обычным окном. Закрепление доступно на любой вкладке и действует до закрытия настроек.",
-      section: "Два подписанных переключателя управляют окном настроек и оверлеем. Закрепление окна действует до его закрытия.",
-      normal: "Настройки открываются как обычное окно Windows. Их можно вернуть на передний план из трея или с панели задач."
+      accent: "При закреплении значок становится залитым, а кнопка подсвечивается цветом Nocturne.",
+      position: "При закреплении значок поворачивается остриём вниз, а кнопка получает нейтральную подложку."
     };
 
     function setPinned(pinned) {
       settings.dataset.pinned = String(pinned);
       pin.setAttribute("aria-pressed", String(pinned));
-      pinSwitch.checked = pinned;
+      pin.title = pinned ? "Открепить окно" : "Закрепить окно поверх всех окон";
     }
 
     for (const button of layoutButtons) {
@@ -215,15 +237,12 @@
         for (const option of layoutButtons) {
           option.setAttribute("aria-pressed", String(option === button));
         }
-        pin.hidden = layout !== "caption";
-        byId("settings-control").hidden = layout !== "section";
+        settings.dataset.pinStyle = layout;
         byId("intro").textContent = descriptions[layout];
-        setPinned(false);
       });
     }
 
     pin.addEventListener("click", () => setPinned(settings.dataset.pinned !== "true"));
-    pinSwitch.addEventListener("change", () => setPinned(pinSwitch.checked));
 
     byId("show-app").addEventListener("click", (event) => {
       const otherApp = byId("other-app");
