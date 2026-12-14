@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Оверлей · варианты настроек Nocturne</title>
+  <title>Закрепление окна настроек · Nocturne</title>
   <style>
     :root {
       color-scheme: dark;
@@ -37,6 +37,17 @@
     .intro { min-height: 3em; margin: 12px 0; color: var(--muted); }
     .settings { overflow: hidden; border: 1px solid var(--line); border-radius: 15px; background: #171b21; }
     .caption { padding: 16px 21px; border-bottom: 1px solid var(--line); background: #20252c; font-weight: 600; }
+    .pin-demo { margin-bottom: 12px; }
+    .workspace { position: relative; isolation: isolate; }
+    .settings { position: relative; z-index: 1; }
+    .settings[data-pinned="true"] { z-index: 3; }
+    #pin[aria-pressed="true"] { border-color: #648e46; background: #293b22; color: #d7f8bd; }
+    .other-app {
+      position: absolute; z-index: 2; top: 8px; right: 12px; width: min(390px, 85%);
+      border: 1px solid #6c8499; border-radius: 10px; background: #263547;
+      box-shadow: 0 12px 36px #0009;
+    }
+    .other-app strong { display: block; padding: 12px; border-bottom: 1px solid #516477; }
     .layout { display: grid; grid-template-columns: 170px minmax(0, 1fr); }
     aside { padding: 18px 12px; border-right: 1px solid var(--line); }
     aside span { display: block; padding: 8px 11px; color: var(--muted); }
@@ -102,99 +113,125 @@
 </head>
 <body>
   <main>
-    <h1>Настройки оверлея</h1>
+    <h1>Закрепление окна настроек</h1>
     <div class="variants" role="group" aria-label="Варианты компоновки">
-      <button type="button" data-layout="compact" aria-pressed="true">Компактный</button>
-      <button type="button" data-layout="preview" aria-pressed="false">С ползунком под предпросмотром</button>
+      <button type="button" data-layout="caption" aria-pressed="true">Кнопка в заголовке</button>
+      <button type="button" data-layout="section" aria-pressed="false">Переключатель в разделе</button>
+      <button type="button" data-layout="normal" aria-pressed="false">Обычное окно</button>
     </div>
-    <p class="intro" id="intro">Две настройки в одной карточке. Предпросмотр остаётся отдельным.</p>
-    <section class="settings" aria-label="Настройки Nocturne">
-      <header class="caption">Настройки</header>
-      <div class="layout">
-        <aside aria-label="Разделы настроек">
-          <span class="active">Оверлей</span>
-          <span>Трей</span>
-          <span>Анимации</span>
-          <span>Горячие клавиши</span>
-          <span>Подсветка</span>
-          <span>Обновления</span>
-        </aside>
-        <div class="content">
-          <h2>Оверлей</h2>
-          <div class="card">
-            <div class="row">
-              <label for="corner">Положение</label>
-              <select id="corner">
-                <option value="top-right">Справа вверху</option>
-                <option value="top-left">Слева вверху</option>
-                <option value="bottom-right">Справа внизу</option>
-                <option value="bottom-left">Слева внизу</option>
-              </select>
-            </div>
-            <div id="position-controls" hidden></div>
-          </div>
-          <div class="card" id="display-card">
-            <h3>Отображение</h3>
-            <label class="toggle" id="topmost-control">
-              <span>Поверх всех окон</span>
-              <input id="topmost" type="checkbox" role="switch">
-            </label>
-            <div class="range" id="transparency-control">
-              <label for="transparency">Прозрачность оверлея</label>
-              <output for="transparency" id="percentage">0%</output>
-              <input id="transparency" type="range" min="0" max="70" value="0" step="5" aria-describedby="range-help">
-              <p class="hint" id="range-help">При 0% панель полностью непрозрачна.</p>
-            </div>
-          </div>
-          <div class="card" id="preview-card">
-            <div class="row">
-              <h3>Предпросмотр</h3>
-              <button type="button" id="show-window" aria-controls="sample-window" aria-expanded="false">Показать окно</button>
-            </div>
-            <div class="desktop" data-corner="top-right" data-window="false" data-topmost="false">
-              <div class="sample-window" id="sample-window" hidden>
-                <strong>Рабочее окно</strong>
-                <div class="lines" aria-hidden="true"></div>
+    <p class="intro" id="intro">Настройки открываются обычным окном. Закрепление доступно на любой вкладке и действует до закрытия настроек.</p>
+    <button class="pin-demo" type="button" id="show-app" aria-controls="other-app" aria-expanded="false">Показать другое приложение</button>
+    <div class="workspace">
+      <section class="settings" id="settings" aria-label="Настройки Nocturne" data-pinned="false">
+        <header class="caption row">
+          <span>Настройки</span>
+          <button type="button" id="pin" aria-pressed="false">Закрепить окно</button>
+        </header>
+        <div class="layout">
+          <aside aria-label="Разделы настроек">
+            <span class="active">Оверлей</span>
+            <span>Трей</span>
+            <span>Анимации</span>
+            <span>Горячие клавиши</span>
+            <span>Подсветка</span>
+            <span>Обновления</span>
+          </aside>
+          <div class="content">
+            <h2>Оверлей</h2>
+            <div class="card">
+              <div class="row">
+                <label for="corner">Положение</label>
+                <select id="corner">
+                  <option value="top-right">Справа вверху</option>
+                  <option value="top-left">Слева вверху</option>
+                  <option value="bottom-right">Справа внизу</option>
+                  <option value="bottom-left">Слева внизу</option>
+                </select>
               </div>
-              <div class="battery" aria-label="Пример показаний заряда">
-                <span>Razer <b>78%</b></span>
-                <span>Bloody <b>64%</b></span>
+              <label class="toggle">
+                <span>Оверлей поверх всех окон</span>
+                <input id="topmost" type="checkbox" role="switch">
+              </label>
+            </div>
+            <div class="card" id="settings-control" hidden>
+              <label class="toggle">
+                <span>Окно настроек поверх всех окон</span>
+                <input id="pin-switch" type="checkbox" role="switch">
+              </label>
+            </div>
+            <div class="card" id="preview-card">
+              <div class="row">
+                <h3>Предпросмотр</h3>
+                <button type="button" id="show-window" aria-controls="sample-window" aria-expanded="false">Показать окно в предпросмотре</button>
+              </div>
+              <div class="desktop" data-corner="top-right" data-window="false" data-topmost="false">
+                <div class="sample-window" id="sample-window" hidden>
+                  <strong>Рабочее окно</strong>
+                  <div class="lines" aria-hidden="true"></div>
+                </div>
+                <div class="battery" aria-label="Пример показаний заряда">
+                  <span>Razer <b>78%</b></span>
+                  <span>Bloody <b>64%</b></span>
+                </div>
+              </div>
+              <div class="range">
+                <label for="transparency">Прозрачность оверлея</label>
+                <output for="transparency" id="percentage">0%</output>
+                <input id="transparency" type="range" min="0" max="70" value="0" step="5" aria-describedby="range-help">
+                <p class="hint" id="range-help">При 0% панель полностью непрозрачна.</p>
               </div>
             </div>
           </div>
         </div>
+      </section>
+      <div class="other-app" id="other-app" hidden>
+        <strong>Другое приложение</strong>
+        <div class="lines" aria-hidden="true"></div>
       </div>
-    </section>
+    </div>
   </main>
   <script>
     const byId = (id) => document.getElementById(id);
     const desktop = document.querySelector(".desktop");
-    const displayCard = byId("display-card");
-    const previewCard = byId("preview-card");
-    const positionControls = byId("position-controls");
-    const topmostControl = byId("topmost-control");
-    const transparencyControl = byId("transparency-control");
+    const settings = byId("settings");
+    const pin = byId("pin");
+    const pinSwitch = byId("pin-switch");
     const layoutButtons = document.querySelectorAll("[data-layout]");
+    const descriptions = {
+      caption: "Настройки открываются обычным окном. Закрепление доступно на любой вкладке и действует до закрытия настроек.",
+      section: "Два подписанных переключателя управляют окном настроек и оверлеем. Закрепление окна действует до его закрытия.",
+      normal: "Настройки открываются как обычное окно Windows. Их можно вернуть на передний план из трея или с панели задач."
+    };
+
+    function setPinned(pinned) {
+      settings.dataset.pinned = String(pinned);
+      pin.setAttribute("aria-pressed", String(pinned));
+      pinSwitch.checked = pinned;
+    }
 
     for (const button of layoutButtons) {
       button.addEventListener("click", () => {
-        const compact = button.dataset.layout === "compact";
+        const layout = button.dataset.layout;
         for (const option of layoutButtons) {
           option.setAttribute("aria-pressed", String(option === button));
         }
-        displayCard.hidden = !compact;
-        positionControls.hidden = compact;
-        if (compact) {
-          displayCard.append(topmostControl, transparencyControl);
-        } else {
-          positionControls.append(topmostControl);
-          previewCard.append(transparencyControl);
-        }
-        byId("intro").textContent = compact
-          ? "Две настройки в одной карточке. Предпросмотр остаётся отдельным."
-          : "Режим окна рядом с положением. Прозрачность можно менять прямо под предпросмотром.";
+        pin.hidden = layout !== "caption";
+        byId("settings-control").hidden = layout !== "section";
+        byId("intro").textContent = descriptions[layout];
+        setPinned(false);
       });
     }
+
+    pin.addEventListener("click", () => setPinned(settings.dataset.pinned !== "true"));
+    pinSwitch.addEventListener("change", () => setPinned(pinSwitch.checked));
+
+    byId("show-app").addEventListener("click", (event) => {
+      const otherApp = byId("other-app");
+      const show = otherApp.hidden;
+      otherApp.hidden = !show;
+      event.currentTarget.setAttribute("aria-expanded", String(show));
+      event.currentTarget.textContent = show ? "Скрыть другое приложение" : "Показать другое приложение";
+    });
 
     byId("corner").addEventListener("change", (event) => {
       desktop.dataset.corner = event.target.value;
@@ -216,7 +253,7 @@
       windowPreview.hidden = !show;
       desktop.dataset.window = String(show);
       event.currentTarget.setAttribute("aria-expanded", String(show));
-      event.currentTarget.textContent = show ? "Скрыть окно" : "Показать окно";
+      event.currentTarget.textContent = show ? "Скрыть окно в предпросмотре" : "Показать окно в предпросмотре";
     });
   </script>
 </body>
