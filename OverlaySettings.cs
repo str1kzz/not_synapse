@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
@@ -10,6 +10,7 @@ namespace BarracudaOverlay
     internal enum DisconnectAnimation { DoublePulse, SignalGlitch }
     internal enum RestoreAnimation { RunningOutline, GreenWave }
     internal enum TrayIconMode { Separate, Shared }
+    internal enum TrayDesign { Classic, Windows11, Battery }
 
     internal sealed class OverlaySettings
     {
@@ -29,6 +30,7 @@ namespace BarracudaOverlay
         public readonly DisconnectAnimation HeadsetDisconnectAnimation;
         public readonly RestoreAnimation HeadsetRestoreAnimation;
         public readonly TrayIconMode TrayMode;
+        public readonly TrayDesign TrayAppearance;
         public readonly bool ShowRuntime;
         public readonly bool OverlayHidden;
         public readonly int MonitorLevel;
@@ -44,7 +46,7 @@ namespace BarracudaOverlay
         internal OverlaySettings(OverlayCorner corner, Keys hotkey, Keys moveHotkey, Keys modeHotkey, Point? customPosition,
             DisconnectAnimation headsetDisconnectAnimation, RestoreAnimation headsetRestoreAnimation, TrayIconMode trayMode,
             bool showRuntime, bool overlayHidden, int monitorLevel, Keys microphoneHotkey = Keys.None,
-            bool overlayTopMost = false, int overlayTransparency = 0)
+            bool overlayTopMost = false, int overlayTransparency = 0, TrayDesign trayAppearance = TrayDesign.Classic)
         {
             Corner = corner;
             Hotkey = hotkey;
@@ -55,6 +57,7 @@ namespace BarracudaOverlay
             HeadsetDisconnectAnimation = headsetDisconnectAnimation;
             HeadsetRestoreAnimation = headsetRestoreAnimation;
             TrayMode = trayMode;
+            TrayAppearance = trayAppearance;
             ShowRuntime = showRuntime;
             OverlayHidden = overlayHidden;
             MonitorLevel = monitorLevel;
@@ -74,6 +77,7 @@ namespace BarracudaOverlay
             DisconnectAnimation disconnectAnimation = DisconnectAnimation.DoublePulse;
             RestoreAnimation restoreAnimation = RestoreAnimation.GreenWave;
             TrayIconMode trayMode = TrayIconMode.Separate;
+            TrayDesign trayAppearance = TrayDesign.Classic;
             bool showRuntime = false;
             bool overlayHidden = false;
             bool overlayTopMost = false;
@@ -95,6 +99,7 @@ namespace BarracudaOverlay
                     DisconnectAnimation savedAnimation;
                     RestoreAnimation savedRestoreAnimation;
                     TrayIconMode savedTrayMode;
+                    TrayDesign savedTrayAppearance;
                     int savedHotkey;
                     int savedLevel;
                     bool savedFlag;
@@ -110,6 +115,9 @@ namespace BarracudaOverlay
                     if (entry[0] == "TrayMode" && Enum.TryParse(entry[1], out savedTrayMode) &&
                         Enum.IsDefined(typeof(TrayIconMode), savedTrayMode))
                         trayMode = savedTrayMode;
+                    if (entry[0] == "TrayDesign" && Enum.TryParse(entry[1], out savedTrayAppearance) &&
+                        Enum.IsDefined(typeof(TrayDesign), savedTrayAppearance))
+                        trayAppearance = savedTrayAppearance;
                     if (entry[0] == "ShowRuntime" && Boolean.TryParse(entry[1], out savedFlag))
                         showRuntime = savedFlag;
                     if (entry[0] == "OverlayHidden" && Boolean.TryParse(entry[1], out savedFlag))
@@ -154,7 +162,7 @@ namespace BarracudaOverlay
                 microphoneHotkey = Keys.None;
             return new OverlaySettings(corner, hotkey, moveHotkey, modeHotkey, customPosition, disconnectAnimation,
                 restoreAnimation, trayMode, showRuntime, overlayHidden, monitorLevel, microphoneHotkey,
-                overlayTopMost, overlayTransparency);
+                overlayTopMost, overlayTransparency, trayAppearance);
         }
 
         internal void Save(string path)
@@ -171,6 +179,7 @@ namespace BarracudaOverlay
                 "HeadsetDisconnectAnimation=" + HeadsetDisconnectAnimation,
                 "HeadsetRestoreAnimation=" + HeadsetRestoreAnimation,
                 "TrayMode=" + TrayMode,
+                "TrayDesign=" + TrayAppearance,
                 "ShowRuntime=" + ShowRuntime,
                 "OverlayHidden=" + OverlayHidden,
                 "OverlayTopMost=" + OverlayTopMost,
@@ -189,14 +198,14 @@ namespace BarracudaOverlay
         {
             return new OverlaySettings(Corner, Hotkey, MoveHotkey, ModeHotkey, position, HeadsetDisconnectAnimation,
                 HeadsetRestoreAnimation, TrayMode, ShowRuntime, OverlayHidden, MonitorLevel, MicrophoneHotkey,
-                OverlayTopMost, OverlayTransparency);
+                OverlayTopMost, OverlayTransparency, TrayAppearance);
         }
 
         internal OverlaySettings WithPreferences(bool? showRuntime = null, bool? overlayHidden = null, int? monitorLevel = null)
         {
             return new OverlaySettings(Corner, Hotkey, MoveHotkey, ModeHotkey, CustomPosition, HeadsetDisconnectAnimation,
                 HeadsetRestoreAnimation, TrayMode, showRuntime ?? ShowRuntime, overlayHidden ?? OverlayHidden,
-                monitorLevel ?? MonitorLevel, MicrophoneHotkey, OverlayTopMost, OverlayTransparency);
+                monitorLevel ?? MonitorLevel, MicrophoneHotkey, OverlayTopMost, OverlayTransparency, TrayAppearance);
         }
 
         public Point Locate(Rectangle workArea, Size size)

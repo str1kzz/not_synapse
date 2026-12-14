@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -29,10 +29,18 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.20.10";
+        internal const string CurrentVersion = "0.20.11";
         internal const string CurrentDate = "14.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Закрепление окна и прозрачность оверлея",
+            new AppRelease(CurrentVersion, CurrentDate, "Оформление зарядки в трее",
+                "В разделе «Трей» доступны старое оформление и две новые анимации зарядки.",
+                new[] {
+                    "«Старый дизайн» сохраняет прежний вид значков и выбран по умолчанию.",
+                    "«Windows 11» показывает движущуюся подсветку, а «Аккумулятор» — уровень заполнения и блик во время зарядки.",
+                    "В общем режиме цвет показывает, какое устройство заряжается. Проценты обоих устройств видны в меню.",
+                    "Приложение сохраняет выбранное оформление и учитывает настройку эффектов анимации Windows."
+                }, new string[0]),
+            new AppRelease("0.20.10", "14.12.2026", "Закрепление окна и прозрачность оверлея",
                 "Окно настроек и панель заряда можно закреплять поверх других окон независимо. Прозрачность панели регулируется под предпросмотром.",
                 new[] {
                     "Настройки открываются обычным окном. Канцелярская кнопка слева от «Свернуть» закрепляет его до закрытия.",

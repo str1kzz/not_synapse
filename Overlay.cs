@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -110,6 +110,9 @@ namespace BarracudaOverlay
         private readonly DeviceIndicator mouse;
         private readonly NotifyIcon sharedTray;
         private readonly Icon sharedTrayIcon;
+        private Icon sharedChargingIcon;
+        private readonly System.Windows.Forms.Timer trayChargingTimer = new System.Windows.Forms.Timer { Interval = 125 };
+        private readonly Stopwatch trayChargingClock = new Stopwatch();
         private readonly Icon sharedUpdateTrayIcon;
         private readonly NocturneActionItem updateTrayItem;
         private readonly UpdateNotificationPreference updateNotificationPreference;
@@ -228,6 +231,7 @@ namespace BarracudaOverlay
             menu.Items.Add(new NocturneActionItem("Скопировать диагностику мыши", NocturneIcon.Copy, async delegate { await CopyMouseDiagnostics(); }));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new NocturneActionItem("Выход", NocturneIcon.Exit, delegate { Close(); }) { Danger = true });
+            trayChargingTimer.Tick += delegate { RefreshTrayIcons(true); };
             ApplyTrayMode();
 
             headsetLinkTimer.Tick += delegate
@@ -315,6 +319,7 @@ namespace BarracudaOverlay
                 if (enabled != chargingMotionEnabled)
                 {
                     chargingMotionEnabled = enabled;
+                    UpdateTrayAnimation();
                     UpdateChargingAnimation();
                     Invalidate();
                 }
@@ -760,6 +765,7 @@ namespace BarracudaOverlay
             }
 
             UpdateAccessibleDescription();
+            UpdateTrayAnimation();
             UpdateChargingAnimation();
             if (!moveMode)
                 PlaceOverlay();
@@ -1110,6 +1116,7 @@ namespace BarracudaOverlay
         private async void StopReading(object sender, FormClosingEventArgs e)
         {
             chargingTimer.Stop();
+            trayChargingTimer.Stop();
             if (canClose || mouseWatch == null)
                 return;
 
@@ -1233,10 +1240,10 @@ namespace BarracudaOverlay
 
             if (hadUpdate == hasUpdate)
                 return;
-            sharedTray.Icon = hasUpdate ? sharedUpdateTrayIcon : sharedTrayIcon;
             sharedTray.Text = hasUpdate ? Text + " · Доступно обновление" : Text;
             headset.SetUpdateBadge(hasUpdate);
             mouse.SetUpdateBadge(hasUpdate);
+            RefreshTrayIcons(false);
         }
 
         private void ShowUpdateNotification()
@@ -1395,6 +1402,53 @@ namespace BarracudaOverlay
             headset.TrayVisible = !useShared;
             mouse.TrayVisible = !useShared;
             sharedTray.Visible = useShared;
+            UpdateTrayAnimation();
+        }
+
+        private void UpdateTrayAnimation()
+        {
+            bool animate = chargingMotionEnabled && settings.TrayAppearance != TrayDesign.Classic &&
+                (headset.Status.Charging || mouse.Status.Charging);
+            if (animate && !trayChargingTimer.Enabled)
+            {
+                trayChargingClock.Restart();
+                trayChargingTimer.Start();
+            }
+            else if (!animate && trayChargingTimer.Enabled)
+            {
+                trayChargingTimer.Stop();
+                trayChargingClock.Reset();
+            }
+            RefreshTrayIcons(false);
+        }
+
+        private void RefreshTrayIcons(bool animationTick)
+        {
+            TrayDesign design = settings.TrayAppearance;
+            int frame = chargingMotionEnabled
+                ? (int)(trayChargingClock.ElapsedMilliseconds / trayChargingTimer.Interval % TrayIcons.ChargingFrames)
+                : TrayIcons.ChargingFrames / 2;
+            if (settings.TrayMode == TrayIconMode.Separate)
+            {
+                if (!animationTick || headset.Status.Charging)
+                    headset.RefreshIcon(design, frame);
+                if (!animationTick || mouse.Status.Charging)
+                    mouse.RefreshIcon(design, frame);
+            }
+
+            Icon next = availableUpdate != null ? sharedUpdateTrayIcon : sharedTrayIcon;
+            Icon animated = null;
+            if (settings.TrayMode == TrayIconMode.Shared && design != TrayDesign.Classic &&
+                (headset.Status.Charging || mouse.Status.Charging))
+            {
+                animated = TrayIcons.CreateShared(availableUpdate != null, design, headset.Status, mouse.Status, frame);
+                next = animated;
+            }
+            if (sharedTray.Icon != next)
+                sharedTray.Icon = next;
+            if (sharedChargingIcon != null)
+                sharedChargingIcon.Dispose();
+            sharedChargingIcon = animated;
         }
 
         private static NotifyIcon CreateTray(ContextMenuStrip menu, Action toggle)
@@ -1600,12 +1654,15 @@ namespace BarracudaOverlay
                     audioDialog.Dispose();
                 headsetLinkTimer.Dispose();
                 chargingTimer.Dispose();
+                trayChargingTimer.Dispose();
                 headsetGlyph.Dispose();
                 mouseGlyph.Dispose();
                 chargingBolt.Dispose();
                 headset.Dispose();
                 mouse.Dispose();
                 sharedTray.Dispose();
+                if (sharedChargingIcon != null)
+                    sharedChargingIcon.Dispose();
                 sharedTrayIcon.Dispose();
                 if (sharedUpdateTrayIcon != null)
                     sharedUpdateTrayIcon.Dispose();
@@ -1640,6 +1697,11 @@ namespace BarracudaOverlay
             private readonly NocturneDeviceItem menuItem;
             private Icon icon;
             private bool updateBadge;
+            private TrayDesign iconDesign;
+            private int? iconPercent;
+            private bool iconCharging;
+            private int iconFrame;
+            private bool iconBadge;
 
             public BatteryStatus Status { get; private set; }
             public string Description { get; private set; }
@@ -1665,6 +1727,7 @@ namespace BarracudaOverlay
                 menu.Items.Add(menuItem);
                 tray = CreateTray(menu, toggle);
                 Update(new BatteryStatus(null, false, "Чтение заряда"));
+                RefreshIcon(TrayDesign.Classic, 0);
             }
 
             public bool Update(BatteryStatus reading)
@@ -1673,9 +1736,6 @@ namespace BarracudaOverlay
                     Status.Detail == reading.Detail && Status.Link == reading.Link &&
                     Status.RemainingMinutes == reading.RemainingMinutes && Status.IsLastKnown == reading.IsLastKnown)
                     return false;
-
-                if (Status == null || Status.Percent != reading.Percent)
-                    ReplaceIcon(reading.Percent);
 
                 Status = reading;
                 string detail = reading.Percent.HasValue ? reading.Percent + "% · " + reading.Detail : reading.Detail;
@@ -1696,13 +1756,22 @@ namespace BarracudaOverlay
             public void SetUpdateBadge(bool visible)
             {
                 updateBadge = visible;
-                ReplaceIcon(Status.Percent);
                 RefreshTrayText();
             }
 
-            private void ReplaceIcon(int? percent)
+            public void RefreshIcon(TrayDesign design, int frame)
             {
-                Icon replacement = TrayIcons.CreateNumber(percent, accent, updateBadge);
+                bool charging = design != TrayDesign.Classic && Status.Charging;
+                int effectiveFrame = charging ? frame : 0;
+                if (icon != null && iconDesign == design && iconPercent == Status.Percent &&
+                    iconCharging == charging && iconFrame == effectiveFrame && iconBadge == updateBadge)
+                    return;
+                Icon replacement = TrayIcons.CreateNumber(Status.Percent, accent, updateBadge, design, charging, effectiveFrame);
+                iconDesign = design;
+                iconPercent = Status.Percent;
+                iconCharging = charging;
+                iconFrame = effectiveFrame;
+                iconBadge = updateBadge;
                 tray.Icon = replacement;
                 if (icon != null)
                     icon.Dispose();
@@ -1739,13 +1808,19 @@ namespace BarracudaOverlay
             "111100111001111", "111100111101111", "111001010010010", "111101111101111", "111101111001111"
         };
 
-        internal static Icon CreateNumber(int? percent, Color accent, bool updateBadge = false)
+        internal const int ChargingFrames = 20;
+
+        internal static Icon CreateNumber(int? percent, Color accent, bool updateBadge = false,
+            TrayDesign design = TrayDesign.Classic, bool charging = false, int frame = 0)
         {
             Size size = SystemInformation.SmallIconSize;
             using (var bitmap = new Bitmap(size.Width, size.Height))
             using (Graphics g = Graphics.FromImage(bitmap))
             {
-                DrawNumber(g, new RectangleF(0, 0, size.Width, size.Height), percent, accent);
+                if (design == TrayDesign.Classic)
+                    DrawNumber(g, new RectangleF(0, 0, size.Width, size.Height), percent, accent);
+                else
+                    DrawModernNumber(g, size, percent, accent, design, charging, frame);
                 if (updateBadge)
                     DrawUpdateBadge(g, size);
                 return CopyIcon(bitmap);
@@ -1798,16 +1873,125 @@ namespace BarracudaOverlay
             finally { g.Restore(state); }
         }
 
-        internal static Icon CreateShared(bool updateBadge = false)
+        internal static Icon CreateShared(bool updateBadge = false, TrayDesign design = TrayDesign.Classic,
+            BatteryStatus headset = null, BatteryStatus mouse = null, int frame = 0)
         {
             Size size = SystemInformation.SmallIconSize;
             using (var bitmap = new Bitmap(size.Width, size.Height))
             using (Graphics graphics = Graphics.FromImage(bitmap))
             {
                 DrawShared(graphics, new RectangleF(0, 0, size.Width, size.Height));
+                if (design != TrayDesign.Classic)
+                    DrawSharedCharging(graphics, size, design, headset, mouse, frame);
                 if (updateBadge)
                     DrawUpdateBadge(graphics, size);
                 return CopyIcon(bitmap);
+            }
+        }
+
+        private static void DrawModernNumber(Graphics graphics, Size size, int? percent, Color accent,
+            TrayDesign design, bool charging, int frame)
+        {
+            GraphicsState state = graphics.Save();
+            try
+            {
+                graphics.ScaleTransform(size.Width / 16f, size.Height / 16f);
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                bool battery = design == TrayDesign.Battery;
+                if (battery)
+                {
+                    DrawBattery(graphics, new RectangleF(.6f, 3f, 13.6f, 10f), percent, accent, charging, frame);
+                }
+                else
+                {
+                    using (var plate = new SolidBrush(Color.FromArgb(38, 51, 69)))
+                    using (var border = new Pen(Color.FromArgb(102, 124, 156), .7f))
+                    {
+                        var bounds = new RectangleF(.55f, .55f, 14.9f, 14.9f);
+                        NocturneTheme.FillRounded(graphics, plate, bounds, 3f);
+                        NocturneTheme.DrawRounded(graphics, border, bounds, 3f);
+                    }
+                    DrawFluentTrack(graphics, new RectangleF(3f, 12.15f, 10f, 1.65f), accent, charging, frame);
+                }
+
+                using (var font = new Font("Segoe UI Semibold", percent == 100 ? 7f : 8.5f, GraphicsUnit.Pixel))
+                using (var ink = new SolidBrush(Color.FromArgb(246, 249, 255)))
+                using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                    graphics.DrawString(percent.HasValue ? percent.Value.ToString(CultureInfo.InvariantCulture) : "—",
+                        font, ink, new RectangleF(0, battery ? 3f : 1f, battery ? 14.8f : 16f, 10f), format);
+            }
+            finally { graphics.Restore(state); }
+        }
+
+        private static void DrawSharedCharging(Graphics graphics, Size size, TrayDesign design,
+            BatteryStatus headset, BatteryStatus mouse, int frame)
+        {
+            GraphicsState state = graphics.Save();
+            try
+            {
+                graphics.ScaleTransform(size.Width / 16f, size.Height / 16f);
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                if (headset != null && headset.Charging)
+                    DrawSharedTrack(graphics, design, 2f, headset.Percent, HeadsetNumberColor, frame);
+                if (mouse != null && mouse.Charging)
+                    DrawSharedTrack(graphics, design, 9f, mouse.Percent, MouseNumberColor, frame);
+            }
+            finally { graphics.Restore(state); }
+        }
+
+        private static void DrawSharedTrack(Graphics graphics, TrayDesign design, float left, int? percent,
+            Color accent, int frame)
+        {
+            if (design == TrayDesign.Battery)
+                DrawBattery(graphics, new RectangleF(left, 1.15f, 4.8f, 3.2f), percent, accent, true, frame);
+            else
+                DrawFluentTrack(graphics, new RectangleF(left, 1.45f, 5f, 1.55f), accent, true, frame);
+        }
+
+        private static void DrawFluentTrack(Graphics graphics, RectangleF bounds, Color accent, bool charging, int frame)
+        {
+            using (var track = new SolidBrush(Color.FromArgb(102, 120, 146)))
+                NocturneTheme.FillRounded(graphics, track, bounds, bounds.Height / 2f);
+            if (charging)
+                DrawSweep(graphics, bounds, accent, frame, 240);
+        }
+
+        private static void DrawBattery(Graphics graphics, RectangleF bounds, int? percent, Color accent,
+            bool charging, int frame)
+        {
+            using (var body = new SolidBrush(Color.FromArgb(20, 33, 39)))
+            using (var edge = new Pen(Color.FromArgb(207, 228, 236), .7f))
+            using (var cap = new SolidBrush(edge.Color))
+            using (var fill = new SolidBrush(Color.FromArgb(125, accent)))
+            {
+                NocturneTheme.FillRounded(graphics, body, bounds, 1.1f);
+                RectangleF interior = RectangleF.Inflate(bounds, -.65f, -.65f);
+                if (percent.GetValueOrDefault() > 0)
+                    graphics.FillRectangle(fill, interior.X, interior.Y, interior.Width * percent.Value / 100f, interior.Height);
+                if (charging)
+                    DrawSweep(graphics, interior, accent, frame, 110);
+                NocturneTheme.DrawRounded(graphics, edge, bounds, 1.1f);
+                graphics.FillRectangle(cap, bounds.Right + .35f, bounds.Y + bounds.Height * .32f, 1f, bounds.Height * .36f);
+            }
+        }
+
+        private static void DrawSweep(Graphics graphics, RectangleF bounds, Color accent, int frame, int opacity)
+        {
+            float width = bounds.Width * .7f;
+            float left = bounds.Left - width + (bounds.Width + width) * frame / (ChargingFrames - 1f);
+            var beam = new RectangleF(left, bounds.Top, width, bounds.Height);
+            RectangleF visible = RectangleF.Intersect(beam, bounds);
+            if (visible.Width <= 0f)
+                return;
+            Color clear = Color.FromArgb(0, accent);
+            using (var sweep = new LinearGradientBrush(beam, clear, clear, LinearGradientMode.Horizontal))
+            {
+                sweep.InterpolationColors = new ColorBlend {
+                    Colors = new[] { clear, Color.FromArgb(opacity, accent), clear },
+                    Positions = new[] { 0f, .5f, 1f }
+                };
+                graphics.FillRectangle(sweep, visible);
             }
         }
 
