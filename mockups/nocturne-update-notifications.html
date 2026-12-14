@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Уведомления об обновлениях · not_synapse</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
+      color: #eef2f6;
+      background: #101318;
+      --muted: #a7b2bf;
+      --line: #333d49;
+      --accent: #a6e972;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; padding: clamp(18px, 5vw, 64px) 18px; }
+    main { max-width: 1030px; margin: auto; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(24px, 4vw, 38px); line-height: 1.15; letter-spacing: -.035em; }
+    h2 { font-size: 19px; line-height: 1.25; }
+    p { color: var(--muted); }
+    header p { margin-top: 9px; }
+    button {
+      font: inherit; color: inherit; background: #232a33; border: 1px solid var(--line);
+      border-radius: 8px; padding: 8px 13px; cursor: pointer;
+    }
+    button:hover { background: #303943; }
+    button:focus-visible { outline: 2px solid #b1dbff; outline-offset: 3px; }
+    button[aria-pressed="true"], .primary { color: #dff8d0; background: #263b25; border-color: #537348; }
+    .primary:hover { background: #334d30; }
+    .controls, .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .controls { margin: 24px 0 12px; }
+    .reset { margin-left: auto; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 16px; }
+    .desktop {
+      position: relative; display: flex; align-items: flex-end; justify-content: flex-end;
+      min-height: 440px; padding: 22px 18px 62px; overflow: hidden;
+      border: 1px solid var(--line); border-radius: 16px;
+      background: radial-gradient(ellipse at 70% 20%, #223a34, transparent 65%),
+        radial-gradient(ellipse at 12% 65%, #232f4b, transparent 70%), #131a24;
+    }
+    .taskbar {
+      position: absolute; inset: auto 0 0; display: flex; align-items: center;
+      justify-content: flex-end; gap: 13px; height: 46px; padding: 0 16px;
+      border-top: 1px solid #ffffff20; background: #11161e; color: var(--muted);
+      font-size: 13px;
+    }
+    .tray { position: relative; display: inline-flex; align-items: center; padding: 5px 8px; }
+    .tray img, .notification img { width: 22px; height: 22px; object-fit: contain; }
+    .dot { position: absolute; width: 8px; height: 8px; right: 3px; top: 3px; border-radius: 50%; background: var(--accent); }
+    .notification, .details, .notes { background: #191f27; border: 1px solid var(--line); border-radius: 13px; }
+    .notification, .details { width: min(100%, 390px); padding: 16px; box-shadow: 0 16px 42px #0006; }
+    .notification[data-mode="windows"] { background: #28292e; border-color: #46474d; }
+    .notification[data-mode="tray"] { width: min(100%, 300px); }
+    .top { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; color: var(--muted); font-size: 13px; }
+    .close { margin-left: auto; padding: 2px 9px; font-size: 18px; line-height: 1.35; }
+    .notification p, .details p { margin-top: 6px; }
+    .actions { margin-top: 15px; }
+    .versions { color: var(--accent); font-variant-numeric: tabular-nums; }
+    .notes { align-self: start; padding: 18px; }
+    .notes p { margin-top: 9px; }
+    #status { min-height: 1.5em; margin-top: 10px; }
+    @media (max-width: 790px) {
+      .layout { grid-template-columns: 1fr; }
+      .desktop { min-height: 360px; }
+    }
+    @media (max-width: 540px) { .reset { margin-left: 0; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Уведомления об обновлениях</h1>
+      <p>Выберите вариант и проверьте, как он открывает сведения об учебном выпуске 0.20.8.</p>
+    </header>
+    <nav class="controls" aria-label="Варианты уведомления">
+      <button type="button" data-mode="windows" aria-pressed="true">Уведомление Windows</button>
+      <button type="button" data-mode="nocturne" aria-pressed="false">Карточка Nocturne</button>
+      <button type="button" data-mode="tray" aria-pressed="false">Метка в трее</button>
+      <button type="button" id="replay" class="reset">Повторить показ</button>
+    </nav>
+    <div class="layout">
+      <section class="desktop" aria-label="Предпросмотр уведомления">
+        <article class="notification" id="notification" data-mode="windows">
+          <div class="top">
+            <img src="../assets/not-synapse.png" alt="">
+            <span>not_synapse</span>
+            <button type="button" class="close" id="dismiss" aria-label="Закрыть уведомление">×</button>
+          </div>
+          <h2>Доступна версия 0.20.8</h2>
+          <p>Посмотрите список изменений во вкладке «Обновления».</p>
+          <div class="actions">
+            <button type="button" class="primary" id="open-release">Что нового</button>
+            <button type="button" id="later">Позже</button>
+          </div>
+        </article>
+        <article class="details" id="details" hidden>
+          <div class="top">
+            <span>not_synapse / Обновления</span>
+            <button type="button" class="close" id="close-details" aria-label="Закрыть сведения">×</button>
+          </div>
+          <h2>Доступно обновление</h2>
+          <p class="versions">0.20.7 → 0.20.8</p>
+          <p>Здесь появится описание выпуска из подписанного манифеста.</p>
+        </article>
+        <div class="taskbar">
+          <button type="button" class="tray" id="tray" aria-label="Открыть меню not_synapse в трее" aria-expanded="false">
+            <img src="../assets/not-synapse.png" alt="">
+            <span class="dot" id="dot" hidden></span>
+          </button>
+          <span aria-hidden="true">18:43</span>
+        </div>
+      </section>
+      <aside class="notes">
+        <h2 id="mode-title">Уведомление Windows</h2>
+        <p id="mode-description">Системный тост сообщает о выпуске и открывает вкладку «Обновления».</p>
+      </aside>
+    </div>
+    <p id="status" role="status"></p>
+  </main>
+  <script>
+    const modes = {
+      windows: ['Уведомление Windows', 'Системный тост сообщает о выпуске и открывает вкладку «Обновления».'],
+      nocturne: ['Карточка Nocturne', 'Окно приложения над треем в стиле настроек Nocturne. Приложение управляет размещением и временем показа.'],
+      tray: ['Метка в трее', 'Точка на значке остаётся, пока версия доступна. Нажмите значок внизу, чтобы открыть меню.']
+    };
+    const modeButtons = document.querySelectorAll('button[data-mode]');
+    const notification = document.querySelector('#notification');
+    const details = document.querySelector('#details');
+    const tray = document.querySelector('#tray');
+    const status = document.querySelector('#status');
+    const later = document.querySelector('#later');
+    let mode = 'windows';
+
+    function showNotification(visible) {
+      notification.hidden = !visible;
+      tray.setAttribute('aria-expanded', String(mode === 'tray' && visible));
+    }
+
+    function preview(selected) {
+      mode = selected;
+      const [title, description] = modes[mode];
+      document.querySelector('#mode-title').textContent = title;
+      document.querySelector('#mode-description').textContent = description;
+      notification.dataset.mode = mode;
+      document.querySelector('#dot').hidden = mode !== 'tray';
+      later.hidden = mode === 'tray';
+      details.hidden = true;
+      showNotification(mode !== 'tray');
+      for (const button of modeButtons) {
+        button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+      }
+      status.textContent = '';
+    }
+
+    function dismiss(message) {
+      showNotification(false);
+      status.textContent = message;
+      tray.focus();
+    }
+
+    for (const button of modeButtons) {
+      button.addEventListener('click', () => preview(button.dataset.mode));
+    }
+    document.querySelector('#replay').addEventListener('click', () => preview(mode));
+    document.querySelector('#dismiss').addEventListener('click', () => dismiss('Уведомление закрыто.'));
+    later.addEventListener('click', () => dismiss('Следующее напоминание через 24 часа.'));
+    document.querySelector('#open-release').addEventListener('click', () => {
+      showNotification(false);
+      details.hidden = false;
+      document.querySelector('#close-details').focus();
+      status.textContent = 'Открыта вкладка «Обновления».';
+    });
+    document.querySelector('#close-details').addEventListener('click', () => {
+      details.hidden = true;
+      status.textContent = '';
+      tray.focus();
+    });
+    tray.addEventListener('click', () => {
+      details.hidden = true;
+      showNotification(notification.hidden);
+      status.textContent = '';
+    });
+  </script>
+</body>
+</html>

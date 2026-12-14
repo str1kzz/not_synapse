@@ -108,6 +108,12 @@ namespace BarracudaOverlay
         private readonly DeviceIndicator mouse;
         private readonly NotifyIcon sharedTray;
         private readonly Icon sharedTrayIcon;
+        private readonly Icon sharedUpdateTrayIcon;
+        private readonly NocturneActionItem updateTrayItem;
+        private readonly UpdateNotificationPreference updateNotificationPreference;
+        private readonly System.Windows.Forms.Timer updateReminderTimer;
+        private NocturneUpdateNotification updateNotification;
+        private Version availableUpdate;
         private readonly string settingsPath;
         private OverlaySettings settings;
         private Dictionary<Keys, int> registeredShortcuts = new Dictionary<Keys, int>();
@@ -207,6 +213,17 @@ namespace BarracudaOverlay
             moveItem = new NocturneActionItem("Переместить оверлей", NocturneIcon.Move, delegate { SetMoveMode(!moveMode); });
             menu.Items.Add(moveItem);
             menu.Items.Add(new NocturneActionItem("Настройки…", NocturneIcon.Settings, delegate { OpenSettings(); }));
+            if (updates != null)
+            {
+                sharedUpdateTrayIcon = TrayIcons.CreateShared(true);
+                updateTrayItem = new NocturneActionItem("Доступно обновление", NocturneIcon.Info,
+                    delegate { OpenUpdateSettings(); }) { Available = false };
+                menu.Items.Add(updateTrayItem);
+                updateNotificationPreference = new UpdateNotificationPreference(settingsPath);
+                updateReminderTimer = new System.Windows.Forms.Timer { Interval = 60000 };
+                updateReminderTimer.Tick += delegate { ShowUpdateNotification(); };
+                updates.Changed += OnUpdatesChanged;
+            }
             menu.Items.Add(new NocturneActionItem("Скопировать диагностику мыши", NocturneIcon.Copy, async delegate { await CopyMouseDiagnostics(); }));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new NocturneActionItem("Выход", NocturneIcon.Exit, delegate { Close(); }) { Danger = true });
@@ -1158,12 +1175,85 @@ namespace BarracudaOverlay
                 MessageBox.Show(problem, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
-        private void OpenSettings()
+        private void OnUpdatesChanged()
+        {
+            switch (updates.State)
+            {
+                case UpdateState.Available:
+                    SetAvailableUpdate(updates.Release.Version);
+                    ShowUpdateNotification();
+                    break;
+                case UpdateState.Current:
+                case UpdateState.Missing:
+                case UpdateState.InvalidRelease:
+                case UpdateState.Restarting:
+                    SetAvailableUpdate(null);
+                    break;
+                case UpdateState.Downloading:
+                    if (updateNotification != null)
+                        updateNotification.Close();
+                    break;
+            }
+        }
+
+        private void SetAvailableUpdate(Version version)
+        {
+            if (version == availableUpdate)
+                return;
+            if (updateNotification != null)
+                updateNotification.Close();
+            bool hadUpdate = availableUpdate != null;
+            availableUpdate = version;
+            bool hasUpdate = version != null;
+            updateTrayItem.Available = hasUpdate;
+            if (hasUpdate)
+            {
+                updateTrayItem.Text = "Доступно обновление " + version + "…";
+                updateReminderTimer.Start();
+            }
+            else
+                updateReminderTimer.Stop();
+
+            if (hadUpdate == hasUpdate)
+                return;
+            sharedTray.Icon = hasUpdate ? sharedUpdateTrayIcon : sharedTrayIcon;
+            sharedTray.Text = hasUpdate ? Text + " · Доступно обновление" : Text;
+            headset.SetUpdateBadge(hasUpdate);
+            mouse.SetUpdateBadge(hasUpdate);
+        }
+
+        private void ShowUpdateNotification()
+        {
+            Version version = availableUpdate;
+            if (closing || version == null || updates.State != UpdateState.Available ||
+                updateNotification != null || !updateNotificationPreference.ShouldShow(version))
+                return;
+
+            var notification = new NocturneUpdateNotification(version, OpenUpdateSettings,
+                delegate { updateNotificationPreference.Save(version, DateTime.UtcNow.AddHours(24)); });
+            notification.FormClosed += delegate { updateNotification = null; };
+            updateNotification = notification;
+            notification.Show();
+            updateNotificationPreference.Save(version, DateTime.MaxValue);
+        }
+
+        private void OpenUpdateSettings()
+        {
+            if (updateNotification != null)
+                updateNotification.Close();
+            if (availableUpdate != null)
+                updateNotificationPreference.Save(availableUpdate, DateTime.MaxValue);
+            OpenSettings(true);
+        }
+
+        private void OpenSettings(bool showUpdates = false)
         {
             if (closing || cancellation.IsCancellationRequested)
                 return;
             if (settingsDialog != null)
             {
+                if (showUpdates)
+                    settingsDialog.SelectUpdatesPage();
                 settingsDialog.ActivateFromTray();
                 return;
             }
@@ -1182,6 +1272,8 @@ namespace BarracudaOverlay
             dialog.FormClosed += delegate { settingsDialog = null; };
             settingsDialog = dialog;
             dialog.Show();
+            if (showUpdates)
+                dialog.SelectUpdatesPage();
         }
 
         private string UpdateRestartBlocker()
@@ -1458,7 +1550,13 @@ namespace BarracudaOverlay
                 LightingSensors.UnregisterDisplay(displayNotification);
                 displayNotification = IntPtr.Zero;
                 if (updates != null)
+                {
+                    updates.Changed -= OnUpdatesChanged;
+                    updateReminderTimer.Dispose();
+                    if (updateNotification != null)
+                        updateNotification.Dispose();
                     updates.Dispose();
+                }
                 if (audioDialog != null)
                     audioDialog.Dispose();
                 headsetLinkTimer.Dispose();
@@ -1470,6 +1568,8 @@ namespace BarracudaOverlay
                 mouse.Dispose();
                 sharedTray.Dispose();
                 sharedTrayIcon.Dispose();
+                if (sharedUpdateTrayIcon != null)
+                    sharedUpdateTrayIcon.Dispose();
                 menu.Dispose();
                 digits.Dispose();
                 runtimeDigits.Dispose();
@@ -1500,6 +1600,7 @@ namespace BarracudaOverlay
             private readonly NotifyIcon tray;
             private readonly NocturneDeviceItem menuItem;
             private Icon icon;
+            private bool updateBadge;
 
             public BatteryStatus Status { get; private set; }
             public string Description { get; private set; }
@@ -1535,13 +1636,7 @@ namespace BarracudaOverlay
                     return false;
 
                 if (Status == null || Status.Percent != reading.Percent)
-                {
-                    Icon replacement = TrayIcons.CreateNumber(reading.Percent, accent);
-                    tray.Icon = replacement;
-                    if (icon != null)
-                        icon.Dispose();
-                    icon = replacement;
-                }
+                    ReplaceIcon(reading.Percent);
 
                 Status = reading;
                 string detail = reading.Percent.HasValue ? reading.Percent + "% · " + reading.Detail : reading.Detail;
@@ -1555,8 +1650,30 @@ namespace BarracudaOverlay
                     Description = name + " · " + reading.Percent + "% · ≈" + remaining + " работы";
                 }
                 menuItem.UpdateReading(reading, Description, DisplayColor);
-                tray.Text = Description.Length <= 63 ? Description : Description.Substring(0, 63);
+                RefreshTrayText();
                 return true;
+            }
+
+            public void SetUpdateBadge(bool visible)
+            {
+                updateBadge = visible;
+                ReplaceIcon(Status.Percent);
+                RefreshTrayText();
+            }
+
+            private void ReplaceIcon(int? percent)
+            {
+                Icon replacement = TrayIcons.CreateNumber(percent, accent, updateBadge);
+                tray.Icon = replacement;
+                if (icon != null)
+                    icon.Dispose();
+                icon = replacement;
+            }
+
+            private void RefreshTrayText()
+            {
+                string text = updateBadge ? "Доступно обновление · " + Description : Description;
+                tray.Text = text.Length <= 63 ? text : text.Substring(0, 63);
             }
 
             public void Dispose()
@@ -1583,13 +1700,15 @@ namespace BarracudaOverlay
             "111100111001111", "111100111101111", "111001010010010", "111101111101111", "111101111001111"
         };
 
-        internal static Icon CreateNumber(int? percent, Color accent)
+        internal static Icon CreateNumber(int? percent, Color accent, bool updateBadge = false)
         {
             Size size = SystemInformation.SmallIconSize;
             using (var bitmap = new Bitmap(size.Width, size.Height))
             using (Graphics g = Graphics.FromImage(bitmap))
             {
                 DrawNumber(g, new RectangleF(0, 0, size.Width, size.Height), percent, accent);
+                if (updateBadge)
+                    DrawUpdateBadge(g, size);
                 return CopyIcon(bitmap);
             }
         }
@@ -1640,14 +1759,28 @@ namespace BarracudaOverlay
             finally { g.Restore(state); }
         }
 
-        internal static Icon CreateShared()
+        internal static Icon CreateShared(bool updateBadge = false)
         {
             Size size = SystemInformation.SmallIconSize;
             using (var bitmap = new Bitmap(size.Width, size.Height))
             using (Graphics graphics = Graphics.FromImage(bitmap))
             {
                 DrawShared(graphics, new RectangleF(0, 0, size.Width, size.Height));
+                if (updateBadge)
+                    DrawUpdateBadge(graphics, size);
                 return CopyIcon(bitmap);
+            }
+        }
+
+        private static void DrawUpdateBadge(Graphics graphics, Size size)
+        {
+            graphics.ScaleTransform(size.Width / 16f, size.Height / 16f);
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var outline = new SolidBrush(Color.FromArgb(21, 26, 34)))
+            using (var fill = new SolidBrush(NocturneTheme.Accent))
+            {
+                graphics.FillEllipse(outline, 11, 0, 5, 5);
+                graphics.FillEllipse(fill, 12, 0, 4, 4);
             }
         }
 
