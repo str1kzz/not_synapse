@@ -36,7 +36,7 @@ $settingsDialogSource = Join-Path $PSScriptRoot 'NocturneSettingsDialog.cs'
 $changelogSource = Join-Path $PSScriptRoot 'AppChangelog.cs'
 $headsetLinkVisualsSource = Join-Path $PSScriptRoot 'HeadsetLinkVisuals.cs'
 $synapseCloserSource = Join-Path $PSScriptRoot 'SynapseCloser.cs'
-$updateSources = 'AppUpdates.cs', 'UpdateInstaller.cs', 'NocturneUpdatePage.cs' |
+$updateSources = 'AppUpdates.cs', 'UpdateInstaller.cs', 'NocturneUpdatePage.cs', 'NocturneUpdateNotification.cs' |
     ForEach-Object { Join-Path $PSScriptRoot $_ }
 $icon = Join-Path $PSScriptRoot 'assets\not-synapse.ico'
 $releaseKey = Join-Path $PSScriptRoot 'assets\release-public-key.xml'

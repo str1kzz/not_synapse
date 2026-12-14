@@ -335,6 +335,12 @@ namespace BarracudaOverlay
                 modeHotkey.Record(shortcut);
         }
 
+        internal void SelectUpdatesPage()
+        {
+            if (updatesPage != null && activePage != updatesPage)
+                ShowPage(updatesPage);
+        }
+
         internal void ActivateFromTray()
         {
             if (WindowState == FormWindowState.Minimized)
