@@ -66,6 +66,8 @@ namespace BarracudaOverlay
         private const int ExitSizeMoveMessage = 0x0232;
         private const int ExtendedStyle = -20;
         private const int Transparent = 0x20;
+        private const int Layered = 0x80000;
+        private const uint UseLayeredAlpha = 0x02;
         private static readonly Color Ink = Color.FromArgb(240, 244, 249);
         private static readonly Color Muted = Color.FromArgb(164, 176, 191);
         private static readonly Color RuntimeInk = Color.FromArgb(168, 218, 250);
@@ -160,8 +162,7 @@ namespace BarracudaOverlay
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
-            TopMost = true;
-            Opacity = settings.OverlayHidden ? 0 : 0.94;
+            TopMost = settings.OverlayTopMost;
             BackColor = Color.FromArgb(21, 26, 34);
             DoubleBuffered = true;
 
@@ -240,7 +241,7 @@ namespace BarracudaOverlay
             {
                 if (settings.OverlayHidden)
                     Hide();
-                Opacity = 0.94;
+                ApplyOverlayAlpha(settings.OverlayAlpha);
             };
             Shown += StartReading;
             if (updates != null)
@@ -253,6 +254,7 @@ namespace BarracudaOverlay
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
+            ApplyOverlayAlpha(settings.OverlayHidden ? (byte)0 : settings.OverlayAlpha);
             hotkeyWindow = Handle;
             TryStageShortcut(settings.Hotkey, registeredShortcuts);
             TryStageShortcut(settings.MoveHotkey, registeredShortcuts);
@@ -352,7 +354,8 @@ namespace BarracudaOverlay
                 const int toolWindow = 0x80;
                 const int noActivate = 0x08000000;
                 CreateParams parameters = base.CreateParams;
-                parameters.ExStyle |= toolWindow | noActivate;
+                // Click-through needs a layered window even when the panel is fully opaque.
+                parameters.ExStyle |= toolWindow | noActivate | Layered;
                 if (!moveMode)
                     parameters.ExStyle |= Transparent;
                 return parameters;
@@ -1149,6 +1152,7 @@ namespace BarracudaOverlay
                 Toggle();
 
             moveMode = enabled;
+            TopMost = enabled || settings.OverlayTopMost;
             int style = GetWindowLong(Handle, ExtendedStyle);
             SetWindowLong(Handle, ExtendedStyle, enabled ? style & ~Transparent : style | Transparent);
             moveItem.Checked = enabled;
@@ -1377,6 +1381,8 @@ namespace BarracudaOverlay
 
             settings = updated;
             ApplyTrayMode();
+            TopMost = moveMode || settings.OverlayTopMost;
+            ApplyOverlayAlpha(settings.OverlayAlpha);
             if (!HasChord(settings))
                 StopKeyboardHook();
             PlaceOverlay();
@@ -1556,11 +1562,20 @@ namespace BarracudaOverlay
             {
                 PlaceOverlay();
                 Show();
+                ApplyOverlayAlpha(settings.OverlayAlpha);
             }
             visibilityItem.Text = VisibilityAction(!Visible);
             ShowPreferenceSaveProblem(SaveOverlayPreference(settings.WithPreferences(overlayHidden: !Visible)));
             UpdateChargingAnimation();
         }
+
+        private void ApplyOverlayAlpha(byte alpha)
+        {
+            SetLayeredWindowAttributes(Handle, 0, alpha, UseLayeredAlpha);
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool SetLayeredWindowAttributes(IntPtr window, uint colorKey, byte alpha, uint flags);
 
         private static string VisibilityAction(bool hidden)
         {

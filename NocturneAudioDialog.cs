@@ -618,20 +618,25 @@ namespace BarracudaOverlay
         private readonly int maximum;
         private readonly Color accent;
         private readonly bool application;
+        private readonly bool rawPercent;
         private Icon applicationIcon;
         private uint iconProcessId;
         private string audioIconPath;
         private bool dragging;
         internal int Value { get; private set; }
         internal event Action<int> UserChanged;
+        internal event Action<int> ThumbMoved;
 
-        internal NocturneAudioSlider(string title, int maximum, Color accent, bool application = false)
+        internal NocturneAudioSlider(string title, int maximum, Color accent, bool application = false, bool rawPercent = false)
         {
             this.maximum = maximum;
             this.accent = accent;
             this.application = application;
+            this.rawPercent = rawPercent;
             Text = AccessibleName = title;
             AccessibleRole = AccessibleRole.Slider;
+            if (rawPercent)
+                AccessibleDescription = FormatPercent();
             SetStyle(ControlStyles.UserPaint | ControlStyles.Selectable | ControlStyles.OptimizedDoubleBuffer |
                 ControlStyles.AllPaintingInWmPaint | ControlStyles.Opaque, true);
             Font = NocturneAudioText.BodyFont;
@@ -665,7 +670,7 @@ namespace BarracudaOverlay
             if (dragging || Value == value)
                 return;
             Value = value;
-            AccessibleDescription = Math.Round(value * 100.0 / maximum) + "%";
+            AccessibleDescription = FormatPercent();
             Invalidate();
         }
 
@@ -712,7 +717,7 @@ namespace BarracudaOverlay
                 textInset = 26;
             }
             NocturneAudioText.Draw(e.Graphics, Text, Font, ink, new Rectangle(textInset, 0, Width - textInset, 24));
-            NocturneAudioText.Draw(e.Graphics, Enabled ? Math.Round(Value * 100.0 / maximum) + "%" : "—",
+            NocturneAudioText.Draw(e.Graphics, Enabled ? FormatPercent() : "—",
                 Font, ink, new Rectangle(Width - 44, trackY - 11, 44, 22), StringAlignment.Far);
             if (Focused)
                 using (var pen = new Pen(accent))
@@ -793,13 +798,22 @@ namespace BarracudaOverlay
         private void MoveThumb(int x)
         {
             int value = (int)Math.Round((x - 7) * maximum / (double)Math.Max(1, Width - 53));
-            Value = Math.Min(maximum, Math.Max(0, value));
+            value = Math.Min(maximum, Math.Max(0, value));
+            if (Value == value)
+                return;
+            Value = value;
+            AccessibleDescription = FormatPercent();
             Invalidate();
+            Action<int> moved = ThumbMoved;
+            if (moved != null)
+                moved(Value);
         }
+
+        private string FormatPercent() { return (rawPercent ? Value : Math.Round(Value * 100.0 / maximum)) + "%"; }
 
         private void Publish()
         {
-            AccessibleDescription = Math.Round(Value * 100.0 / maximum) + "%";
+            AccessibleDescription = FormatPercent();
             Action<int> changed = UserChanged;
             if (changed != null)
                 changed(Value);
