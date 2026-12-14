@@ -210,6 +210,7 @@ namespace BarracudaOverlay
         private readonly NocturneSettingsOption[] cornerButtons = new NocturneSettingsOption[4];
         private Panel overlayPage;
         private Panel trayPage;
+        private TrayDesign trayAppearance;
         private Panel animationsPage;
         private Panel hotkeysPage;
         private NocturneUpdatePage updatesPage;
@@ -743,9 +744,31 @@ namespace BarracudaOverlay
             sharedTrayOption.CheckedChanged += delegate { UpdateStatus(); };
             trayPage.Controls.Add(separate);
             trayPage.Controls.Add(sharedTrayOption);
+            trayAppearance = current.TrayAppearance;
+            trayPage.Controls.Add(MakeLabel("Оформление значков", 25, 222, 460, 22, BodyFont, NocturneTheme.Ink));
+            var designs = new[] { TrayDesign.Classic, TrayDesign.Windows11, TrayDesign.Battery };
+            var labels = new[] { "Старый дизайн", "Windows 11", "Аккумулятор" };
+            var buttons = new NocturneSettingsOption[designs.Length];
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                TrayDesign design = designs[i];
+                var button = new NocturneSettingsOption {
+                    Text = labels[i], Segment = true, Selected = design == trayAppearance,
+                    Bounds = new Rectangle(25 + i * 154, 253, 146, 34), TabIndex = i + 2
+                };
+                button.Click += delegate
+                {
+                    trayAppearance = design;
+                    foreach (NocturneSettingsOption option in buttons)
+                        option.Selected = option == button;
+                    UpdateStatus();
+                };
+                buttons[i] = button;
+                trayPage.Controls.Add(button);
+            }
             trayPage.Controls.Add(new NocturneSettingsNote {
-                Text = "Выбранный режим сохранится после перезапуска.",
-                Bounds = new Rectangle(25, 219, 470, 38), Anchor = Across
+                Text = "Оформление и режим трея сохраняются после перезапуска.",
+                Bounds = new Rectangle(25, 300, 470, 38), Anchor = Across
             });
             Controls.Add(trayPage);
         }
@@ -984,7 +1007,7 @@ namespace BarracudaOverlay
                 (RestoreAnimation)restoreAnimation.SelectedIndex,
                 sharedTrayOption.Checked ? TrayIconMode.Shared : TrayIconMode.Separate,
                 current.ShowRuntime, current.OverlayHidden, current.MonitorLevel, microphoneHotkey.Hotkey,
-                overlayTopMost.Checked, overlayTransparency.Value);
+                overlayTopMost.Checked, overlayTransparency.Value, trayAppearance);
         }
 
         private bool ApplyCurrent(bool includeLighting = false)
@@ -1027,7 +1050,7 @@ namespace BarracudaOverlay
                 return draft.Corner != current.Corner || draft.CustomPosition != current.CustomPosition ||
                     draft.Hotkey != current.Hotkey || draft.MoveHotkey != current.MoveHotkey ||
                     draft.ModeHotkey != current.ModeHotkey || draft.MicrophoneHotkey != current.MicrophoneHotkey ||
-                    draft.TrayMode != current.TrayMode ||
+                    draft.TrayMode != current.TrayMode || draft.TrayAppearance != current.TrayAppearance ||
                     draft.OverlayTopMost != current.OverlayTopMost ||
                     draft.OverlayTransparency != current.OverlayTransparency ||
                     draft.HeadsetDisconnectAnimation != current.HeadsetDisconnectAnimation ||
