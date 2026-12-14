@@ -29,10 +29,16 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.20.8";
+        internal const string CurrentVersion = "0.20.9";
         internal const string CurrentDate = "14.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Уведомления о новых версиях",
+            new AppRelease(CurrentVersion, CurrentDate, "Горячая клавиша микрофона Barracuda",
+                "Микрофон Barracuda можно включать и выключать в Windows по сочетанию клавиш, даже когда активно другое приложение.",
+                new[] {
+                    "Назначьте сочетание в разделе «Горячие клавиши», в строке «Включить / выключить микрофон». По умолчанию поле пустое.",
+                    "Физическая кнопка гарнитуры действует отдельно. Сочетание снова работает после подключения USB-приёмника."
+                }, new string[0]),
+            new AppRelease("0.20.8", "14.12.2026", "Уведомления о новых версиях",
                 "Когда доступно обновление, Nocturne показывает карточку, а на значках в трее появляется метка. Кнопка «Что нового» открывает вкладку «Обновления».",
                 new[] {
                     "Метка и пункт меню обновления доступны в общем и раздельном режимах трея.",
