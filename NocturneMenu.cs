@@ -41,7 +41,9 @@ namespace BarracudaOverlay
         Volume,
         Minimize,
         Maximize,
-        Restore
+        Restore,
+        Pin,
+        Pinned
     }
 
     internal static class NocturneTheme
@@ -714,6 +716,21 @@ namespace BarracudaOverlay
                         break;
                     case NocturneIcon.Minimize:
                         graphics.DrawLine(pen, 5, 16, 19, 16);
+                        break;
+                    case NocturneIcon.Pin:
+                    case NocturneIcon.Pinned:
+                        if (icon == NocturneIcon.Pinned)
+                        {
+                            graphics.TranslateTransform(12, 12);
+                            graphics.RotateTransform(-45f);
+                            graphics.TranslateTransform(-12, -12);
+                        }
+                        graphics.DrawPolygon(pen, new[] {
+                            new PointF(15, 3), new PointF(21, 9), new PointF(18.5f, 9.5f), new PointF(14.5f, 13.5f),
+                            new PointF(15, 17), new PointF(13.5f, 18.5f), new PointF(5.5f, 10.5f),
+                            new PointF(7, 9), new PointF(10.5f, 9.5f), new PointF(14.5f, 5.5f)
+                        });
+                        graphics.DrawLine(pen, 9.5f, 14.5f, 4, 20);
                         break;
                     case NocturneIcon.Maximize:
                         graphics.DrawRectangle(pen, 6, 6, 12, 12);

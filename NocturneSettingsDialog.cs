@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -150,7 +151,7 @@ namespace BarracudaOverlay
         private string savedStartupCommand;
         private string draftStartupCommand;
         private bool startupAvailable;
-        private NocturneStartupCheckBox startupCheckBox;
+        private NocturneSettingsCheckBox startupCheckBox;
         private NocturneDialogButton useCurrentCopy;
         private Label startupDetail;
         private readonly HotkeyBox hotkey = new HotkeyBox { AccessibleName = "Показать или скрыть оверлей" };
@@ -160,6 +161,9 @@ namespace BarracudaOverlay
         private readonly NocturneSettingsComboBox disconnectAnimation = new NocturneSettingsComboBox { AccessibleName = "Анимация потери связи" };
         private readonly NocturneSettingsComboBox restoreAnimation = new NocturneSettingsComboBox { AccessibleName = "Анимация восстановления связи" };
         private readonly NocturneSettingsPreview preview = new NocturneSettingsPreview();
+        private readonly NocturneSettingsCheckBox overlayTopMost = new NocturneSettingsCheckBox();
+        private readonly NocturneAudioSlider overlayTransparency = new NocturneAudioSlider(
+            "Прозрачность оверлея", OverlaySettings.MaximumTransparency, NocturneTheme.Accent, rawPercent: true);
         private readonly NocturneSettingsAnimationPreview disconnectPreview = new NocturneSettingsAnimationPreview(false);
         private readonly NocturneSettingsAnimationPreview restorePreview = new NocturneSettingsAnimationPreview(true);
         private readonly NocturneDialogButton save = new NocturneDialogButton {
@@ -217,7 +221,7 @@ namespace BarracudaOverlay
         private Label manualDetail;
         private NocturneDialogButton move;
         private Panel sidebar;
-        private NocturneSettingsIconButton minimize, maximize, close;
+        private NocturneSettingsIconButton pin, minimize, maximize, close;
         private Panel activePage;
         private Action<Size> arrangeAnimations;
         private Size frameSize;
@@ -264,7 +268,6 @@ namespace BarracudaOverlay
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = true;
-            TopMost = true;
             BackColor = Color.FromArgb(20, 23, 29);
             Size = new Size(DesignWidth, DesignHeight);
             DoubleBuffered = true;
@@ -367,6 +370,14 @@ namespace BarracudaOverlay
 
         private void BuildCaption()
         {
+            pin = AddCaptionButton(545, NocturneIcon.Pin, "Закрепить окно настроек поверх всех окон", delegate
+            {
+                TopMost = !TopMost;
+                pin.Icon = TopMost ? NocturneIcon.Pinned : NocturneIcon.Pin;
+                pin.AccessibleName = TopMost ? "Открепить окно настроек" : "Закрепить окно настроек поверх всех окон";
+                captionTooltip.SetToolTip(pin, pin.AccessibleName);
+                pin.Invalidate();
+            });
             minimize = AddCaptionButton(580, NocturneIcon.Minimize, "Свернуть настройки",
                 delegate { ShowWindow(Handle, ShowMinimized); });
             maximize = AddCaptionButton(615, NocturneIcon.Maximize, "Развернуть настройки", delegate
@@ -459,14 +470,30 @@ namespace BarracudaOverlay
             overlayPage.Controls.Add(MakeLabel("Внешний вид и положение", 25, 20, 460, 32, HeadingFont, NocturneTheme.Ink));
             overlayPage.Controls.Add(MakeLabel("Выберите, где панель будет появляться на основном экране.",
                 25, 54, 460, 22, SecondaryFont, NocturneTheme.Muted));
-            preview.Bounds = new Rectangle(25, 84, 470, 158);
+            overlayTopMost.Text = "Оверлей поверх всех окон";
+            overlayTopMost.Font = BodyFont;
+            overlayTopMost.Checked = current.OverlayTopMost;
+            overlayTopMost.Bounds = new Rectangle(25, 79, 470, 30);
+            overlayTopMost.CheckedChanged += delegate { UpdateStatus(); };
+            overlayPage.Controls.Add(overlayTopMost);
+
+            preview.Bounds = new Rectangle(25, 116, 470, 158);
             preview.Anchor = Across;
             preview.Corner = selectedCorner;
+            preview.Transparency = current.OverlayTransparency;
             overlayPage.Controls.Add(preview);
-            overlayPage.Controls.Add(MakeLabel("ПОЛОЖЕНИЕ НА ЭКРАНЕ", 25, 258, 300, 20, SmallBoldFont, NocturneTheme.Muted));
+
+            overlayTransparency.Bounds = new Rectangle(25, 282, 470, 49);
+            overlayTransparency.BackColor = PageBack;
+            overlayTransparency.SetReading(current.OverlayTransparency);
+            Action<int> previewTransparency = value => { preview.Transparency = value; UpdateStatus(); };
+            overlayTransparency.ThumbMoved += previewTransparency;
+            overlayTransparency.UserChanged += previewTransparency;
+            overlayPage.Controls.Add(overlayTransparency);
+            overlayPage.Controls.Add(MakeLabel("ПОЛОЖЕНИЕ НА ЭКРАНЕ", 25, 344, 300, 20, SmallBoldFont, NocturneTheme.Muted));
 
             var modeTrack = new NocturneSettingsCard {
-                Bounds = new Rectangle(25, 283, 470, 43), Radius = 11, Dark = true, Anchor = Across
+                Bounds = new Rectangle(25, 369, 470, 43), Radius = 11, Dark = true, Anchor = Across
             };
             var cornerMode = new NocturneSettingsOption {
                 Text = "По углу экрана", Segment = true, Bounds = new Rectangle(4, 4, 229, 35),
@@ -483,7 +510,7 @@ namespace BarracudaOverlay
             modeTrack.SizeChanged += delegate { ArrangePair(modeTrack, cornerMode, manualMode, 4, 4); };
             overlayPage.Controls.Add(modeTrack);
 
-            cornerPanel = new Panel { Bounds = new Rectangle(25, 336, 470, 86), BackColor = PageBack, Anchor = Across };
+            cornerPanel = new Panel { Bounds = new Rectangle(25, 422, 470, 86), BackColor = PageBack, Anchor = Across };
             OverlayCorner[] corners = { OverlayCorner.TopLeft, OverlayCorner.TopRight, OverlayCorner.BottomLeft, OverlayCorner.BottomRight };
             string[] names = { "Слева вверху", "Справа вверху", "Слева внизу", "Справа внизу" };
             for (int index = 0; index < corners.Length; index++)
@@ -505,7 +532,7 @@ namespace BarracudaOverlay
             };
             overlayPage.Controls.Add(cornerPanel);
 
-            manualCard = new NocturneSettingsCard { Bounds = new Rectangle(25, 336, 470, 102), Radius = 12, Anchor = Across };
+            manualCard = new NocturneSettingsCard { Bounds = new Rectangle(25, 422, 470, 102), Radius = 12, Anchor = Across };
             manualCard.Controls.Add(new NocturneSettingsGlyph {
                 Icon = NocturneIcon.Move, ForeColor = NocturneTheme.Accent, Bounds = new Rectangle(14, 17, 24, 24)
             });
@@ -542,8 +569,8 @@ namespace BarracudaOverlay
 
         private void BuildStartupCard()
         {
-            startupCard = new NocturneSettingsCard { Bounds = new Rectangle(25, 452, 470, 72), Anchor = Across };
-            startupCheckBox = new NocturneStartupCheckBox {
+            startupCard = new NocturneSettingsCard { Bounds = new Rectangle(25, 538, 470, 72), Anchor = Across };
+            startupCheckBox = new NocturneSettingsCheckBox {
                 Text = "Добавить в автозагрузку", Font = BodyFont,
                 Bounds = new Rectangle(12, 8, 278, 30), AutoCheck = false
             };
@@ -603,7 +630,7 @@ namespace BarracudaOverlay
 
                 startupCard.Location = new Point(ScaleLength(25), manualCard.Bottom + ScaleLength(14));
                 ArrangeStartupCard();
-                overlayPage.AutoScrollMinSize = new Size(0, startupCard.Bottom + ScaleLength(12));
+                overlayPage.AutoScrollMinSize = new Size(0, startupCard.Bottom - overlayPage.AutoScrollPosition.Y + ScaleLength(12));
                 overlayPage.HorizontalScroll.Visible = false;
             }
             finally
@@ -956,7 +983,8 @@ namespace BarracudaOverlay
                 modeHotkey.Hotkey, customPosition, (DisconnectAnimation)disconnectAnimation.SelectedIndex,
                 (RestoreAnimation)restoreAnimation.SelectedIndex,
                 sharedTrayOption.Checked ? TrayIconMode.Shared : TrayIconMode.Separate,
-                current.ShowRuntime, current.OverlayHidden, current.MonitorLevel, microphoneHotkey.Hotkey);
+                current.ShowRuntime, current.OverlayHidden, current.MonitorLevel, microphoneHotkey.Hotkey,
+                overlayTopMost.Checked, overlayTransparency.Value);
         }
 
         private bool ApplyCurrent(bool includeLighting = false)
@@ -1000,6 +1028,8 @@ namespace BarracudaOverlay
                     draft.Hotkey != current.Hotkey || draft.MoveHotkey != current.MoveHotkey ||
                     draft.ModeHotkey != current.ModeHotkey || draft.MicrophoneHotkey != current.MicrophoneHotkey ||
                     draft.TrayMode != current.TrayMode ||
+                    draft.OverlayTopMost != current.OverlayTopMost ||
+                    draft.OverlayTransparency != current.OverlayTransparency ||
                     draft.HeadsetDisconnectAnimation != current.HeadsetDisconnectAnimation ||
                     draft.HeadsetRestoreAnimation != current.HeadsetRestoreAnimation;
             }
@@ -1087,6 +1117,7 @@ namespace BarracudaOverlay
             SuspendLayout();
             try
             {
+                pin.Location = new Point(width - ScaleLength(159), captionY);
                 minimize.Location = new Point(width - ScaleLength(124), captionY);
                 maximize.Location = new Point(width - ScaleLength(89), captionY);
                 close.Location = new Point(width - ScaleLength(54), captionY);
@@ -1325,9 +1356,9 @@ namespace BarracudaOverlay
         }
     }
 
-    internal sealed class NocturneStartupCheckBox : CheckBox
+    internal sealed class NocturneSettingsCheckBox : CheckBox
     {
-        internal NocturneStartupCheckBox()
+        internal NocturneSettingsCheckBox()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
@@ -1738,9 +1769,10 @@ namespace BarracudaOverlay
         {
             base.OnPaint(e);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            if (Hovered || Pressed || Focused)
+            if (Hovered || Pressed || Focused || Icon == NocturneIcon.Pinned)
             {
-                using (var brush = new SolidBrush(Pressed ? Color.FromArgb(54, 60, 69) : Color.FromArgb(43, 49, 57)))
+                using (var brush = new SolidBrush(Pressed || Icon == NocturneIcon.Pinned ?
+                    Color.FromArgb(54, 60, 69) : Color.FromArgb(43, 49, 57)))
                     NocturneTheme.FillRounded(e.Graphics, brush, new RectangleF(1, 1, Width - 2, Height - 2), 8);
                 if (Focused)
                 {
@@ -1750,7 +1782,7 @@ namespace BarracudaOverlay
             }
             float size = Math.Min(18, Math.Min(Width, Height) - 10);
             NocturneIcons.Draw(e.Graphics, Icon, new RectangleF((Width - size) / 2f, (Height - size) / 2f, size, size),
-                Hovered || Focused ? NocturneTheme.Ink : NocturneTheme.Muted);
+                Hovered || Focused || Icon == NocturneIcon.Pinned ? NocturneTheme.Ink : NocturneTheme.Muted);
         }
     }
 
@@ -1836,10 +1868,15 @@ namespace BarracudaOverlay
         private static readonly Font DeviceFont = new Font("Segoe UI Semibold", 13, FontStyle.Regular, GraphicsUnit.Pixel);
         private static readonly Font PercentFont = new Font("Segoe UI Semibold", 17, FontStyle.Regular, GraphicsUnit.Pixel);
         private OverlayCorner corner;
+        private int transparency;
         internal OverlayCorner Corner
         {
             get { return corner; }
             set { corner = value; Invalidate(); }
+        }
+        internal int Transparency
+        {
+            set { if (transparency != value) { transparency = value; Invalidate(); } }
         }
 
         public NocturneSettingsPreview()
@@ -1880,24 +1917,39 @@ namespace BarracudaOverlay
             float overlayHeight = 68 * sy;
             bool left = corner == OverlayCorner.TopLeft || corner == OverlayCorner.BottomLeft;
             bool bottom = corner == OverlayCorner.BottomLeft || corner == OverlayCorner.BottomRight;
-            float x = left ? 19 * sx : Width - 19 * sx - overlayWidth;
-            float y = bottom ? Height - 23 * sy - overlayHeight : 31 * sy;
+            int panelX = (int)(left ? 19 * sx : Width - 19 * sx - overlayWidth);
+            int panelY = (int)(bottom ? Height - 23 * sy - overlayHeight : 31 * sy);
+            using (var panel = new Bitmap((int)Math.Ceiling(overlayWidth) + 2, (int)Math.Ceiling(overlayHeight) + 2))
+            using (var graphics = Graphics.FromImage(panel))
+            using (var attributes = new ImageAttributes())
+            {
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                DrawPanel(graphics, sx, sy, overlayWidth, overlayHeight);
+                attributes.SetColorMatrix(new ColorMatrix { Matrix33 = 1 - transparency / 100f });
+                e.Graphics.DrawImage(panel, new Rectangle(panelX, panelY, panel.Width, panel.Height),
+                    0, 0, panel.Width, panel.Height, GraphicsUnit.Pixel, attributes);
+            }
+        }
+
+        private static void DrawPanel(Graphics graphics, float sx, float sy, float overlayWidth, float overlayHeight)
+        {
+            const float x = 1, y = 1;
             var overlay = new RectangleF(x, y, overlayWidth, overlayHeight);
             using (var brush = new SolidBrush(Color.FromArgb(15, 19, 26)))
-                NocturneTheme.FillRounded(e.Graphics, brush, overlay, 9 * sx);
+                NocturneTheme.FillRounded(graphics, brush, overlay, 9 * sx);
             using (var pen = new Pen(Color.FromArgb(62, 72, 85)))
-                NocturneTheme.DrawRounded(e.Graphics, pen, overlay, 9 * sx);
+                NocturneTheme.DrawRounded(graphics, pen, overlay, 9 * sx);
             using (var pen = new Pen(Color.FromArgb(52, 60, 71)))
-                e.Graphics.DrawLine(pen, x + 1, y + 33 * sy, x + overlayWidth - 1, y + 33 * sy);
-            NocturneIcons.Draw(e.Graphics, NocturneIcon.Headset, new RectangleF(x + 10 * sx, y + 7 * sy, 19 * sx, 19 * sy), Color.FromArgb(129, 203, 255));
-            NocturneIcons.Draw(e.Graphics, NocturneIcon.Mouse, new RectangleF(x + 12 * sx, y + 40 * sy, 17 * sx, 19 * sy), Color.FromArgb(117, 230, 169));
-            NocturneSettingsText.DrawText(e.Graphics, "≈19 ч", PreviewFont,
+                graphics.DrawLine(pen, x + 1, y + 33 * sy, x + overlayWidth - 1, y + 33 * sy);
+            NocturneIcons.Draw(graphics, NocturneIcon.Headset, new RectangleF(x + 10 * sx, y + 7 * sy, 19 * sx, 19 * sy), Color.FromArgb(129, 203, 255));
+            NocturneIcons.Draw(graphics, NocturneIcon.Mouse, new RectangleF(x + 12 * sx, y + 40 * sy, 17 * sx, 19 * sy), Color.FromArgb(117, 230, 169));
+            NocturneSettingsText.DrawText(graphics, "≈19 ч", PreviewFont,
                 new Rectangle((int)(x + 44 * sx), (int)(y + 2 * sy), (int)(43 * sx), (int)(30 * sy)), Color.FromArgb(168, 218, 250),
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
-            NocturneSettingsText.DrawText(e.Graphics, "57%", DeviceFont,
+            NocturneSettingsText.DrawText(graphics, "57%", DeviceFont,
                 new Rectangle((int)(x + 89 * sx), (int)(y + 2 * sy), (int)(34 * sx), (int)(30 * sy)), NocturneTheme.Ink,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
-            NocturneSettingsText.DrawText(e.Graphics, "76%", PercentFont,
+            NocturneSettingsText.DrawText(graphics, "76%", PercentFont,
                 new Rectangle((int)(x + 80 * sx), (int)(y + 35 * sy), (int)(43 * sx), (int)(30 * sy)), NocturneTheme.Ink,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         }
