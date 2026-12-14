@@ -23,6 +23,7 @@ namespace BarracudaOverlay
         public readonly Keys Hotkey;
         public readonly Keys MoveHotkey;
         public readonly Keys ModeHotkey;
+        public readonly Keys MicrophoneHotkey;
         public readonly Point? CustomPosition;
         public readonly DisconnectAnimation HeadsetDisconnectAnimation;
         public readonly RestoreAnimation HeadsetRestoreAnimation;
@@ -38,12 +39,13 @@ namespace BarracudaOverlay
 
         internal OverlaySettings(OverlayCorner corner, Keys hotkey, Keys moveHotkey, Keys modeHotkey, Point? customPosition,
             DisconnectAnimation headsetDisconnectAnimation, RestoreAnimation headsetRestoreAnimation, TrayIconMode trayMode,
-            bool showRuntime, bool overlayHidden, int monitorLevel)
+            bool showRuntime, bool overlayHidden, int monitorLevel, Keys microphoneHotkey = Keys.None)
         {
             Corner = corner;
             Hotkey = hotkey;
             MoveHotkey = moveHotkey;
             ModeHotkey = modeHotkey;
+            MicrophoneHotkey = microphoneHotkey;
             CustomPosition = customPosition;
             HeadsetDisconnectAnimation = headsetDisconnectAnimation;
             HeadsetRestoreAnimation = headsetRestoreAnimation;
@@ -61,6 +63,7 @@ namespace BarracudaOverlay
             Keys hotkey = Keys.None;
             Keys moveHotkey = Keys.None;
             Keys modeHotkey = DefaultModeHotkey;
+            Keys microphoneHotkey = Keys.None;
             DisconnectAnimation disconnectAnimation = DisconnectAnimation.DoublePulse;
             RestoreAnimation restoreAnimation = RestoreAnimation.GreenWave;
             TrayIconMode trayMode = TrayIconMode.Separate;
@@ -106,7 +109,8 @@ namespace BarracudaOverlay
                         CultureInfo.InvariantCulture, out savedLevel) && savedLevel >= 0 &&
                         savedLevel <= HeadsetMicrophone.MaximumMonitorLevel)
                         monitorLevel = savedLevel;
-                    if ((entry[0] == "Hotkey" || entry[0] == "MoveHotkey" || entry[0] == "ModeHotkey") &&
+                    if ((entry[0] == "Hotkey" || entry[0] == "MoveHotkey" || entry[0] == "ModeHotkey" ||
+                        entry[0] == "MicrophoneHotkey") &&
                         int.TryParse(entry[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out savedHotkey) &&
                         (savedHotkey == 0 || IsHotkey((Keys)savedHotkey)))
                     {
@@ -114,8 +118,10 @@ namespace BarracudaOverlay
                             hotkey = (Keys)savedHotkey;
                         else if (entry[0] == "MoveHotkey")
                             moveHotkey = (Keys)savedHotkey;
-                        else
+                        else if (entry[0] == "ModeHotkey")
                             modeHotkey = (Keys)savedHotkey;
+                        else
+                            microphoneHotkey = (Keys)savedHotkey;
                     }
                     if (entry[0] == "PositionX")
                         hasX = int.TryParse(entry[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out x);
@@ -130,8 +136,10 @@ namespace BarracudaOverlay
                 moveHotkey = Keys.None;
             if (modeHotkey == hotkey || modeHotkey == moveHotkey)
                 modeHotkey = Keys.None;
+            if (microphoneHotkey == hotkey || microphoneHotkey == moveHotkey || microphoneHotkey == modeHotkey)
+                microphoneHotkey = Keys.None;
             return new OverlaySettings(corner, hotkey, moveHotkey, modeHotkey, customPosition, disconnectAnimation,
-                restoreAnimation, trayMode, showRuntime, overlayHidden, monitorLevel);
+                restoreAnimation, trayMode, showRuntime, overlayHidden, monitorLevel, microphoneHotkey);
         }
 
         internal void Save(string path)
@@ -144,6 +152,7 @@ namespace BarracudaOverlay
                 "Hotkey=" + ((int)Hotkey).ToString(CultureInfo.InvariantCulture),
                 "MoveHotkey=" + ((int)MoveHotkey).ToString(CultureInfo.InvariantCulture),
                 "ModeHotkey=" + ((int)ModeHotkey).ToString(CultureInfo.InvariantCulture),
+                "MicrophoneHotkey=" + ((int)MicrophoneHotkey).ToString(CultureInfo.InvariantCulture),
                 "HeadsetDisconnectAnimation=" + HeadsetDisconnectAnimation,
                 "HeadsetRestoreAnimation=" + HeadsetRestoreAnimation,
                 "TrayMode=" + TrayMode,
@@ -162,14 +171,14 @@ namespace BarracudaOverlay
         internal OverlaySettings WithPosition(Point position)
         {
             return new OverlaySettings(Corner, Hotkey, MoveHotkey, ModeHotkey, position, HeadsetDisconnectAnimation,
-                HeadsetRestoreAnimation, TrayMode, ShowRuntime, OverlayHidden, MonitorLevel);
+                HeadsetRestoreAnimation, TrayMode, ShowRuntime, OverlayHidden, MonitorLevel, MicrophoneHotkey);
         }
 
         internal OverlaySettings WithPreferences(bool? showRuntime = null, bool? overlayHidden = null, int? monitorLevel = null)
         {
             return new OverlaySettings(Corner, Hotkey, MoveHotkey, ModeHotkey, CustomPosition, HeadsetDisconnectAnimation,
                 HeadsetRestoreAnimation, TrayMode, showRuntime ?? ShowRuntime, overlayHidden ?? OverlayHidden,
-                monitorLevel ?? MonitorLevel);
+                monitorLevel ?? MonitorLevel, MicrophoneHotkey);
         }
 
         public Point Locate(Rectangle workArea, Size size)

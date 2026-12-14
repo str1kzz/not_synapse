@@ -85,6 +85,24 @@ namespace BarracudaOverlay
             }
         }
 
+        internal void ToggleMicrophoneMute()
+        {
+            using (var endpoints = FindEndpoints())
+            {
+                if (endpoints.Input.Device == null)
+                    return;
+
+                IAudioEndpointVolume volume = Activate<IAudioEndpointVolume>(endpoints.Input.Device);
+                try
+                {
+                    bool muted;
+                    Check(volume.GetMute(out muted));
+                    Check(volume.SetMute(!muted, IntPtr.Zero));
+                }
+                finally { Release(volume); }
+            }
+        }
+
         internal bool SetSession(string endpointId, string sessionId, int value)
         {
             if (endpointId == null)
