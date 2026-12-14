@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Горячая клавиша микрофона · Nocturne</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 15px/1.35 "Segoe UI", system-ui, sans-serif;
+      --ink: #edf0f3;
+      --muted: #a4afbb;
+      --line: #30363e;
+      --accent: #9bea55;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: clamp(12px, 5vw, 56px);
+      color: var(--ink);
+      background: radial-gradient(ellipse at top, #252c33, #101318 72%);
+      min-height: 100vh;
+    }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button:disabled { opacity: .5; cursor: default; }
+    .window {
+      max-width: 860px;
+      margin: auto;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      overflow: hidden;
+      background: #171b21;
+      box-shadow: 0 20px 70px #0008;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 18px 22px;
+      background: #242930;
+      border-bottom: 1px solid var(--line);
+    }
+    .app-icon {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      color: var(--accent);
+      background: #293b22;
+    }
+    small { display: block; color: var(--muted); font-size: 13px; }
+    .layout { display: grid; grid-template-columns: 196px minmax(0, 1fr); }
+    aside { padding: 14px 12px; background: #14181e; border-right: 1px solid var(--line); }
+    aside span { display: block; padding: 11px 12px; border-radius: 9px; color: var(--muted); }
+    aside [aria-current] { color: var(--accent); background: #283623; font-weight: 600; }
+    main { padding: 22px 25px; }
+    h1 { margin: 0 0 5px; font-size: 23px; font-weight: 600; }
+    p { margin: 0; color: var(--muted); font-size: 14px; }
+    .bindings, .note { border: 1px solid var(--line); border-radius: 14px; background: #1c2127; }
+    .bindings { padding: 0 14px; margin: 16px 0; }
+    .row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 130px 32px;
+      align-items: center;
+      gap: 6px;
+      min-height: 79px;
+      padding: 10px 0;
+    }
+    .row + .row { border-top: 1px solid var(--line); }
+    .row strong { display: block; font-weight: 600; }
+    .row small { margin-top: 4px; }
+    .binding, .reset, .action {
+      min-height: 36px;
+      border: 1px solid #3c4651;
+      border-radius: 8px;
+      background: #242a32;
+    }
+    button:not(:disabled):hover { border-color: var(--accent); }
+    .binding { overflow-wrap: anywhere; padding: 4px; font-size: 13px; }
+    .binding[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+    .reset { color: var(--muted); font-size: 18px; }
+    .note { padding: 10px 14px; }
+    .note + .note { margin-top: 10px; }
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 14px 22px;
+      border-top: 1px solid var(--line);
+    }
+    .actions { display: flex; gap: 8px; margin-left: auto; }
+    .action { padding: 6px 14px; }
+    .save { background: var(--accent); color: #15200e; border-color: var(--accent); font-weight: 600; }
+    @media (max-width: 690px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { display: flex; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); }
+      aside span { padding: 7px 9px; font-size: 13px; }
+      main { padding: 16px; }
+    }
+    @media (max-width: 440px) {
+      .row { grid-template-columns: minmax(0, 1fr) 32px; }
+      .row > div { grid-column: 1 / -1; }
+      .binding { justify-self: start; min-width: 130px; }
+      footer { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <div class="window">
+    <header>
+      <span class="app-icon" aria-hidden="true">▣</span>
+      <div><strong>Настройки</strong><small>Peripheral Battery Overlay</small></div>
+    </header>
+    <div class="layout">
+      <aside aria-label="Разделы настроек">
+        <span>Оверлей</span>
+        <span>Трей</span>
+        <span>Анимации</span>
+        <span aria-current="page">Горячие клавиши</span>
+        <span>Подсветка</span>
+        <span>Обновления</span>
+      </aside>
+      <main>
+        <h1>Горячие клавиши</h1>
+        <p>Сочетания работают, даже когда активно другое приложение.</p>
+        <div class="bindings" id="bindings"></div>
+        <div class="note">
+          <strong>Как назначить сочетание</strong>
+          <p>Щёлкните по полю и нажмите нужные клавиши.</p>
+          <p>Для Ctrl + H + 6 удерживайте Ctrl и H, затем нажмите 6.</p>
+        </div>
+        <div class="note">
+          <p>Кнопка ↺ очищает только выбранное сочетание.</p>
+          <p>Изменения вступят в силу после сохранения.</p>
+        </div>
+      </main>
+    </div>
+    <footer>
+      <small id="status" role="status"></small>
+      <div class="actions">
+        <button class="action" id="cancel" type="button" disabled>Отмена</button>
+        <button class="action save" id="save" type="button" disabled>Сохранить</button>
+      </div>
+    </footer>
+  </div>
+  <script>
+    const commands = [
+      ["Показать / скрыть оверлей", "Переключить видимость панели", ""],
+      ["Переместить оверлей", "Включить режим перетаскивания", ""],
+      ["Переключить режим оверлея", "Заряд / время работы Razer", "Ctrl + F2"],
+      ["Включить / выключить микрофон", "Переключить микрофон Barracuda в Windows", ""]
+    ];
+    let saved = commands.map(command => command[2]);
+    let draft = [...saved];
+    let recording = -1;
+    const held = new Set();
+    const bindings = document.querySelector("#bindings");
+    const status = document.querySelector("#status");
+    const save = document.querySelector("#save");
+    const cancel = document.querySelector("#cancel");
+
+    const fields = commands.map(([title, detail], index) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      row.innerHTML = `<div><strong>${title}</strong><small>${detail}</small></div>
+        <button class="binding" type="button"></button>
+        <button class="reset" type="button" aria-label="Сбросить сочетание — ${title}" title="Сбросить сочетание">↺</button>`;
+      const [field, reset] = row.querySelectorAll("button");
+      field.addEventListener("click", () => {
+        stopRecording();
+        recording = index;
+        render();
+      });
+      field.addEventListener("blur", () => {
+        if (recording === index) stopRecording();
+      });
+      reset.addEventListener("click", () => {
+        draft[index] = "";
+        render();
+      });
+      bindings.append(row);
+      return field;
+    });
+
+    function render(message = "") {
+      const dirty = draft.some((value, index) => value !== saved[index]);
+      const conflict = draft.some((value, index) => value && draft.indexOf(value) !== index);
+      fields.forEach((field, index) => {
+        const active = recording === index;
+        field.textContent = active ? "Нажмите клавиши…" : draft[index] || "Не назначено";
+        field.setAttribute("aria-label", `${commands[index][0]} — ${field.textContent}`);
+        field.setAttribute("aria-pressed", active);
+      });
+      cancel.disabled = !dirty;
+      save.disabled = !dirty || conflict;
+      status.textContent = conflict ? "Сочетание уже назначено" :
+        message || (dirty ? "Есть несохранённые изменения" : "");
+    }
+
+    function stopRecording() {
+      recording = -1;
+      held.clear();
+      render();
+    }
+
+    const modifiers = [["ctrlKey", "Ctrl"], ["altKey", "Alt"], ["shiftKey", "Shift"], ["metaKey", "Win"]];
+    document.addEventListener("keydown", event => {
+      if (recording === -1 || event.key === "Tab") return;
+      event.preventDefault();
+      if (event.key === "Escape") {
+        stopRecording();
+        return;
+      }
+      if (event.repeat || ["Control", "Alt", "Shift", "Meta"].includes(event.key)) return;
+      const key = event.key === " " ? "Space" : event.key.toUpperCase();
+      held.add(key);
+      const prefix = modifiers.filter(([property]) => event[property]).map(([, label]) => label);
+      draft[recording] = [...prefix, ...held].join(" + ");
+      render();
+    });
+    document.addEventListener("keyup", event => {
+      if (recording !== -1 && held.has(event.key === " " ? "Space" : event.key.toUpperCase())) stopRecording();
+    });
+
+    save.addEventListener("click", () => {
+      saved = [...draft];
+      render("Сохранено в макете");
+    });
+    cancel.addEventListener("click", () => {
+      draft = [...saved];
+      render();
+    });
+    render();
+  </script>
+</body>
+</html>

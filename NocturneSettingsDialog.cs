@@ -156,6 +156,7 @@ namespace BarracudaOverlay
         private readonly HotkeyBox hotkey = new HotkeyBox { AccessibleName = "Показать или скрыть оверлей" };
         private readonly HotkeyBox moveHotkey = new HotkeyBox { AccessibleName = "Переместить оверлей" };
         private readonly HotkeyBox modeHotkey = new HotkeyBox { AccessibleName = "Переключить режим оверлея" };
+        private readonly HotkeyBox microphoneHotkey = new HotkeyBox { AccessibleName = "Включить / выключить микрофон" };
         private readonly NocturneSettingsComboBox disconnectAnimation = new NocturneSettingsComboBox { AccessibleName = "Анимация потери связи" };
         private readonly NocturneSettingsComboBox restoreAnimation = new NocturneSettingsComboBox { AccessibleName = "Анимация восстановления связи" };
         private readonly NocturneSettingsPreview preview = new NocturneSettingsPreview();
@@ -297,9 +298,11 @@ namespace BarracudaOverlay
             hotkey.Hotkey = current.Hotkey;
             moveHotkey.Hotkey = current.MoveHotkey;
             modeHotkey.Hotkey = current.ModeHotkey;
+            microphoneHotkey.Hotkey = current.MicrophoneHotkey;
             hotkey.HotkeyChanged += delegate { UpdateStatus(); };
             moveHotkey.HotkeyChanged += delegate { UpdateStatus(); };
             modeHotkey.HotkeyChanged += delegate { UpdateStatus(); };
+            microphoneHotkey.HotkeyChanged += delegate { UpdateStatus(); };
             cancel.Click += delegate { Close(); };
             savedTimer.Tick += delegate
             {
@@ -333,6 +336,8 @@ namespace BarracudaOverlay
                 moveHotkey.Record(shortcut);
             else if (modeHotkey.Focused)
                 modeHotkey.Record(shortcut);
+            else if (microphoneHotkey.Focused)
+                microphoneHotkey.Record(shortcut);
         }
 
         internal void SelectUpdatesPage()
@@ -806,25 +811,28 @@ namespace BarracudaOverlay
 
         private void BuildHotkeysPage()
         {
-            hotkeysPage = MakePage();
+            hotkeysPage = new NocturneVerticalScrollPanel {
+                Bounds = InitialPageBounds, BackColor = PageBack, Visible = false, TabStop = false, AutoScroll = true
+            };
             hotkeysPage.Controls.Add(MakeLabel("Горячие клавиши", 25, 20, 460, 32, HeadingFont, NocturneTheme.Ink));
             hotkeysPage.Controls.Add(MakeLabel("Сочетания работают, даже когда активно другое приложение.",
                 25, 54, 460, 22, SecondaryFont, NocturneTheme.Muted));
-            var list = new NocturneSettingsCard { Bounds = new Rectangle(25, 84, 470, 237), Radius = 14, Anchor = Across };
+            var list = new NocturneSettingsCard { Bounds = new Rectangle(25, 84, 470, 316), Radius = 14 };
             AddHotkeyRow(list, 0, "Показать / скрыть оверлей", "Переключить видимость панели", hotkey, "показа и скрытия");
             AddHotkeyRow(list, 1, "Переместить оверлей", "Включить режим перетаскивания", moveHotkey, "перемещения");
             AddHotkeyRow(list, 2, "Переключить режим оверлея", "Заряд / время работы Razer", modeHotkey, "переключения режима");
+            AddHotkeyRow(list, 3, "Включить / выключить микрофон", "Микрофон Barracuda в Windows", microphoneHotkey, "микрофона");
             hotkeysPage.Controls.Add(list);
 
             hotkeysPage.Controls.Add(new NocturneSettingsNote {
                 FirstLineIsTitle = true,
                 Text = "Как назначить сочетание\nЩёлкните по полю и нажмите нужные клавиши.\n" +
                     "Для Ctrl + H + 6 удерживайте Ctrl и H, затем нажмите 6.",
-                Bounds = new Rectangle(25, 337, 470, 82), Anchor = Across
+                Bounds = new Rectangle(25, 416, 470, 82)
             });
             hotkeysPage.Controls.Add(new NocturneSettingsNote {
                 Text = "Кнопка ↺ очищает только выбранное сочетание.\nИзменения вступят в силу после сохранения.",
-                Bounds = new Rectangle(25, 431, 470, 52), Anchor = Across
+                Bounds = new Rectangle(25, 510, 470, 52)
             });
             Controls.Add(hotkeysPage);
         }
@@ -832,8 +840,11 @@ namespace BarracudaOverlay
         private void AddHotkeyRow(Control list, int row, string title, string detail, HotkeyBox box, string resetName)
         {
             int y = row * 79;
-            list.Controls.Add(MakeLabel(title, 14, y + 12, 270, 23, BodyFont, NocturneTheme.Ink));
-            list.Controls.Add(MakeLabel(detail, 14, y + 36, 270, 20, SmallFont, NocturneTheme.Muted));
+            var heading = MakeLabel(title, 14, y + 12, 270, 23, BodyFont, NocturneTheme.Ink);
+            var description = MakeLabel(detail, 14, y + 36, 270, 20, SmallFont, NocturneTheme.Muted);
+            heading.Anchor = description.Anchor = Across;
+            list.Controls.Add(heading);
+            list.Controls.Add(description);
             box.Bounds = new Rectangle(290, y + 21, 130, 36);
             box.Anchor = TopRight;
             list.Controls.Add(box);
@@ -945,7 +956,7 @@ namespace BarracudaOverlay
                 modeHotkey.Hotkey, customPosition, (DisconnectAnimation)disconnectAnimation.SelectedIndex,
                 (RestoreAnimation)restoreAnimation.SelectedIndex,
                 sharedTrayOption.Checked ? TrayIconMode.Shared : TrayIconMode.Separate,
-                current.ShowRuntime, current.OverlayHidden, current.MonitorLevel);
+                current.ShowRuntime, current.OverlayHidden, current.MonitorLevel, microphoneHotkey.Hotkey);
         }
 
         private bool ApplyCurrent(bool includeLighting = false)
@@ -987,7 +998,8 @@ namespace BarracudaOverlay
                 OverlaySettings draft = ReadSettings();
                 return draft.Corner != current.Corner || draft.CustomPosition != current.CustomPosition ||
                     draft.Hotkey != current.Hotkey || draft.MoveHotkey != current.MoveHotkey ||
-                    draft.ModeHotkey != current.ModeHotkey || draft.TrayMode != current.TrayMode ||
+                    draft.ModeHotkey != current.ModeHotkey || draft.MicrophoneHotkey != current.MicrophoneHotkey ||
+                    draft.TrayMode != current.TrayMode ||
                     draft.HeadsetDisconnectAnimation != current.HeadsetDisconnectAnimation ||
                     draft.HeadsetRestoreAnimation != current.HeadsetRestoreAnimation;
             }
@@ -1095,6 +1107,21 @@ namespace BarracudaOverlay
             int available = ClientSize.Width - left - ScaleLength(ResizeBorder);
             int pageWidth = Math.Min(available, ScaleLength(900));
             var bounds = new Rectangle(left + (available - pageWidth) / 2, top, pageWidth, height);
+            if (activePage == hotkeysPage)
+            {
+                int contentHeight = ScaleLength(574);
+                int scrollbar = height < contentHeight ? SystemInformation.VerticalScrollBarWidth : 0;
+                hotkeysPage.SuspendLayout();
+                try
+                {
+                    foreach (Control child in hotkeysPage.Controls)
+                        child.Width = pageWidth - scrollbar - ScaleLength(25) - child.Left;
+                    hotkeysPage.AutoScrollMinSize = new Size(0, contentHeight);
+                    hotkeysPage.Bounds = bounds;
+                }
+                finally { hotkeysPage.ResumeLayout(true); }
+                return;
+            }
             if (activePage == animationsPage && activePage.Size != bounds.Size)
             {
                 animationsPage.SuspendLayout();

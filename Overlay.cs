@@ -257,6 +257,7 @@ namespace BarracudaOverlay
             TryStageShortcut(settings.Hotkey, registeredShortcuts);
             TryStageShortcut(settings.MoveHotkey, registeredShortcuts);
             TryStageShortcut(settings.ModeHotkey, registeredShortcuts);
+            TryStageShortcut(settings.MicrophoneHotkey, registeredShortcuts);
             if (HasChord(settings))
                 StartKeyboardHook();
         }
@@ -330,6 +331,18 @@ namespace BarracudaOverlay
                 SetMoveMode(!moveMode);
             else if (shortcut == settings.ModeHotkey)
                 ToggleRuntime();
+            else if (shortcut == settings.MicrophoneHotkey)
+                ToggleMicrophoneMute();
+        }
+
+        private static void ToggleMicrophoneMute()
+        {
+            try
+            {
+                using (var audio = new BarracudaAudio())
+                    audio.ToggleMicrophoneMute();
+            }
+            catch (COMException) { }
         }
 
         protected override CreateParams CreateParams
@@ -1266,6 +1279,9 @@ namespace BarracudaOverlay
             if (!ShortcutAvailable(settings.ModeHotkey))
                 warning = (warning == null ? "" : warning + Environment.NewLine) +
                     "Сочетание для переключения режима сейчас недоступно.";
+            if (!ShortcutAvailable(settings.MicrophoneHotkey))
+                warning = (warning == null ? "" : warning + Environment.NewLine) +
+                    "Сочетание для микрофона сейчас недоступно.";
 
             var dialog = new SettingsDialog(settings, Location, warning, ApplySettings,
                 delegate { SetMoveMode(true); }, updates, lighting) { GetOverlayLocation = delegate { return Location; } };
@@ -1317,6 +1333,10 @@ namespace BarracudaOverlay
             if (updated.ModeHotkey != Keys.None &&
                 (updated.ModeHotkey == updated.Hotkey || updated.ModeHotkey == updated.MoveHotkey))
                 return "Для переключения режима нужно отдельное сочетание.";
+            if (updated.MicrophoneHotkey != Keys.None &&
+                (updated.MicrophoneHotkey == updated.Hotkey || updated.MicrophoneHotkey == updated.MoveHotkey ||
+                 updated.MicrophoneHotkey == updated.ModeHotkey))
+                return "Для микрофона нужно отдельное сочетание.";
 
             var nextShortcuts = new Dictionary<Keys, int>();
             bool hadKeyboardHook = keyboardHook != IntPtr.Zero;
@@ -1328,6 +1348,8 @@ namespace BarracudaOverlay
                     return "Сочетание для перемещения занято или недоступно.";
                 if (!TryStageShortcut(updated.ModeHotkey, nextShortcuts))
                     return "Сочетание для переключения режима занято или недоступно.";
+                if (!TryStageShortcut(updated.MicrophoneHotkey, nextShortcuts))
+                    return "Сочетание для микрофона занято или недоступно.";
                 if (HasChord(updated) && !StartKeyboardHook())
                     return "Windows не приняла сочетание с двумя обычными клавишами.";
                 updated = updated.WithPreferences(settings.ShowRuntime, settings.OverlayHidden, settings.MonitorLevel);
@@ -1409,7 +1431,8 @@ namespace BarracudaOverlay
         {
             return OverlaySettings.PrefixKey(configuration.Hotkey) != Keys.None ||
                 OverlaySettings.PrefixKey(configuration.MoveHotkey) != Keys.None ||
-                OverlaySettings.PrefixKey(configuration.ModeHotkey) != Keys.None;
+                OverlaySettings.PrefixKey(configuration.ModeHotkey) != Keys.None ||
+                OverlaySettings.PrefixKey(configuration.MicrophoneHotkey) != Keys.None;
         }
 
         private bool StartKeyboardHook()
@@ -1447,7 +1470,8 @@ namespace BarracudaOverlay
                 {
                     Keys shortcut = MatchesChord(settings.MoveHotkey, key) ? settings.MoveHotkey
                         : MatchesChord(settings.Hotkey, key) ? settings.Hotkey
-                        : MatchesChord(settings.ModeHotkey, key) ? settings.ModeHotkey : Keys.None;
+                        : MatchesChord(settings.ModeHotkey, key) ? settings.ModeHotkey
+                        : MatchesChord(settings.MicrophoneHotkey, key) ? settings.MicrophoneHotkey : Keys.None;
                     if (shortcut != Keys.None && !IsKeyPressed(key) &&
                         PostMessage(hotkeyWindow, ChordMessage, IntPtr.Zero, new IntPtr((int)shortcut)))
                     {
