@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Настройки Nocturne · адаптивные макеты</title>
+<style>
+  :root { color-scheme: dark; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; color: #eef2f5; background: #101418; --muted: #aab6c2; --line: #36414b; --accent: #b4ed82; --panel: #20272f; --inset: #141a21; }
+  * { box-sizing: border-box }
+  [hidden] { display: none !important }
+  body { margin: 0; padding: clamp(10px, 3vw, 35px) }
+  main { max-width: 1540px; margin: auto }
+  h1, h2, h3, p { margin: 0 }
+  h1 { font-size: clamp(22px, 4vw, 34px); line-height: 1.15 }
+  h2 { font-size: 21px }
+  h3 { font-size: 15px }
+  small, output, .muted, .hint { color: var(--muted) }
+  .toolbar, .row, .actions, .footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+  .toolbar { gap: 10px 18px; margin: 14px 0 }
+  .width { display: flex; flex: 1 1 235px; align-items: center; gap: 8px }
+  .width input { width: min(36vw, 330px); min-width: 75px }
+  .width output { white-space: nowrap }
+  button, select, input { font: inherit }
+  button, select { color: inherit; background: #28313a; border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px }
+  button, select, input[type=range], input[type=checkbox] { cursor: pointer }
+  input { accent-color: var(--accent) }
+  button:disabled { opacity: .48; cursor: default }
+  button[aria-pressed=true], button[aria-current=page] { border-color: #94bb6c; background: #2b3d25; color: #e2f6cc }
+  :focus-visible { outline: 2px solid #d5f9a7; outline-offset: 3px }
+  #window { container-type: inline-size; max-width: 100%; margin: auto; overflow: hidden; background: #181e24; border: 1px solid var(--line); border-radius: 12px }
+  .caption, .footer { background: #222931; padding: 11px clamp(9px, 2cqw, 18px) }
+  .caption { display: flex; justify-content: space-between; align-items: center; gap: 6px }
+  .workspace { display: grid; grid-template-columns: clamp(86px, 21cqw, 174px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: min(390px, 55vh); max-height: 72vh }
+  .sidebar { display: flex; flex-direction: column; gap: 5px; background: #14191f; padding: clamp(5px, 1cqw, 12px); overflow: auto; border-right: 1px solid #ffffff0b }
+  .sidebar button { text-align: left; min-width: 0; padding: 7px clamp(4px, 1cqw, 10px); background: transparent; border-color: transparent; overflow-wrap: anywhere }
+  .sidebar small { margin: auto 4px 4px; padding-top: 12px }
+  .page { padding: clamp(9px, 2cqw, 25px); min-width: 0; overflow-y: auto }
+  .page-head { margin: 0 0 13px }
+  .page-head p { margin-top: 3px }
+  .columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: start }
+  .stack { display: grid; min-width: 0; gap: 10px }
+  .card { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: clamp(10px, 1.5cqw, 18px) }
+  .card > * + * { margin-top: 9px }
+  .row { justify-content: space-between }
+  .row select, .row input[type=range] { flex: 1 1 120px; min-width: 0; max-width: 100% }
+  .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px }
+  .choices button { min-width: 0; overflow-wrap: anywhere }
+  .primary { color: #192312; background: var(--accent); border-color: var(--accent); font-weight: 650 }
+  .footer { border-top: 1px solid var(--line); justify-content: space-between; min-height: 59px }
+  .footer output { min-height: 1.45em }
+  .screen { position: relative; aspect-ratio: 16 / 9; min-height: 112px; max-height: 360px; background: radial-gradient(ellipse at 70% 22%, #334856, #1a2631 60%, #151e26); border: 1px solid #4b5a68; border-radius: 8px; overflow: hidden }
+  .screen .battery { position: absolute; top: 8px; right: 8px }
+  .screen[data-corner=tl] .battery { left: 8px; right: auto }
+  .screen[data-corner=br] .battery { top: auto; bottom: 8px }
+  .screen[data-corner=bl] .battery { top: auto; bottom: 8px; left: 8px; right: auto }
+  .screen[data-move] .battery { cursor: grab; touch-action: none }
+  .battery { display: inline-flex; gap: 5px; align-items: center; border: 1px solid #526576; border-radius: 7px; padding: 6px 8px; width: max-content; max-width: 100%; color: #ebf2f7; background: rgb(15 22 29 / var(--panel-opacity, .96)); font-size: 12px; white-space: nowrap }
+  .blue { color: #8bc6ff }
+  .green { color: #b7ee85 }
+  .stage { display: grid; place-items: center; min-height: clamp(105px, 17cqw, 210px); background: radial-gradient(ellipse at center, #293843, #161d25 75%); border: 1px solid #34404b; border-radius: 8px; overflow: hidden }
+  .tray-demo { display: flex; gap: 7px; background: #131a22; padding: 10px; border: 1px solid #41505d; border-radius: 8px }
+  .tray-icon { display: inline-grid; place-items: center; min-width: 39px; min-height: 31px; border: 1px solid #4a637c; border-radius: 6px; background: #263d54; color: #eef6ff; font-weight: 650 }
+  .tray-icon + .tray-icon { border-color: #5d7545; background: #34462d }
+  .tray-demo[data-style=windows] .tray-icon { background: #d7edff; color: #13426b }
+  .tray-demo[data-style=battery] .tray-icon { background: linear-gradient(90deg, #517ebb 74%, #283344 74%); border-radius: 4px }
+  .tray-demo[data-style=battery] .tray-icon + .tray-icon { background: linear-gradient(90deg, #5c9249 38%, #283344 38%) }
+  .popup { padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--inset) }
+  .signal { display: grid; place-items: center; width: 70px; height: 70px; border: 1px solid currentColor; border-radius: 50%; color: #ff9a9a; font-size: 21px; font-weight: 650 }
+  .signal.restore { color: var(--accent) }
+  .signal.play { animation: pulse .58s ease-in-out 2 }
+  .signal[data-motion=1].play { animation: flicker .47s ease-in-out 2 }
+  .signal.restore.play { animation: contour .95s ease-out }
+  .signal.restore[data-motion=1].play { animation: pulse .72s ease-out 2 }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 16px #a5b3c237; transform: scale(1.09) } }
+  @keyframes flicker { 25%,75% { opacity: .34; transform: translateX(4px) } 50% { transform: translateX(-3px) } }
+  @keyframes contour { 0% { transform: rotate(-35deg); border-color: transparent } 45% { box-shadow: 0 0 24px #b4ed8288; transform: rotate(12deg) } }
+  @media (prefers-reduced-motion: reduce) { .signal.play, .signal[data-motion=1].play, .signal.restore.play, .signal.restore[data-motion=1].play { animation: none } }
+  .hotkey { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px }
+  .hotkey .binding { overflow-wrap: anywhere }
+  .version { display: flex; gap: 12px; flex-wrap: wrap; align-items: center }
+  .version strong { color: var(--accent); font-size: clamp(22px, 4cqw, 42px); line-height: 1.05 }
+  progress { accent-color: var(--accent); width: 100%; height: 13px }
+  .notes ul { margin: 6px 0 0; padding-left: 19px }
+  .notes li + li { margin-top: 6px }
+  @container (max-width: 620px) {
+    .sidebar { font-size: 12px }
+    .choices button { padding: 6px 5px }
+  }
+  @container (min-width: 810px) {
+    .overlay-layout, .tray-layout, .update-layout { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) }
+    .animation-layout, .hotkey-layout { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+    .notes-aside { grid-column: 1 / -1 }
+  }
+</style>
+</head>
+<body>
+<main>
+<h1>Масштабирование настроек Nocturne</h1>
+<div class="toolbar">
+  <label class="width">Ширина окна <input id="width" type="range" min="480" max="1540" value="1120"><output id="size"></output></label>
+  <div class="actions" aria-label="Примеры ширины"><button type="button" data-width="541">Узкое</button><button type="button" data-width="880">Обычное</button><button type="button" data-width="1440">Широкое</button></div>
+</div>
+<section id="window" aria-label="Окно настроек">
+  <header class="caption"><strong>Настройки</strong><small>Peripheral Battery Overlay</small></header>
+  <div class="workspace">
+    <nav class="sidebar" aria-label="Разделы настроек">
+      <button type="button" data-page="overlay" aria-current="page">Оверлей</button>
+      <button type="button" data-page="tray">Трей</button>
+      <button type="button" data-page="animation">Анимации</button>
+      <button type="button" data-page="hotkeys">Горячие клавиши</button>
+      <button type="button" data-page="updates">Обновления</button>
+      <small>Версия 0.20.15</small>
+    </nav>
+    <div class="page" id="viewport">
+      <section id="overlay" aria-labelledby="overlay-title">
+        <header class="page-head"><h2 id="overlay-title">Оверлей</h2></header>
+        <div class="columns overlay-layout">
+          <section class="card">
+            <h3>Предпросмотр</h3>
+            <div class="screen" id="screen" data-corner="tr"><span class="battery" id="overlay-preview"><span class="blue">Razer 74%</span><span class="green">Bloody 38%</span></span></div>
+            <label class="row">Прозрачность оверлея <input data-setting id="opacity" type="range" min="0" max="70" value="0"> <output id="opacity-value">0%</output></label>
+          </section>
+          <div class="stack">
+            <section class="card">
+              <h3>Положение на экране</h3>
+              <div class="choices" aria-label="Режим размещения"><button type="button" data-group="placement" data-value="corner" aria-pressed="true">По углу экрана</button><button type="button" data-group="placement" data-value="manual" aria-pressed="false">Вручную</button></div>
+              <div class="choices" id="corners" aria-label="Угол экрана">
+                <button type="button" data-group="corner" data-value="tl" aria-pressed="false">Слева вверху</button>
+                <button type="button" data-group="corner" data-value="tr" aria-pressed="true">Справа вверху</button>
+                <button type="button" data-group="corner" data-value="bl" aria-pressed="false">Слева внизу</button>
+                <button type="button" data-group="corner" data-value="br" aria-pressed="false">Справа внизу</button>
+              </div>
+              <button id="move" type="button" hidden>Переместить</button>
+            </section>
+            <section class="card">
+              <label class="row">Оверлей поверх всех окон <input data-setting type="checkbox" checked></label>
+              <label class="row">Добавить в автозагрузку <input data-setting type="checkbox"></label>
+            </section>
+          </div>
+        </div>
+      </section>
+      <section id="tray" aria-labelledby="tray-title" hidden>
+        <header class="page-head"><h2 id="tray-title">Трей</h2></header>
+        <div class="columns tray-layout">
+          <div class="stack">
+            <section class="card">
+              <h3>Значки на панели задач</h3>
+              <div class="choices">
+                <button type="button" data-group="tray" data-value="separate" aria-pressed="true">Два значка с зарядом</button>
+                <button type="button" data-group="tray" data-value="shared" aria-pressed="false">Один общий без заряда</button>
+              </div>
+            </section>
+            <section class="card">
+              <h3>Оформление значков</h3>
+              <div class="actions">
+                <button type="button" data-group="trayStyle" data-value="classic" aria-pressed="true">Старый дизайн</button>
+                <button type="button" data-group="trayStyle" data-value="windows" aria-pressed="false">Windows 11</button>
+                <button type="button" data-group="trayStyle" data-value="battery" aria-pressed="false">Аккумулятор</button>
+              </div>
+            </section>
+          </div>
+          <section class="card">
+            <h3>Предпросмотр трея</h3>
+            <div class="stage"><div class="tray-demo" id="tray-demo" data-style="classic"><span class="tray-icon" id="tray-first">74</span><span class="tray-icon" id="tray-second">38</span></div></div>
+            <button type="button" id="show-tray-menu" aria-expanded="false">Показать меню трея</button>
+            <div class="popup" id="tray-menu" hidden><div class="row"><span>Razer Barracuda X Chroma</span><strong>74%</strong></div><div class="row"><span>Bloody</span><strong>38%</strong></div></div>
+          </section>
+        </div>
+      </section>
+      <section id="animation" aria-labelledby="animation-title" hidden>
+        <header class="page-head"><h2 id="animation-title">Анимации</h2><p class="muted">Связь Razer Barracuda X Chroma по 2,4 ГГц</p></header>
+        <div class="columns animation-layout">
+          <section class="card">
+            <div class="row"><h3>Потеря связи</h3><button type="button" data-replay="lost" aria-label="Повторить потерю связи">Повторить ↺</button></div>
+            <div class="stage"><div class="signal" id="lost-signal">—</div></div>
+            <label class="row">Анимация потери связи <select data-setting id="lost"><option>Двойной импульс</option><option>Сбой сигнала</option></select></label>
+          </section>
+          <section class="card">
+            <div class="row"><h3>Восстановление связи</h3><button type="button" data-replay="return" aria-label="Повторить восстановление связи">Повторить ↺</button></div>
+            <div class="stage"><div class="signal restore" id="return-signal">74%</div></div>
+            <label class="row">Анимация восстановления <select data-setting id="return"><option>Бегущий контур</option><option>Зелёная волна</option></select></label>
+          </section>
+        </div>
+      </section>
+      <section id="hotkeys" aria-labelledby="hotkeys-title" hidden>
+        <header class="page-head"><h2 id="hotkeys-title">Горячие клавиши</h2></header>
+        <div class="columns hotkey-layout" id="hotkey-list"></div>
+      </section>
+      <section id="updates" aria-labelledby="updates-title" hidden>
+        <header class="page-head"><h2 id="updates-title">Обновления</h2><p class="muted">Стабильный канал</p></header>
+        <div class="columns update-layout">
+          <section class="card">
+            <div class="version"><div><small>Установлена</small><br><strong>0.20.15</strong></div><span id="update-target" hidden>→ <strong>0.20.16</strong></span></div>
+            <h3 id="update-status">Проверка по вашей команде</h3>
+            <progress id="progress" max="100" value="0" hidden></progress>
+            <button type="button" id="check-update" class="primary">Проверить обновления</button>
+            <label class="row">Ответ сервера в макете <select id="update-case"><option value="current">Установлена последняя</option><option value="available">Доступна новая версия</option><option value="offline">Нет соединения</option></select></label>
+          </section>
+          <section class="card notes">
+            <h3>Что в этой версии</h3>
+            <p class="muted" id="notes-version">0.20.15</p>
+            <ul id="update-notes"><li>Библиотека эффектов и профилей на всех размерах окна.</li><li>Сохранение выбранных зон при изменении ширины.</li></ul>
+          </section>
+        </div>
+      </section>
+    </div>
+  </div>
+  <footer class="footer"><output id="status" aria-live="polite"></output><div class="actions"><button type="button" id="cancel" disabled>Отмена</button><button type="button" id="save" class="primary" disabled>Сохранить</button></div></footer>
+</section>
+</main>
+<script>
+  const id = name => document.getElementById(name);
+  const win = id('window'), viewport = id('viewport');
+  const nav = [...document.querySelectorAll('[data-page]')];
+  let page = 'overlay';
+  const pageScroll = {};
+  const actions = [
+    ['Показать / скрыть оверлей', 'Переключить видимость панели'],
+    ['Переместить оверлей', 'Включить режим перетаскивания'],
+    ['Переключить режим оверлея', 'Заряд / время работы Razer'],
+    ['Включить / выключить микрофон', 'Микрофон Barracuda в Windows']
+  ];
+  const choices = { placement: 'corner', corner: 'tr', tray: 'separate', trayStyle: 'classic' };
+  const keys = ['', '', '', ''];
+  const settings = [...document.querySelectorAll('[data-setting]')];
+  const choiceButtons = [...document.querySelectorAll('[data-group]')];
+  const keyButtons = [];
+  let manualPosition = null, capture = -1;
+  let saved = snapshot();
+
+  function snapshot() {
+    return {
+      choices: { ...choices }, keys: [...keys], manualPosition,
+      fields: settings.map(field => field.type === 'checkbox' ? field.checked : field.value)
+    };
+  }
+
+  function showStatus(note = '') {
+    const changed = JSON.stringify(snapshot()) !== JSON.stringify(saved);
+    id('status').textContent = note || (changed ? 'Есть несохранённые изменения' : '');
+    id('save').disabled = id('cancel').disabled = !changed;
+  }
+
+  function resize() {
+    win.style.width = id('width').value + 'px';
+    id('size').textContent = Math.round(win.getBoundingClientRect().width) + ' пкс';
+  }
+
+  id('width').oninput = resize;
+  new ResizeObserver(resize).observe(win);
+  document.querySelectorAll('[data-width]').forEach(button => {
+    button.onclick = () => { id('width').value = button.dataset.width; resize(); };
+  });
+  nav.forEach(button => {
+    button.onclick = () => {
+      pageScroll[page] = viewport.scrollTop;
+      page = button.dataset.page;
+      nav.forEach(tab => {
+        if (tab === button) tab.setAttribute('aria-current', 'page');
+        else tab.removeAttribute('aria-current');
+        id(tab.dataset.page).hidden = tab !== button;
+      });
+      viewport.scrollTop = pageScroll[page] || 0;
+    };
+  });
+
+  function renderSettings() {
+    choiceButtons.forEach(button => button.setAttribute('aria-pressed', String(choices[button.dataset.group] === button.dataset.value)));
+    const manual = choices.placement === 'manual';
+    id('corners').hidden = manual;
+    id('move').hidden = !manual;
+    const screen = id('screen'), preview = id('overlay-preview');
+    screen.dataset.corner = choices.corner;
+    preview.style.setProperty('--panel-opacity', String(1 - Number(id('opacity').value) / 100));
+    id('opacity-value').value = id('opacity').value + '%';
+    preview.style.left = manual && manualPosition ? 'min(' + manualPosition[0] + '%, 100% - ' + preview.offsetWidth + 'px)' : '';
+    preview.style.top = manual && manualPosition ? 'min(' + manualPosition[1] + '%, 100% - ' + preview.offsetHeight + 'px)' : '';
+    preview.style.right = manual && manualPosition ? 'auto' : '';
+    const shared = choices.tray === 'shared';
+    id('tray-demo').dataset.style = choices.trayStyle;
+    id('tray-first').textContent = shared ? '◈' : '74';
+    id('tray-second').hidden = shared;
+    keyButtons.forEach((button, index) => {
+      button.textContent = capture === index ? 'Нажмите сочетание…' : keys[index] || 'Не назначена';
+    });
+    showStatus();
+  }
+
+  choiceButtons.forEach(button => {
+    button.onclick = () => {
+      choices[button.dataset.group] = button.dataset.value;
+      if (choices.placement !== 'manual') id('screen').removeAttribute('data-move');
+      renderSettings();
+    };
+  });
+  settings.forEach(field => field.oninput = renderSettings);
+
+  id('move').onclick = () => {
+    const screen = id('screen');
+    const active = screen.toggleAttribute('data-move');
+    id('move').textContent = active ? 'Завершить перемещение' : 'Переместить';
+  };
+  id('overlay-preview').onpointerdown = event => {
+    if (!id('screen').hasAttribute('data-move')) return;
+    const preview = event.currentTarget;
+    const box = id('screen').getBoundingClientRect();
+    const origin = preview.getBoundingClientRect();
+    const offsetX = event.clientX - origin.left, offsetY = event.clientY - origin.top;
+    preview.setPointerCapture(event.pointerId);
+    preview.onpointermove = move => {
+      const x = Math.max(0, Math.min(box.width - origin.width - 2, move.clientX - box.left - offsetX));
+      const y = Math.max(0, Math.min(box.height - origin.height - 2, move.clientY - box.top - offsetY));
+      manualPosition = [Math.round(x / box.width * 100), Math.round(y / box.height * 100)];
+      renderSettings();
+    };
+    preview.onlostpointercapture = () => { preview.onpointermove = null; };
+  };
+  id('show-tray-menu').onclick = () => {
+    const menu = id('tray-menu');
+    menu.hidden = !menu.hidden;
+    id('show-tray-menu').setAttribute('aria-expanded', String(!menu.hidden));
+    id('show-tray-menu').textContent = menu.hidden ? 'Показать меню трея' : 'Скрыть меню трея';
+  };
+
+  function play(name) {
+    const signal = id(name + '-signal');
+    signal.dataset.motion = id(name).selectedIndex;
+    signal.classList.remove('play');
+    void signal.offsetWidth;
+    signal.classList.add('play');
+  }
+  document.querySelectorAll('[data-replay]').forEach(button => button.onclick = () => play(button.dataset.replay));
+  for (const name of ['lost', 'return']) id(name).onchange = () => play(name);
+
+  actions.forEach(([title, detail], index) => {
+    const section = document.createElement('section');
+    section.className = 'card';
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    const note = document.createElement('p');
+    note.textContent = detail;
+    note.className = 'muted';
+    const row = document.createElement('div');
+    row.className = 'hotkey';
+    const binding = document.createElement('button');
+    binding.type = 'button';
+    binding.className = 'binding';
+    binding.setAttribute('aria-label', 'Назначить сочетание: ' + title);
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.textContent = 'Сбросить';
+    reset.setAttribute('aria-label', 'Сбросить сочетание: ' + title);
+    binding.onclick = () => { capture = index; renderSettings(); };
+    binding.onblur = () => { if (capture === index) { capture = -1; renderSettings(); } };
+    binding.onkeydown = event => {
+      if (capture !== index || event.key === 'Tab') return;
+      event.preventDefault();
+      if (['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) return;
+      if (event.key !== 'Escape') {
+        keys[index] = [event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', event.metaKey && 'Win',
+          event.key === ' ' ? 'Space' : event.key.toUpperCase()].filter(Boolean).join(' + ');
+      }
+      capture = -1;
+      renderSettings();
+    };
+    reset.onclick = () => { keys[index] = ''; renderSettings(); };
+    row.append(binding, reset);
+    section.append(heading, note, row);
+    id('hotkey-list').append(section);
+    keyButtons.push(binding);
+  });
+
+  let updateMode = 'idle';
+  id('check-update').onclick = () => {
+    const button = id('check-update'), status = id('update-status');
+    button.disabled = true;
+    if (updateMode === 'available') {
+      const progress = id('progress');
+      progress.hidden = false;
+      progress.value = 0;
+      status.textContent = 'Скачиваем и проверяем файл…';
+      button.textContent = 'Обновление…';
+      const timer = setInterval(() => {
+        progress.value += 20;
+        if (progress.value < 100) return;
+        clearInterval(timer);
+        status.textContent = 'Проверка файла завершена в макете';
+        button.disabled = false;
+        button.textContent = 'Проверить снова';
+        updateMode = 'idle';
+      }, 110);
+      return;
+    }
+    id('progress').hidden = true;
+    status.textContent = 'Проверяем обновления…';
+    window.setTimeout(() => {
+      updateMode = id('update-case').value;
+      const available = updateMode === 'available';
+      id('update-target').hidden = !available;
+      id('notes-version').textContent = available ? '0.20.16 · пример выпуска' : '0.20.15';
+      id('update-notes').hidden = available;
+      status.textContent = available ? 'Доступна новая стабильная версия'
+        : updateMode === 'offline' ? 'Проверьте соединение и повторите попытку' : 'У вас последняя версия';
+      button.textContent = available ? 'Обновить до 0.20.16' : 'Проверить снова';
+      button.disabled = false;
+    }, 350);
+  };
+
+  id('save').onclick = () => { saved = snapshot(); showStatus('Сохранено в макете'); };
+  id('cancel').onclick = () => {
+    Object.assign(choices, saved.choices);
+    keys.splice(0, keys.length, ...saved.keys);
+    manualPosition = saved.manualPosition;
+    settings.forEach((field, index) => {
+      if (field.type === 'checkbox') field.checked = saved.fields[index];
+      else field.value = saved.fields[index];
+    });
+    id('screen').removeAttribute('data-move');
+    id('move').textContent = 'Переместить';
+    renderSettings();
+    showStatus('Правки отменены');
+  };
+  resize();
+  renderSettings();
+</script>
+</body>
+</html>

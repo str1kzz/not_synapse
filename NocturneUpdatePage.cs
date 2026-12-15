@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 namespace BarracudaOverlay
 {
-    internal sealed class NocturneUpdatePage : Panel
+    internal sealed class NocturneUpdatePage : NocturneResponsiveScrollPanel
     {
         private static readonly Color PageBack = Color.FromArgb(23, 27, 33);
         private static readonly Color Blue = Color.FromArgb(145, 201, 245);
@@ -43,6 +43,7 @@ namespace BarracudaOverlay
         private readonly Label progressValue = MakeLabel("", 370, 12, 62, 20, SmallStrong, Blue);
         private readonly Panel progress = new Panel { Bounds = new Rectangle(0, 44, 432, 6), BackColor = Color.FromArgb(52, 60, 70) };
         private readonly Panel progressFill = new Panel { Height = 6, BackColor = Blue };
+        private readonly NocturneSettingsCard notesCard = new NocturneSettingsCard { Radius = 10 };
         private readonly Label notesTitle = MakeLabel("Что в этой версии", 25, 286, 250, 26, BodyStrong, NocturneTheme.Ink);
         private readonly Label notesMeta = MakeLabel("GitHub · стабильный выпуск", 275, 286, 220, 26, Small, NocturneTheme.Muted);
         private readonly NocturneScrollPanel notesViewport = new NocturneScrollPanel {
@@ -53,13 +54,13 @@ namespace BarracudaOverlay
             Bounds = new Rectangle(25, 388, 470, 43), Font = Strong
         };
         private readonly Label assurance = MakeLabel("", 25, 440, 470, 24, Small, NocturneTheme.Muted);
-        private bool hasNotes;
         private bool arranging;
 
         internal NocturneUpdatePage(AppUpdates updates)
         {
             this.updates = updates;
             BackColor = PageBack;
+            AutoScroll = true;
             Controls.Add(heading);
             Controls.Add(introduction);
             channel.Controls.Add(MakeLabel("GitHub Releases", 8, 1, 113, 26, Small, NocturneTheme.Muted));
@@ -97,10 +98,12 @@ namespace BarracudaOverlay
             notesMeta.TextAlign = ContentAlignment.MiddleRight;
             notes.TextAlign = ContentAlignment.TopLeft;
             notesViewport.Controls.Add(notes);
-            Controls.Add(notesTitle);
-            Controls.Add(notesMeta);
-            Controls.Add(notesViewport);
-            assurance.TextAlign = ContentAlignment.MiddleCenter;
+            notesViewport.BackColor = Color.FromArgb(28, 33, 39);
+            notesCard.Controls.Add(notesTitle);
+            notesCard.Controls.Add(notesMeta);
+            notesCard.Controls.Add(notesViewport);
+            Controls.Add(notesCard);
+            assurance.TextAlign = ContentAlignment.TopLeft;
             Controls.Add(assurance);
 
             action.Click += async delegate
@@ -253,11 +256,22 @@ namespace BarracudaOverlay
             UpdateProgressFill();
             hero.AccessibleName = kicker + ". " + text + ". Версия " + version;
 
-            string summary = offer && hasRelease ? updates.Release.Notes : "";
-            hasNotes = !String.IsNullOrWhiteSpace(summary);
-            notesTitle.Visible = notesMeta.Visible = notesViewport.Visible = hasNotes;
+            bool showOfferNotes = offer && hasRelease && !String.IsNullOrWhiteSpace(updates.Release.Notes);
+            var installed = AppChangelog.Releases[0];
+            string summary = showOfferNotes ? updates.Release.Notes : installed.Summary;
+            if (!showOfferNotes)
+            {
+                foreach (string item in installed.Features)
+                    summary += Environment.NewLine + Environment.NewLine + "• " + item;
+                foreach (string item in installed.Fixes)
+                    summary += Environment.NewLine + Environment.NewLine + "• " + item;
+            }
+            notesMeta.Text = showOfferNotes ? version : AppChangelog.CurrentVersion;
             if (notes.Text != summary)
+            {
                 notes.Text = summary;
+                notesViewport.AutoScrollPosition = Point.Empty;
+            }
             action.Accent = offer || updates.State == UpdateState.Downloading ||
                 updates.State == UpdateState.Verifying || updates.State == UpdateState.Restarting;
             action.Text = button;
@@ -269,21 +283,30 @@ namespace BarracudaOverlay
 
         private void Arrange()
         {
-            if (arranging || hero.Width <= 0)
+            if (arranging || Width <= 0)
                 return;
             arranging = true;
+            Point previous = AutoScrollPosition;
+            SuspendLayout();
             try
             {
-                int left = hero.Left;
-                int width = Math.Max(1, ClientSize.Width - left - ScaleY(2));
-                hero.Width = width;
-                channel.Left = hero.Right - channel.Width;
-                heading.Width = Math.Max(1, Math.Min(ScaleY(250), channel.Left - heading.Left - ScaleY(8)));
-                introduction.Width = Math.Min(ScaleY(350), width);
+                AutoScrollPosition = Point.Empty;
+                int left = ScaleY(24), gap = ScaleY(12), top = ScaleY(87);
+                int available = Math.Max(ScaleY(240), Width - 2 * left - SystemInformation.VerticalScrollBarWidth);
+                bool wide = available >= ScaleY(660);
+                int width = wide ? (available - gap) * 55 / 100 : available;
+                channel.SetBounds(left + available - ScaleY(129), ScaleY(20), ScaleY(129), ScaleY(29));
+                heading.SetBounds(left, ScaleY(17), Math.Max(1, channel.Left - left - gap), ScaleY(33));
+                introduction.SetBounds(left, ScaleY(53), available, ScaleY(25));
 
-                heroVersion.Left = width - heroVersion.Width - ScaleY(20);
-                heroKicker.Width = heroTitle.Width = Math.Max(1,
-                    Math.Min(ScaleY(260), heroVersion.Left - heroTitle.Left - ScaleY(8)));
+                heroVersion.SetBounds(width - ScaleY(120), ScaleY(22), ScaleY(100), ScaleY(36));
+                int titleWidth = Math.Max(1, heroVersion.Left - heroTitle.Left - ScaleY(8));
+                heroKicker.Width = heroTitle.Width = titleWidth;
+                int titleHeight = TextRenderer.MeasureText(heroTitle.Text, heroTitle.Font, new Size(titleWidth, 0),
+                    TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak).Height;
+                heroTitle.Height = Math.Max(ScaleY(42), titleHeight + ScaleY(3));
+                route.Top = download.Top = heroTitle.Bottom + ScaleY(4);
+                hero.SetBounds(left, top, width, route.Bottom + ScaleY(12));
                 int insetWidth = Math.Max(1, width - ScaleY(38));
                 route.Width = download.Width = routeDivider.Width = progress.Width = insetWidth;
                 arrow.Left = (insetWidth - arrow.Width) / 2;
@@ -294,37 +317,41 @@ namespace BarracudaOverlay
                 progressValue.Left = insetWidth - progressValue.Width;
                 downloadCaption.Width = Math.Max(1, Math.Min(ScaleY(330), progressValue.Left - ScaleY(8)));
 
-                int notesTop = hero.Bottom + ScaleY(20);
-                int metaWidth = Math.Min(ScaleY(220), width / 2);
-                notesTitle.SetBounds(left, notesTop, width - metaWidth, ScaleY(26));
-                notesMeta.SetBounds(left + width - metaWidth, notesTop, metaWidth, ScaleY(26));
-                if (hasNotes)
+                action.SetBounds(left, hero.Bottom + gap, width, ScaleY(43));
+                int assuranceHeight = TextRenderer.MeasureText(assurance.Text, assurance.Font, new Size(width, 0),
+                    TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak).Height + ScaleY(5);
+                assurance.SetBounds(left, action.Bottom + ScaleY(8), width, assuranceHeight);
+
+                int notesWidth = wide ? available - width - gap : available;
+                int notesInner = notesWidth - 2 * gap;
+                int notesTop = wide ? top : assurance.Bottom + gap;
+                int metaWidth = Math.Min(ScaleY(95), notesInner / 3);
+                notesTitle.SetBounds(gap, ScaleY(8), notesInner - metaWidth, ScaleY(26));
+                notesMeta.SetBounds(gap + notesInner - metaWidth, notesTitle.Top, metaWidth, notesTitle.Height);
+                int viewportTop = notesTitle.Bottom + ScaleY(5);
+                int heightLimit = wide ? Math.Max(ScaleY(112), Height - top - ScaleY(62)) : ScaleY(162);
+                int textWidth = notesInner;
+                int textHeight = MeasureNotes(textWidth);
+                if (textHeight > heightLimit)
                 {
-                    int viewportTop = notesTop + ScaleY(32);
-                    int spaceBelow = ScaleY(20) + ScaleY(43) + ScaleY(9) + ScaleY(24);
-                    int heightLimit = Math.Max(ScaleY(24), Math.Min(ScaleY(88), ClientSize.Height - viewportTop - spaceBelow));
-                    int textWidth = width;
-                    int textHeight = MeasureNotes(textWidth);
-                    if (textHeight > heightLimit)
-                    {
-                        textWidth = Math.Max(1, textWidth - SystemInformation.VerticalScrollBarWidth);
-                        textHeight = MeasureNotes(textWidth);
-                    }
-                    notesViewport.SuspendLayout();
-                    try
-                    {
-                        notesViewport.SetBounds(left, viewportTop, width, Math.Min(heightLimit, textHeight));
-                        notes.Size = new Size(textWidth, textHeight);
-                        notesViewport.AutoScrollMinSize = new Size(0, textHeight);
-                    }
-                    finally { notesViewport.ResumeLayout(true); }
+                    textWidth = Math.Max(1, textWidth - SystemInformation.VerticalScrollBarWidth);
+                    textHeight = MeasureNotes(textWidth);
                 }
-                int actionTop = hasNotes ? notesViewport.Bottom + ScaleY(20) : hero.Bottom + ScaleY(20);
-                action.SetBounds(left, actionTop, width, ScaleY(43));
-                assurance.SetBounds(left, action.Bottom + ScaleY(9), width, ScaleY(24));
-                action.Invalidate();
+                Point notesScroll = notesViewport.AutoScrollPosition;
+                notesViewport.SetBounds(gap, viewportTop, notesInner, Math.Min(heightLimit, textHeight));
+                notes.Size = new Size(textWidth, textHeight);
+                notesViewport.AutoScrollMinSize = new Size(0, textHeight);
+                notesViewport.AutoScrollPosition = new Point(0, -notesScroll.Y);
+                notesCard.SetBounds(wide ? hero.Right + gap : left, notesTop, notesWidth, notesViewport.Bottom + gap);
+                AutoScrollMinSize = new Size(0, Math.Max(assurance.Bottom, notesCard.Bottom) + ScaleY(16));
             }
-            finally { arranging = false; }
+            finally
+            {
+                ResumeLayout(true);
+                AutoScrollPosition = new Point(0, -previous.Y);
+                HideHorizontalScrollBar();
+                arranging = false;
+            }
         }
 
         private int MeasureNotes(int width)
@@ -334,7 +361,7 @@ namespace BarracudaOverlay
             return Math.Max(ScaleY(24), height + ScaleY(4));
         }
 
-        private int ScaleY(int value) { return (int)Math.Round(value * hero.Height / 170f); }
+        private int ScaleY(int value) { return (int)Math.Round(value * DeviceDpi / 96f); }
 
         private void UpdateProgressFill()
         {
