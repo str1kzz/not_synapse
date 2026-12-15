@@ -29,10 +29,13 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.20.16";
+        internal const string CurrentVersion = "0.20.17";
         internal const string CurrentDate = "15.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Адаптивные настройки Nocturne",
+            new AppRelease(CurrentVersion, CurrentDate, "Стабильный выпуск 0.20.17",
+                "Выпуск обновляет номер версии. Поведение приложения соответствует 0.20.16.",
+                new string[0], new string[0]),
+            new AppRelease("0.20.16", "15.12.2026", "Адаптивные настройки Nocturne",
                 "Оверлей, трей, анимации, горячие клавиши и обновления перестраиваются при изменении ширины окна.",
                 new[] {
                     "В широком окне карточки располагаются в двух колонках. При сужении окна они идут друг под другом, а меню разделов остаётся слева.",
