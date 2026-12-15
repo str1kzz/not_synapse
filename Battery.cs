@@ -271,7 +271,7 @@ namespace BarracudaOverlay
                 }
 
                 using (var stream = new FileStream(handle, FileAccess.ReadWrite, 1, true))
-                using (var light = new LightingConnection(lighting, path))
+                using (var light = new LightingConnection(lighting, path, handle))
                 {
                     var clock = Stopwatch.StartNew();
                     HeadsetLink lastLink = history.ConfirmedDisconnect ? HeadsetLink.Disconnected : HeadsetLink.Unknown;

@@ -81,7 +81,11 @@ namespace BarracudaOverlay
         private readonly Stopwatch time = Stopwatch.StartNew();
         private readonly int[] frame = new int[6], previous = new int[6], screen = new int[9];
         private readonly Func<int, int> screenColor;
+        private readonly SafeFileHandle receiverHandle;
+        private readonly bool supportsVendorFrames;
         private SafeFileHandle lamp;
+        private bool vendorFrames;
+        private int frameBrightness;
         private LightingSettings applied;
         private LightingLayer[] layers;
         private BarracudaAudio.RenderMeter meter;
@@ -91,15 +95,17 @@ namespace BarracudaOverlay
         private long nextFrame, nextScreen, nextMeter, retryAfter;
         private float peak;
 
-        internal LightingConnection(LightingControl controller, string receiver)
+        internal LightingConnection(LightingControl controller, string receiver, SafeFileHandle receiverHandle)
         {
             this.controller = controller;
             this.receiver = receiver;
+            this.receiverHandle = receiverHandle;
+            supportsVendorFrames = HeadsetLighting.SupportsVendorFrames(receiver, receiverHandle);
             backup = controller.BackupFor(receiver);
             screenColor = index => screen[index];
         }
 
-        internal bool WantsFrames { get { return lamp != null && animated && !sleeping; } }
+        internal bool WantsFrames { get { return (lamp != null || vendorFrames) && animated && !sleeping; } }
         internal bool NeedsRestore { get { return lamp != null || backup.BrightnessChanged || backup.RouteChanged; } }
 
         internal void Suspend()
@@ -174,29 +180,25 @@ namespace BarracudaOverlay
                 }
                 if (applied != settings)
                 {
-                    if (!backup.Brightness.HasValue) backup.Brightness = read(0x41);
-                    if (!backup.Brightness.HasValue)
-                        throw new IOException("Исходная яркость не прочитана.");
-                    if (lamp == null)
+                    bool openTransport = lamp == null && !vendorFrames;
+                    if (openTransport)
                     {
-                        if (!backup.Route.HasValue) backup.Route = read(0x43);
-                        if (backup.Route != 0 && backup.Route != 1)
-                            throw new IOException("Исходный режим подсветки не прочитан.");
                         lamp = HeadsetLighting.OpenLamp(receiver);
-                        if (lamp == null) throw new IOException("Нет доступа к шести зонам подсветки.");
-                        backup.RouteChanged = true;
-                        if (!SetVerified(0x43, 0xC3, 0, current, read, write))
-                            throw new IOException("Гарнитура не подтвердила режим RGB.");
-                        backup.LastRoute = 0;
+                        vendorFrames = lamp == null && supportsVendorFrames;
+                        if (lamp == null && !vendorFrames)
+                            throw new IOException("Нет доступа к шести зонам подсветки.");
                     }
+
                     int desired = settings.Enabled ? settings.Brightness : 0;
-                    backup.BrightnessChanged = true;
-                    if (!SetVerified(0x41, 0xC1, desired, current, read, write))
-                        throw new IOException("Гарнитура не подтвердила яркость.");
-                    backup.LastBrightness = desired;
-                    controller.ReportBrightness(desired);
-                    if (!current() || !HeadsetLighting.Control(lamp, false))
-                        throw new IOException("USB не принял управление цветом.");
+                    if (vendorFrames)
+                    {
+                        frameBrightness = desired;
+                        controller.ReportBrightness(null);
+                    }
+                    else
+                    {
+                        ConfigureLamp(openTransport, desired, current, read, write);
+                    }
 
                     layers = settings.ActiveLayers;
                     animated = settings.Enabled && layers.Any(layer => layer.Effect != LightingEffect.Static);
@@ -226,6 +228,31 @@ namespace BarracudaOverlay
             }
         }
 
+        private void ConfigureLamp(bool openTransport, int brightness, Func<bool> current,
+            Func<byte, int?> read, Func<byte, byte, bool> write)
+        {
+            if (!backup.Brightness.HasValue) backup.Brightness = read(0x41);
+            if (!backup.Brightness.HasValue)
+                throw new IOException("Исходная яркость не прочитана.");
+            if (openTransport)
+            {
+                if (!backup.Route.HasValue) backup.Route = read(0x43);
+                if (backup.Route != 0 && backup.Route != 1)
+                    throw new IOException("Исходный режим подсветки не прочитан.");
+                backup.RouteChanged = true;
+                if (!SetVerified(0x43, 0xC3, 0, current, read, write))
+                    throw new IOException("Гарнитура не подтвердила режим RGB.");
+                backup.LastRoute = 0;
+            }
+            backup.BrightnessChanged = true;
+            if (!SetVerified(0x41, 0xC1, brightness, current, read, write))
+                throw new IOException("Гарнитура не подтвердила яркость.");
+            backup.LastBrightness = brightness;
+            controller.ReportBrightness(brightness);
+            if (!current() || !HeadsetLighting.Control(lamp, false))
+                throw new IOException("USB не принял управление цветом.");
+        }
+
         internal void Animate(Func<bool> current)
         {
             if (!WantsFrames) return;
@@ -241,7 +268,7 @@ namespace BarracudaOverlay
 
         private void SendFrame(Func<bool> current)
         {
-            if (lamp == null || !current() || (frameKnown && !animated) || (frameKnown && sleeping))
+            if ((lamp == null && !vendorFrames) || !current() || (frameKnown && !animated) || (frameKnown && sleeping))
                 return;
             long now = time.ElapsedMilliseconds;
             if (frameKnown && now < nextFrame) return;
@@ -271,7 +298,10 @@ namespace BarracudaOverlay
             if (!frameKnown || !frame.SequenceEqual(previous))
             {
                 if (!current()) return;
-                if (!HeadsetLighting.SetFrame(lamp, frame))
+                bool sent = vendorFrames
+                    ? HeadsetLighting.SetVendorFrame(receiverHandle, frame, frameBrightness)
+                    : HeadsetLighting.SetFrame(lamp, frame);
+                if (!sent)
                     throw new IOException("USB не принял кадр подсветки.");
                 Array.Copy(frame, previous, frame.Length);
                 frameKnown = true;
@@ -318,9 +348,11 @@ namespace BarracudaOverlay
 
         private void DropLamp(bool autonomous, Func<bool> current)
         {
+            vendorFrames = false;
+            frameKnown = false;
             if (lamp == null) return;
             try { if (autonomous && current()) HeadsetLighting.Control(lamp, true); }
-            finally { lamp.Dispose(); lamp = null; frameKnown = false; }
+            finally { lamp.Dispose(); lamp = null; }
         }
 
         public void Dispose()
