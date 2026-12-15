@@ -29,10 +29,15 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.20.12";
+        internal const string CurrentVersion = "0.20.13";
         internal const string CurrentDate = "15.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Подсветка Barracuda без Chroma",
+            new AppRelease(CurrentVersion, CurrentDate, "Быстрое открытие списка «Бездействие»",
+                "Список таймера автоотключения колец открывается без прежней задержки.",
+                new string[0], new[] {
+                    "Устранён повторный расчёт разметки при открытии длинных списков в настройках."
+                }),
+            new AppRelease("0.20.12", "15.12.2026", "Подсветка Barracuda без Chroma",
                 "Режим «Оверлей» отправляет цвета напрямую на USB-приёмник Barracuda X Chroma.",
                 new string[0], new[] {
                     "Исправлено управление шестью зонами подсветки на приёмнике 1532:0574 ревизии 0100 при закрытом ПО Razer."
