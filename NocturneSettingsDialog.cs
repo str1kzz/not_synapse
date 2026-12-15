@@ -1159,7 +1159,7 @@ namespace BarracudaOverlay
             int top = ScaleLength(CaptionHeight);
             int height = ClientSize.Height - top - ScaleLength(FooterHeight);
             int available = ClientSize.Width - left - ScaleLength(ResizeBorder);
-            int pageWidth = Math.Min(available, ScaleLength(900));
+            int pageWidth = Math.Min(available, ScaleLength(activePage == lightingPage ? 1660 : 900));
             var bounds = new Rectangle(left + (available - pageWidth) / 2, top, pageWidth, height);
             if (activePage == hotkeysPage)
             {
