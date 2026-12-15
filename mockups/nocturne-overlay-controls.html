@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Закрепление окна настроек · Nocturne</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 15px/1.45 "Segoe UI", system-ui, sans-serif;
+      --ink: #edf0f3;
+      --muted: #a4afbb;
+      --line: #343c46;
+      --panel: #1c2127;
+      --accent: #9bea55;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #101318; color: var(--ink); }
+    button, input, select { font: inherit; }
+    button, select { cursor: pointer; color: inherit; }
+    button, select {
+      padding: 8px 13px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #242a32;
+    }
+    button:hover { border-color: #778391; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    [hidden] { display: none !important; }
+    main { width: min(950px, calc(100% - 32px)); margin: 44px auto; }
+    h1 { margin: 0 0 16px; font-size: clamp(24px, 5vw, 36px); }
+    h2, h3, p { margin: 0; }
+    h2 { font-size: 19px; }
+    h3 { font-size: 15px; }
+    .variants { display: flex; flex-wrap: wrap; gap: 8px; }
+    .variants button[aria-pressed="true"] { border-color: #648e46; background: #293b22; color: #d7f8bd; }
+    .intro { min-height: 3em; margin: 12px 0; color: var(--muted); }
+    .settings { overflow: hidden; border: 1px solid var(--line); border-radius: 15px; background: #171b21; }
+    .caption { min-height: 56px; padding: 6px 12px 6px 20px; border-bottom: 1px solid var(--line); background: #20252c; font-weight: 600; }
+    .caption-actions { display: flex; align-items: center; gap: 2px; }
+    .window-mark, #pin {
+      display: grid; place-items: center; width: 36px; height: 36px;
+      color: #b7c1cc; border-radius: 6px;
+    }
+    .window-mark svg, #pin svg { width: 17px; height: 17px; }
+    #pin { padding: 0; border: 1px solid transparent; background: transparent; }
+    #pin:hover { background: #313943; }
+    [data-pin-style="accent"] #pin[aria-pressed="true"] {
+      border-color: #648e46; background: #293b22; color: #d7f8bd;
+    }
+    [data-pin-style="accent"] #pin[aria-pressed="true"] path { fill: currentColor; }
+    [data-pin-style="position"] #pin[aria-pressed="true"] {
+      border-color: #768391; background: #36404b; color: var(--ink);
+    }
+    [data-pin-style="position"] #pin[aria-pressed="true"] svg { transform: rotate(-45deg); }
+    .pin-demo { margin-bottom: 12px; }
+    .workspace { position: relative; isolation: isolate; }
+    .settings { position: relative; z-index: 1; }
+    .settings[data-pinned="true"] { z-index: 3; }
+    .other-app {
+      position: absolute; z-index: 2; top: 66px; right: 12px; width: min(390px, 85%);
+      border: 1px solid #6c8499; border-radius: 10px; background: #263547;
+      box-shadow: 0 12px 36px #0009;
+    }
+    .other-app strong { display: block; padding: 12px; border-bottom: 1px solid #516477; }
+    .layout { display: grid; grid-template-columns: 170px minmax(0, 1fr); }
+    aside { padding: 18px 12px; border-right: 1px solid var(--line); }
+    aside span { display: block; padding: 8px 11px; color: var(--muted); }
+    aside .active { border-radius: 8px; background: #293b22; color: #d7f8bd; }
+    .content { display: grid; gap: 14px; padding: 20px; }
+    .card { padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+    .row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
+    .row label, .toggle span { font-weight: 600; }
+    .toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+    input[type="checkbox"] {
+      appearance: none;
+      flex: 0 0 40px;
+      width: 40px;
+      height: 23px;
+      margin: 0;
+      border: 1px solid #838f9e;
+      border-radius: 20px;
+      background: radial-gradient(circle at 11px center, #d2dbe4 6px, transparent 7px) #303841;
+      cursor: pointer;
+    }
+    input[type="checkbox"]:checked {
+      border-color: var(--accent);
+      background: radial-gradient(circle at 27px center, #213117 6px, transparent 7px) var(--accent);
+    }
+    .card > * + * { margin-top: 12px; }
+    .range { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+    .range input { grid-column: 1 / -1; width: 100%; margin: 0; min-height: 24px; accent-color: var(--accent); cursor: pointer; }
+    .range .hint { grid-column: 1 / -1; }
+    output { color: #d7f8bd; font-variant-numeric: tabular-nums; }
+    .hint { color: var(--muted); font-size: 13px; }
+    .desktop {
+      position: relative; isolation: isolate; height: 178px; overflow: hidden;
+      border: 1px solid #4a5663; border-radius: 8px;
+      background: linear-gradient(138deg, #293e59, #4a365a 66%, #52616a);
+    }
+    .sample-window {
+      position: absolute; z-index: 1; inset: 5px;
+      overflow: hidden; border: 1px solid #56616d; border-radius: 7px; background: #262e38;
+    }
+    .sample-window strong { display: block; padding: 8px 12px; background: #384453; font-size: 13px; }
+    .lines { height: 66px; margin: 14px 12px; max-width: 62%; background: repeating-linear-gradient(#4b5969 0 2px, transparent 2px 12px); }
+    .battery {
+      position: absolute; z-index: 2; display: grid; gap: 3px;
+      min-width: 126px; padding: 6px 10px; pointer-events: none;
+      border: 1px solid #66717e; border-radius: 8px; background: #141a22;
+      font-size: 13px; font-variant-numeric: tabular-nums;
+    }
+    .battery span { display: flex; justify-content: space-between; gap: 12px; }
+    .battery b { color: #a9cbfc; }
+    .battery span + span b { color: #a7e58c; }
+    .desktop[data-corner^="top"] .battery { top: 14px; }
+    .desktop[data-corner^="bottom"] .battery { bottom: 14px; }
+    .desktop[data-corner$="left"] .battery { left: 14px; }
+    .desktop[data-corner$="right"] .battery { right: 14px; }
+    .desktop[data-window="true"][data-topmost="false"] .battery { z-index: 0; }
+    @media (max-width: 580px) {
+      main { margin-top: 24px; }
+      .layout { grid-template-columns: minmax(0, 1fr); }
+      aside { display: none; }
+      .content { padding: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Закрепление окна настроек</h1>
+    <div class="variants" role="group" aria-label="Варианты компоновки">
+      <button type="button" data-layout="accent" aria-pressed="true">С цветовым акцентом</button>
+      <button type="button" data-layout="position" aria-pressed="false">С поворотом значка</button>
+    </div>
+    <p class="intro" id="intro">При закреплении значок становится залитым, а кнопка подсвечивается цветом Nocturne.</p>
+    <button class="pin-demo" type="button" id="show-app" aria-controls="other-app" aria-expanded="false">Показать другое приложение</button>
+    <div class="workspace">
+      <section class="settings" id="settings" aria-label="Настройки Nocturne" data-pinned="false" data-pin-style="accent">
+        <header class="caption row">
+          <span>Настройки</span>
+          <div class="caption-actions">
+            <button type="button" id="pin" aria-label="Окно настроек поверх всех окон" aria-pressed="false" title="Закрепить окно поверх всех окон">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m15 3 6 6-2.7.5-4 4 .4 3.2-1.6 1.6-7.4-7.4 1.6-1.6 3.2.4 4-4L15 3Z"/>
+                <path d="m9.3 14.7-6.1 6.1"/>
+              </svg>
+            </button>
+            <span class="window-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 12h14"/></svg>
+            </span>
+            <span class="window-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="6" y="6" width="12" height="12"/></svg>
+            </span>
+            <span class="window-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </span>
+          </div>
+        </header>
+        <div class="layout">
+          <aside aria-label="Разделы настроек">
+            <span class="active">Оверлей</span>
+            <span>Трей</span>
+            <span>Анимации</span>
+            <span>Горячие клавиши</span>
+            <span>Подсветка</span>
+            <span>Обновления</span>
+          </aside>
+          <div class="content">
+            <h2>Оверлей</h2>
+            <div class="card">
+              <div class="row">
+                <label for="corner">Положение</label>
+                <select id="corner">
+                  <option value="top-right">Справа вверху</option>
+                  <option value="top-left">Слева вверху</option>
+                  <option value="bottom-right">Справа внизу</option>
+                  <option value="bottom-left">Слева внизу</option>
+                </select>
+              </div>
+              <label class="toggle">
+                <span>Оверлей поверх всех окон</span>
+                <input id="topmost" type="checkbox" role="switch">
+              </label>
+            </div>
+            <div class="card" id="preview-card">
+              <div class="row">
+                <h3>Предпросмотр</h3>
+                <button type="button" id="show-window" aria-controls="sample-window" aria-expanded="false">Показать окно в предпросмотре</button>
+              </div>
+              <div class="desktop" data-corner="top-right" data-window="false" data-topmost="false">
+                <div class="sample-window" id="sample-window" hidden>
+                  <strong>Рабочее окно</strong>
+                  <div class="lines" aria-hidden="true"></div>
+                </div>
+                <div class="battery" aria-label="Пример показаний заряда">
+                  <span>Razer <b>78%</b></span>
+                  <span>Bloody <b>64%</b></span>
+                </div>
+              </div>
+              <div class="range">
+                <label for="transparency">Прозрачность оверлея</label>
+                <output for="transparency" id="percentage">0%</output>
+                <input id="transparency" type="range" min="0" max="70" value="0" step="5" aria-describedby="range-help">
+                <p class="hint" id="range-help">При 0% панель полностью непрозрачна.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <div class="other-app" id="other-app" hidden>
+        <strong>Другое приложение</strong>
+        <div class="lines" aria-hidden="true"></div>
+      </div>
+    </div>
+  </main>
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const desktop = document.querySelector(".desktop");
+    const settings = byId("settings");
+    const pin = byId("pin");
+    const layoutButtons = document.querySelectorAll("[data-layout]");
+    const descriptions = {
+      accent: "При закреплении значок становится залитым, а кнопка подсвечивается цветом Nocturne.",
+      position: "При закреплении значок поворачивается остриём вниз, а кнопка получает нейтральную подложку."
+    };
+
+    function setPinned(pinned) {
+      settings.dataset.pinned = String(pinned);
+      pin.setAttribute("aria-pressed", String(pinned));
+      pin.title = pinned ? "Открепить окно" : "Закрепить окно поверх всех окон";
+    }
+
+    for (const button of layoutButtons) {
+      button.addEventListener("click", () => {
+        const layout = button.dataset.layout;
+        for (const option of layoutButtons) {
+          option.setAttribute("aria-pressed", String(option === button));
+        }
+        settings.dataset.pinStyle = layout;
+        byId("intro").textContent = descriptions[layout];
+      });
+    }
+
+    pin.addEventListener("click", () => setPinned(settings.dataset.pinned !== "true"));
+
+    byId("show-app").addEventListener("click", (event) => {
+      const otherApp = byId("other-app");
+      const show = otherApp.hidden;
+      otherApp.hidden = !show;
+      event.currentTarget.setAttribute("aria-expanded", String(show));
+      event.currentTarget.textContent = show ? "Скрыть другое приложение" : "Показать другое приложение";
+    });
+
+    byId("corner").addEventListener("change", (event) => {
+      desktop.dataset.corner = event.target.value;
+    });
+
+    byId("topmost").addEventListener("change", (event) => {
+      desktop.dataset.topmost = String(event.target.checked);
+    });
+
+    byId("transparency").addEventListener("input", (event) => {
+      const percent = Number(event.target.value);
+      byId("percentage").value = percent + "%";
+      desktop.querySelector(".battery").style.opacity = String(1 - percent / 100);
+    });
+
+    byId("show-window").addEventListener("click", (event) => {
+      const windowPreview = byId("sample-window");
+      const show = windowPreview.hidden;
+      windowPreview.hidden = !show;
+      desktop.dataset.window = String(show);
+      event.currentTarget.setAttribute("aria-expanded", String(show));
+      event.currentTarget.textContent = show ? "Скрыть окно в предпросмотре" : "Показать окно в предпросмотре";
+    });
+  </script>
+</body>
+</html>
