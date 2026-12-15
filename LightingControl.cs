@@ -37,7 +37,6 @@ namespace BarracudaOverlay
             next.Normalize();
             next.Save(storagePath);
             Volatile.Write(ref settings, next);
-            Report("Настройки сохранены. Ожидание подтверждения гарнитуры…");
         }
 
         internal void Report(string value) { Volatile.Write(ref status, value); }
@@ -57,7 +56,7 @@ namespace BarracudaOverlay
         {
             if (backup != null) backup.Yielded = true;
             ReportBrightness(null);
-            Report("Подсветкой управляет Synapse.");
+            Report("Подсветкой управляет Synapse. Для управления из оверлея закройте Synapse.");
         }
         internal bool Sleeping(LightingSettings value)
         {

@@ -21,29 +21,38 @@ namespace BarracudaOverlay
         private readonly LightingControl controller;
         private readonly NocturneScrollPanel scroll = new NocturneScrollPanel { Dock = DockStyle.Fill, AutoScroll = true };
         private readonly LightingPreview preview = new LightingPreview();
+        private readonly LightingPreview zonePreview = new LightingPreview();
+        private readonly NocturneSettingsCard zoneEditor = new NocturneSettingsCard { Dark = true, BackColor = Card };
         private readonly Timer timer = new Timer { Interval = 60 };
         private readonly Stopwatch time = Stopwatch.StartNew();
         private readonly Panel quick = new Panel { BackColor = Card };
         private readonly Panel profiles = new Panel { BackColor = Card };
         private readonly Panel parameters = new Panel { BackColor = Card };
         private readonly Panel layerList = new Panel { BackColor = Card };
+        private readonly FlowLayoutPanel sceneList = new FlowLayoutPanel {
+            AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Card
+        };
         private readonly NocturneSettingsCard layerEditor = new NocturneSettingsCard { Dark = true, BackColor = Card };
         private readonly NocturneSettingsComboBox profile, layerEffect, owner, idle;
         private readonly NocturneMuteSwitch power, screenOff;
         private readonly NocturneAudioSlider brightness;
         private readonly Label deviceStatus;
         private readonly Label deviceName;
-        private readonly NocturneDialogButton quickMode, profileMode, pause;
+        private readonly NocturneDialogButton pause, copyEffect;
         private readonly NocturneDialogButton openIntegration, reset, createProfile, addLayer;
         private readonly NocturneDialogButton deleteProfile, deleteLayer, layerUp, layerDown, allZones;
-        private readonly Label layerPosition, layerEditorTitle, zoneSummary, profileHint;
-        private readonly NocturneSettingsCard display, level, modeTrack, profileNameEditor;
+        private readonly NocturneDialogButton selectPaintZones, clearPaintZones, paintZones, darkenZones;
+        private readonly Label layerPosition, layerEditorTitle, zoneSummary, layerHeading, layerHint;
+        private readonly Label paintSelection, sceneTitle, displayHint;
+        private readonly NocturneSettingsCard display, level, library, profileNameEditor;
         private readonly NocturneSettingsCard effectCard, automatic, integration;
-        private readonly NocturneDialogButton[] effects = new NocturneDialogButton[8], zones = new NocturneDialogButton[6];
+        private const int QuickEffectCount = 8;
+        private readonly NocturneDialogButton[] zones = new NocturneDialogButton[6];
+        private readonly NocturneDialogButton[] paintZoneButtons = new NocturneDialogButton[6];
         private readonly TextBox profileName;
         private LightingSettings draft;
         private LightingLayer[] previewLayers;
-        private int layerIndex;
+        private int layerIndex, selectedPaintZones;
         private bool updating, dirty, arranging;
         private double? pausedAt;
 
@@ -68,7 +77,16 @@ namespace BarracudaOverlay
             pause.AccessibleName = "Пауза предпросмотра";
             preview.Bounds = new Rectangle(12, 35, 229, 99);
             display.Controls.Add(preview);
-            LabelAt(display, "6 зон · обе чашки", new Rectangle(12, 135, 220, 19), Body, true);
+            displayHint = LabelAt(display, "6 зон · обе чашки", new Rectangle(12, 135, 220, 19), Body, true);
+
+            library = AddCard(24, 97, 444, 84);
+            LabelAt(library, "Библиотека", new Rectangle(12, 8, 145, 24), Title);
+            profile = ComboAt(library, "Быстрые эффекты и профили Chroma", new Rectangle(12, 34, 420, FieldHeight));
+            profile.SelectedIndexChanged += delegate
+            {
+                if (!updating && profile.SelectedIndex >= 0) SelectScene(profile.SelectedIndex);
+            };
+            library.Controls.Add(sceneList);
 
             level = AddCard(287, 97, 181, 161);
             power = SwitchAt(level, "Подсветка колец", new Rectangle(12, 15, 157, 30), value => draft.Enabled = value);
@@ -86,59 +104,18 @@ namespace BarracudaOverlay
             reset = ButtonAt(level, "Сбросить", new Rectangle(12, 121, 157, 28), ResetDraft);
 
             effectCard = AddCard(24, 270, 444, 324);
-            LabelAt(effectCard, "Эффекты", new Rectangle(12, 9, 100, 25), Title);
-            LabelAt(effectCard, "Режим подсветки", new Rectangle(12, 35, 420, 22), Body, true);
-            modeTrack = new NocturneSettingsCard {
-                Bounds = new Rectangle(12, 60, 420, 48), Dark = true, Radius = 10, BackColor = Card,
-                AccessibleName = "Режим подсветки", AccessibleRole = AccessibleRole.PageTabList
-            };
-            effectCard.Controls.Add(modeTrack);
-            quickMode = ButtonAt(modeTrack, "Быстрые эффекты", new Rectangle(4, 4, 204, 40), () => SelectMode(false));
-            profileMode = ButtonAt(modeTrack, "Профили Chroma", new Rectangle(212, 4, 204, 40), () => SelectMode(true));
-            foreach (var mode in new[] { quickMode, profileMode })
-            {
-                mode.Quiet = true;
-                mode.AccessibleRole = AccessibleRole.PageTab;
-                mode.PreviewKeyDown += (_, e) => { if (e.KeyCode == Keys.Left || e.KeyCode == Keys.Right) e.IsInputKey = true; };
-                mode.KeyDown += (_, e) =>
-                {
-                    if (e.KeyCode != Keys.Left && e.KeyCode != Keys.Right) return;
-                    var other = mode == quickMode ? profileMode : quickMode;
-                    other.PerformClick();
-                    other.Focus();
-                    e.Handled = true;
-                };
-            }
-            quick.Bounds = new Rectangle(12, 120, 420, 94);
-            profiles.Bounds = new Rectangle(12, 120, 420, 180);
+            sceneTitle = LabelAt(effectCard, "", new Rectangle(12, 9, 420, 25), Title);
+            quick.Bounds = new Rectangle(12, 38, 420, 65);
+            profiles.Bounds = new Rectangle(12, 38, 420, 180);
             effectCard.Controls.Add(quick);
             effectCard.Controls.Add(profiles);
-            LabelAt(quick, "Эффект", new Rectangle(0, 0, 420, 23), Body);
-            for (int i = 0; i < effects.Length; i++)
-            {
-                int effect = i;
-                effects[i] = ButtonAt(quick, LightingPatterns.Names[i],
-                    new Rectangle(i % 4 * 106, 27 + i / 4 * 35, 102, 31), () =>
-                    {
-                        draft.Quick.Effect = (LightingEffect)effect;
-                        Edit(true);
-                    });
-            }
+            copyEffect = ButtonAt(quick, "Создать профиль из эффекта", new Rectangle(0, 0, 248, 32),
+                () => AddProfileFromQuick());
+            LabelAt(quick, "В профиле доступны слои и цвета по сегментам.", new Rectangle(0, 38, 360, 24), Body, true);
 
-            LabelAt(profiles, "Профиль", new Rectangle(0, 0, 100, 24), Title);
-            profileHint = LabelAt(profiles, "Выберите сохранённый или создайте новый", new Rectangle(100, 2, 314, 22), Body, true);
-            profileHint.TextAlign = ContentAlignment.MiddleRight;
-            profile = ComboAt(profiles, "Сохранённые профили", new Rectangle(0, 28, 270, FieldHeight));
-            profile.SelectedIndexChanged += delegate
-            {
-                if (updating || profile.SelectedIndex < 0) return;
-                draft.LastProfile = draft.Profile = profile.SelectedIndex;
-                layerIndex = 0;
-                Edit(true);
-            };
-            LabelAt(profiles, "Название", new Rectangle(0, 78, 80, FieldHeight), Body);
+            LabelAt(profiles, "Название", new Rectangle(0, 0, 80, FieldHeight), Body);
             profileNameEditor = new NocturneSettingsCard {
-                Bounds = new Rectangle(90, 78, 330, FieldHeight), Dark = true, Radius = 8, BackColor = Card
+                Bounds = new Rectangle(90, 0, 330, FieldHeight), Dark = true, Radius = 8, BackColor = Card
             };
             profileName = new TextBox {
                 Bounds = new Rectangle(10, 11, 310, 18), BorderStyle = BorderStyle.None,
@@ -151,16 +128,41 @@ namespace BarracudaOverlay
                 CurrentProfile.Name = profileName.Text;
                 Edit(false);
             };
-            profileName.Leave += delegate { if (draft.Profile >= 0) RefreshEditors(); };
+            profileName.Leave += delegate
+            {
+                if (draft.Profile < 0 || updating) return;
+                sceneTitle.Text = ProfileLabel(CurrentProfile);
+                RefreshLibrary();
+            };
             profileNameEditor.Controls.Add(profileName);
             profiles.Controls.Add(profileNameEditor);
-            createProfile = ButtonAt(profiles, "+ Создать", new Rectangle(278, 31, 100, 34), AddProfile);
-            deleteProfile = ButtonAt(profiles, "×", new Rectangle(386, 31, 34, 34), RemoveProfile);
+            createProfile = ButtonAt(profiles, "+ Создать профиль", new Rectangle(0, 48, 150, 34), AddProfile);
+            deleteProfile = ButtonAt(profiles, "Удалить профиль", new Rectangle(160, 48, 130, 34), RemoveProfile);
             deleteProfile.AccessibleName = "Удалить текущий профиль";
-            LabelAt(profiles, "Слои профиля", new Rectangle(0, 132, 170, 24), Title);
-            LabelAt(profiles, "Нажмите на слой, чтобы настроить его", new Rectangle(0, 156, 270, 20), Body, true);
-            addLayer = ButtonAt(profiles, "+ Добавить слой", new Rectangle(278, 133, 142, 32), AddLayer);
-            layerList.Bounds = new Rectangle(0, 183, 420, 0);
+            zoneEditor.Bounds = new Rectangle(0, 130, 420, 184);
+            profiles.Controls.Add(zoneEditor);
+            LabelAt(zoneEditor, "Цвет по сегментам", new Rectangle(12, 8, 205, 24), Title);
+            LabelAt(zoneEditor, "Выберите сегменты на кольцах", new Rectangle(12, 32, 205, 20), Body, true);
+            zonePreview.Bounds = new Rectangle(12, 55, 190, 118);
+            zonePreview.ZoneClicked += TogglePaintZone;
+            zoneEditor.Controls.Add(zonePreview);
+            paintSelection = LabelAt(zoneEditor, "", new Rectangle(216, 8, 192, 24), Body, true);
+            for (int i = 0; i < paintZoneButtons.Length; i++)
+            {
+                int zone = i;
+                paintZoneButtons[i] = ButtonAt(zoneEditor, (i + 1).ToString(),
+                    new Rectangle(216 + i * 32, 36, 28, 29), () => TogglePaintZone(zone));
+                paintZoneButtons[i].AccessibleName = "Выбрать зону " + (i + 1);
+            }
+            selectPaintZones = ButtonAt(zoneEditor, "Выбрать все", new Rectangle(216, 71, 108, 27), () => SelectPaintZones(63));
+            clearPaintZones = ButtonAt(zoneEditor, "Снять выбор", new Rectangle(330, 71, 78, 27), () => SelectPaintZones(0));
+            paintZones = ButtonAt(zoneEditor, "Задать цвет…", new Rectangle(216, 104, 192, 30), PickZoneColor);
+            darkenZones = ButtonAt(zoneEditor, "Погасить выбранные", new Rectangle(216, 140, 192, 30), () => ApplyZoneColor(0));
+
+            layerHeading = LabelAt(profiles, "Слои профиля", new Rectangle(0, 326, 170, 24), Title);
+            layerHint = LabelAt(profiles, "Нажмите на слой, чтобы настроить его", new Rectangle(0, 350, 270, 20), Body, true);
+            addLayer = ButtonAt(profiles, "+ Добавить слой", new Rectangle(278, 327, 142, 32), AddLayer);
+            layerList.Bounds = new Rectangle(0, 377, 420, 0);
             profiles.Controls.Add(layerList);
 
             layerEditor.Bounds = new Rectangle(0, 183, 420, 200);
@@ -249,51 +251,67 @@ namespace BarracudaOverlay
 
         private void ArrangeContent()
         {
-            if (arranging)
+            if (arranging || draft == null)
                 return;
             arranging = true;
             bool wasUpdating = updating;
             updating = true;
             scroll.SuspendLayout();
+            Point position = scroll.AutoScrollPosition;
             try
             {
                 scroll.AutoScrollPosition = Point.Empty;
                 int margin = ScaleLength(24);
-                int contentWidth = Math.Max(ScaleLength(280), scroll.Width - ScaleLength(53));
+                int contentWidth = Math.Max(ScaleLength(444), scroll.Width - ScaleLength(53));
+                bool wide = contentWidth >= ScaleLength(1010);
+                bool advanced = draft.Profile >= 0;
+                bool largeZones = wide && advanced;
+                int top = ScaleLength(97), gap = ScaleLength(12), inset = ScaleLength(12);
                 deviceName.Left = margin + contentWidth - ScaleLength(248);
                 deviceName.Width = ScaleLength(248);
                 deviceStatus.Width = contentWidth;
 
-                int extra = Math.Max(0, contentWidth - ScaleLength(444));
-                int displayWidth = ScaleLength(254) + extra * 2 / 3;
-                display.SetBounds(margin, ScaleLength(97), displayWidth, ScaleLength(161));
-                level.SetBounds(display.Right + ScaleLength(9), display.Top,
-                    contentWidth - displayWidth - ScaleLength(9), display.Height);
-                pause.Left = display.Width - ScaleLength(12) - pause.Width;
-                preview.Width = display.Width - ScaleLength(25);
+                int libraryWidth = wide ? Math.Min(ScaleLength(260), contentWidth / 5) : contentWidth;
+                int centerWidth = wide ? Math.Min(ScaleLength(640), (contentWidth - libraryWidth - 2 * gap) * 47 / 100) : contentWidth;
+                int centerLeft = wide ? margin + libraryWidth + gap : margin;
+                int inspectorLeft = wide ? centerLeft + centerWidth + gap : margin;
+                int inspectorWidth = contentWidth - (inspectorLeft - margin);
+                library.SetBounds(margin, top, libraryWidth, wide ? ScaleLength(502) : ScaleLength(84));
+                profile.Visible = !wide;
+                sceneList.Visible = wide;
+                profile.SetBounds(inset, ScaleLength(34), library.Width - 2 * inset, ScaleLength(FieldHeight));
+                sceneList.SetBounds(inset, ScaleLength(36), library.Width - 2 * inset, library.Height - ScaleLength(46));
+                if (wide) ArrangeSceneRows();
+
+                int displayTop = wide ? top : library.Bottom + gap;
+                int displayWidth = wide ? centerWidth : ScaleLength(254) + (contentWidth - ScaleLength(444)) * 2 / 3;
+                int displayHeight = wide ? Math.Min(ScaleLength(350), centerWidth * 3 / 5) : ScaleLength(161);
+                display.SetBounds(centerLeft, displayTop, displayWidth, displayHeight);
+                preview.SetBounds(inset, ScaleLength(35), display.Width - 2 * inset, displayHeight - ScaleLength(62));
+                displayHint.Top = preview.Bottom + ScaleLength(2);
+                display.Visible = !largeZones;
+                ArrangeZoneEditor(largeZones, centerLeft, top, centerWidth, inspectorWidth - 2 * inset);
+                Control previewCard = largeZones ? (Control)zoneEditor : display;
+                if (pause.Parent != previewCard) previewCard.Controls.Add(pause);
+                pause.Left = previewCard.Width - inset - pause.Width;
+                level.SetBounds(wide ? centerLeft : display.Right + ScaleLength(9),
+                    wide ? previewCard.Bottom + gap : displayTop,
+                    wide ? centerWidth : contentWidth - displayWidth - ScaleLength(9), ScaleLength(161));
                 power.Width = brightness.Width = reset.Width = level.Width - ScaleLength(24);
 
-                effectCard.Width = automatic.Width = integration.Width = contentWidth;
-                int inner = contentWidth - ScaleLength(24);
-                modeTrack.Width = inner;
-                quickMode.Width = (inner - ScaleLength(12)) / 2;
-                profileMode.Left = quickMode.Right + ScaleLength(4);
-                profileMode.Width = inner - profileMode.Left - ScaleLength(4);
+                effectCard.SetBounds(inspectorLeft, wide ? top : display.Bottom + gap, inspectorWidth, effectCard.Height);
+                automatic.Left = integration.Left = inspectorLeft;
+                automatic.Width = integration.Width = inspectorWidth;
+                int inner = inspectorWidth - 2 * inset;
+                sceneTitle.Width = inner;
                 quick.Width = profiles.Width = inner;
-                int effectGap = ScaleLength(4);
-                int effectWidth = (inner - 3 * effectGap) / 4;
-                for (int index = 0; index < effects.Length; index++)
-                {
-                    effects[index].Left = index % 4 * (effectWidth + effectGap);
-                    effects[index].Width = index % 4 == 3 ? inner - effects[index].Left : effectWidth;
-                }
-
-                profile.Width = inner - ScaleLength(150);
-                createProfile.Left = profile.Right + ScaleLength(8);
-                deleteProfile.Left = inner - ScaleLength(34);
-                profileHint.Width = inner - ScaleLength(106);
-                profileNameEditor.Width = inner - ScaleLength(90);
+                profileNameEditor.Width = inner - profileNameEditor.Left;
                 profileName.Width = profileNameEditor.Width - ScaleLength(20);
+                layerHeading.Top = largeZones ? ScaleLength(94) : zoneEditor.Bottom + gap;
+                layerHint.Top = layerHeading.Bottom;
+                layerList.Top = layerHint.Bottom + ScaleLength(7);
+                layerEditor.Top = layerList.Bottom + gap;
+                addLayer.Top = layerHeading.Top;
                 addLayer.Left = inner - ScaleLength(142);
                 layerList.Width = layerEditor.Width = inner;
                 foreach (Control row in layerList.Controls)
@@ -315,19 +333,52 @@ namespace BarracudaOverlay
 
                 idle.Left = automatic.Width - ScaleLength(12) - idle.Width;
                 screenOff.Width = Math.Max(ScaleLength(80), idle.Left - ScaleLength(28));
-                int integrationWidth = contentWidth - ScaleLength(24);
+                int integrationWidth = inspectorWidth - ScaleLength(24);
                 int integrationGap = ScaleLength(8);
                 owner.Width = ScaleLength(220) + (integrationWidth - ScaleLength(412)) / 2;
                 openIntegration.Left = ScaleLength(12) + owner.Width + integrationGap;
                 openIntegration.Width = integrationWidth - owner.Width - integrationGap;
-                RebuildParameters(draft.Profile >= 0);
+                ArrangeParameters(advanced);
             }
             finally
             {
                 scroll.ResumeLayout(true);
+                scroll.AutoScrollPosition = new Point(-position.X, -position.Y);
                 updating = wasUpdating;
                 arranging = false;
             }
+        }
+
+        private void ArrangeZoneEditor(bool large, int left, int top, int centerWidth, int inner)
+        {
+            Control parent = large ? (Control)scroll : profiles;
+            if (zoneEditor.Parent != parent) parent.Controls.Add(zoneEditor);
+            int inset = ScaleLength(12);
+            int width = large ? centerWidth : inner;
+            int paintLeft = large ? inset : Math.Min(width / 2, ScaleLength(310));
+            int previewHeight = large ? Math.Min(ScaleLength(310), centerWidth / 2) : ScaleLength(118);
+            zonePreview.SetBounds(inset, ScaleLength(55),
+                (large ? width : paintLeft) - 2 * inset, previewHeight);
+            int controlsTop = large ? zonePreview.Bottom + ScaleLength(6) : ScaleLength(8);
+            int controlsWidth = width - paintLeft - inset;
+            paintSelection.SetBounds(paintLeft, controlsTop, controlsWidth, ScaleLength(24));
+            int gap = ScaleLength(4);
+            int buttonWidth = (controlsWidth - 5 * gap) / 6;
+            for (int i = 0; i < paintZoneButtons.Length; i++)
+            {
+                var button = paintZoneButtons[i];
+                int x = paintLeft + i * (buttonWidth + gap);
+                button.SetBounds(x, paintSelection.Bottom + gap,
+                    i == paintZoneButtons.Length - 1 ? width - inset - x : buttonWidth, ScaleLength(29));
+            }
+            int half = (controlsWidth - gap) / 2;
+            selectPaintZones.SetBounds(paintLeft, paintZoneButtons[0].Bottom + gap, half, ScaleLength(27));
+            clearPaintZones.SetBounds(selectPaintZones.Right + gap, selectPaintZones.Top,
+                controlsWidth - half - gap, selectPaintZones.Height);
+            paintZones.SetBounds(paintLeft, selectPaintZones.Bottom + gap, controlsWidth, ScaleLength(30));
+            darkenZones.SetBounds(paintLeft, paintZones.Bottom + gap, controlsWidth, ScaleLength(30));
+            zoneEditor.SetBounds(large ? left : 0, large ? top : ScaleLength(94), width,
+                Math.Max(zonePreview.Bottom, darkenZones.Bottom) + inset);
         }
 
         private LightingProfile CurrentProfile { get { return draft.Profiles[draft.Profile]; } }
@@ -365,31 +416,111 @@ namespace BarracudaOverlay
         {
             draft = new LightingSettings();
             layerIndex = 0;
+            selectedPaintZones = 0;
             Edit(true);
         }
 
-        private void SelectMode(bool enableProfiles)
+        private int SelectedScene
         {
-            if (enableProfiles == (draft.Profile >= 0)) return;
-            if (enableProfiles)
+            get { return draft.Profile < 0 ? (int)draft.Quick.Effect : QuickEffectCount + draft.Profile; }
+        }
+
+        private void SelectScene(int index)
+        {
+            if (index == SelectedScene) return;
+            if (index < QuickEffectCount)
             {
-                if (draft.Profiles.Length == 0) { AddProfile(); return; }
-                draft.Profile = draft.LastProfile;
+                draft.Profile = -1;
+                draft.Quick.Effect = (LightingEffect)index;
             }
-            else draft.Profile = -1;
+            else draft.Profile = draft.LastProfile = index - QuickEffectCount;
             layerIndex = 0;
+            selectedPaintZones = 0;
             Edit(true);
         }
 
         private void AddProfile()
         {
+            AddProfile(new LightingProfile());
+        }
+
+        private void AddProfileFromQuick()
+        {
+            var layer = draft.Quick.Copy();
+            AddProfile(new LightingProfile {
+                Name = LightingPatterns.Names[(int)layer.Effect], Layers = new[] { layer }
+            });
+        }
+
+        private void AddProfile(LightingProfile item)
+        {
             if (draft.Profiles.Length >= 24) return;
-            draft.Profiles = draft.Profiles.Concat(new[] { new LightingProfile() }).ToArray();
+            draft.Profiles = draft.Profiles.Concat(new[] { item }).ToArray();
             draft.Profile = draft.LastProfile = draft.Profiles.Length - 1;
             layerIndex = 0;
+            selectedPaintZones = 0;
             Edit(true);
             profileName.Focus();
             profileName.SelectAll();
+        }
+
+        private static string ProfileLabel(LightingProfile item)
+        {
+            return String.IsNullOrWhiteSpace(item.Name) ? "Мой профиль" : item.Name.Trim();
+        }
+
+        private void RefreshLibrary()
+        {
+            var names = LightingPatterns.Names.Take(QuickEffectCount).Concat(draft.Profiles.Select(ProfileLabel)).ToArray();
+            var entries = names.Select((name, index) => (index < QuickEffectCount ? "Эффект · " : "Профиль · ") + name).ToArray();
+            bool wasUpdating = updating;
+            updating = true;
+            try
+            {
+                if (!entries.SequenceEqual(profile.Items.Cast<string>()))
+                {
+                    Fill(profile, entries, SelectedScene);
+                    sceneList.SuspendLayout();
+                    try
+                    {
+                        foreach (Control old in sceneList.Controls.Cast<Control>().ToArray()) old.Dispose();
+                        AddSceneHeading("Быстрые эффекты");
+                        for (int i = 0; i < names.Length; i++)
+                        {
+                            int index = i;
+                            if (index == QuickEffectCount) AddSceneHeading("Профили Chroma");
+                            var button = ButtonAt(sceneList, names[i], Rectangle.Empty, () => SelectScene(index));
+                            button.Height = ScaleLength(30);
+                            button.Tag = index;
+                            button.Margin = new Padding(0, 0, 0, ScaleLength(4));
+                        }
+                        ArrangeSceneRows();
+                    }
+                    finally { sceneList.ResumeLayout(true); }
+                }
+                profile.SelectedIndex = SelectedScene;
+                foreach (var button in sceneList.Controls.OfType<NocturneDialogButton>())
+                {
+                    bool selected = (int)button.Tag == SelectedScene;
+                    Pressed(button, selected);
+                    button.AccessibleDescription = selected ? "Текущий эффект или профиль" : "";
+                }
+            }
+            finally { updating = wasUpdating; }
+        }
+
+        private void AddSceneHeading(string text)
+        {
+            var heading = LabelAt(sceneList, text, new Rectangle(0, 0, 120, ScaleLength(22)), Body, true);
+            heading.Margin = new Padding(0, 0, 0, ScaleLength(3));
+        }
+
+        private void ArrangeSceneRows()
+        {
+            int height = sceneList.Controls.Cast<Control>().Sum(item => item.Height + item.Margin.Vertical);
+            int scrollbar = height > sceneList.ClientSize.Height ? SystemInformation.VerticalScrollBarWidth : 0;
+            int width = Math.Max(1, sceneList.Width - scrollbar);
+            foreach (Control item in sceneList.Controls) item.Width = width;
         }
 
         private void RemoveProfile()
@@ -400,12 +531,13 @@ namespace BarracudaOverlay
             draft.LastProfile = Math.Max(0, removed - 1);
             draft.Profile = draft.Profiles.Length == 0 ? -1 : draft.LastProfile;
             layerIndex = 0;
+            selectedPaintZones = 0;
             Edit(true);
         }
 
         private void AddLayer()
         {
-            if (CurrentProfile.Layers.Length >= 24) return;
+            if (CurrentProfile.Layers.Length >= LightingProfile.MaxLayers) return;
             CurrentProfile.Layers = new[] { new LightingLayer { Effect = LightingEffect.Wave } }
                 .Concat(CurrentProfile.Layers).ToArray();
             layerIndex = 0;
@@ -437,6 +569,51 @@ namespace BarracudaOverlay
             Edit(true);
         }
 
+        private void TogglePaintZone(int zone)
+        {
+            SelectPaintZones(selectedPaintZones ^ (1 << zone));
+        }
+
+        private void SelectPaintZones(int mask)
+        {
+            selectedPaintZones = mask;
+            zonePreview.HighlightedZones = mask;
+            int count = 0;
+            for (int i = 0; i < paintZoneButtons.Length; i++)
+            {
+                bool selected = (mask & (1 << i)) != 0;
+                Pressed(paintZoneButtons[i], selected);
+                paintZoneButtons[i].AccessibleDescription = selected ? "Зона выбрана" : "";
+                if (selected) count++;
+            }
+            paintSelection.Text = "Выбрано " + count + " из 6 зон";
+            selectPaintZones.Enabled = mask != 63;
+            clearPaintZones.Enabled = paintZones.Enabled = darkenZones.Enabled = mask != 0;
+        }
+
+        private void PickZoneColor()
+        {
+            int zone = Enumerable.Range(0, paintZoneButtons.Length)
+                .First(index => (selectedPaintZones & (1 << index)) != 0);
+            using (var picker = new ColorDialog { Color = zonePreview.GetZoneColor(zone), FullOpen = true })
+            {
+                if (picker.ShowDialog(this) == DialogResult.OK)
+                    ApplyZoneColor(picker.Color.ToArgb() & 0xFFFFFF);
+            }
+        }
+
+        private void ApplyZoneColor(int color)
+        {
+            if (!CurrentProfile.TrySetZoneColor(selectedPaintZones, color))
+            {
+                MessageBox.Show(this, "В профиле достигнут предел слоёв. Удалите один слой и повторите.",
+                    "Цвет по сегментам", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            layerIndex = 0;
+            Edit(true);
+        }
+
         private void RebuildLayerList()
         {
             foreach (Control old in layerList.Controls.Cast<Control>().ToArray()) old.Dispose();
@@ -450,13 +627,12 @@ namespace BarracudaOverlay
                     ZoneCount = CountZones(layer),
                     Position = i == 0 ? "Верхний" : "Нижний",
                     Selected = i == layerIndex,
-                    Bounds = new Rectangle(0, i * 58, layerList.Width, 52)
+                    Bounds = new Rectangle(0, i * ScaleLength(58), layerList.Width, ScaleLength(52))
                 };
                 row.Click += delegate { layerIndex = index; RefreshEditors(); };
                 layerList.Controls.Add(row);
             }
-            layerList.Height = CurrentProfile.Layers.Length * 58 - 6;
-            layerEditor.Top = layerList.Bottom + 12;
+            layerList.Height = CurrentProfile.Layers.Length * ScaleLength(58) - ScaleLength(6);
         }
 
         private static int CountZones(LightingLayer layer)
@@ -474,18 +650,13 @@ namespace BarracudaOverlay
                 bool advanced = draft.Profile >= 0;
                 quick.Visible = !advanced;
                 profiles.Visible = advanced;
-                Pressed(quickMode, !advanced);
-                Pressed(profileMode, advanced);
-                quickMode.AccessibleDescription = advanced ? "" : "Выбранный режим";
-                profileMode.AccessibleDescription = advanced ? "Выбранный режим" : "";
-                quickMode.TabStop = !advanced;
-                profileMode.TabStop = advanced;
-                for (int i = 0; i < effects.Length; i++)
-                    Pressed(effects[i], i == (int)draft.Quick.Effect);
+                sceneTitle.Text = advanced ? ProfileLabel(CurrentProfile) : LightingPatterns.Names[SelectedScene];
+                copyEffect.Enabled = createProfile.Enabled = draft.Profiles.Length < 24;
+                RefreshLibrary();
                 if (advanced)
                 {
-                    Fill(profile, draft.Profiles.Select(item => String.IsNullOrWhiteSpace(item.Name) ? "Мой профиль" : item.Name), draft.Profile);
                     profileName.Text = CurrentProfile.Name;
+                    SelectPaintZones(selectedPaintZones);
                     layerPosition.Text = layerIndex == 0 ? "Верхний слой" : "Слой " + (layerIndex + 1);
                     layerEditorTitle.Text = (layerIndex + 1) + ". " + LightingPatterns.Names[(int)ActiveLayer.Effect];
                     layerEffect.SelectedIndex = (int)ActiveLayer.Effect;
@@ -494,6 +665,7 @@ namespace BarracudaOverlay
                     allZones.Text = ActiveLayer.Zones == 63 ? "Снять выбор" : "Выбрать все";
                     RebuildLayerList();
                     deleteProfile.Enabled = true;
+                    addLayer.Enabled = CurrentProfile.Layers.Length < LightingProfile.MaxLayers;
                     deleteLayer.Enabled = CurrentProfile.Layers.Length > 1;
                     layerUp.Enabled = layerIndex > 0;
                     layerDown.Enabled = layerIndex < CurrentProfile.Layers.Length - 1;
@@ -506,6 +678,7 @@ namespace BarracudaOverlay
                 previewLayers = draft.ActiveLayers;
                 SetDeviceControls();
                 RebuildParameters(advanced);
+                ArrangeContent();
             }
             finally { updating = false; }
         }
@@ -537,8 +710,8 @@ namespace BarracudaOverlay
                 if (active.Colors > 0)
                 {
                     AddColor(active, false, row);
-                    if (active.Colors > 1) AddColor(active, true, advanced ? row + 1 : row);
-                    row += advanced ? 2 : 1;
+                    row++;
+                    if (active.Colors > 1) AddColor(active, true, row++);
                 }
                 if (active.Effect == LightingEffect.Starlight)
                     AddChoice("Длительность", new[] { "Короткая", "Средняя", "Длинная" }, active.Duration - 1, row++,
@@ -563,16 +736,26 @@ namespace BarracudaOverlay
                 LabelAt(parameters, active.Effect == LightingEffect.Fire ? "Мерцание тёплых цветов." : "Плавная смена цветов.",
                     new Rectangle(0, 0, parameters.Width, 28), Body, true);
             parameters.Height = parameters.Controls.Cast<Control>().Max(control => control.Bottom);
+        }
+
+        private void ArrangeParameters(bool advanced)
+        {
+            int inset = ScaleLength(12);
+            parameters.SetBounds(inset, advanced ? zoneSummary.Bottom + ScaleLength(9) : quick.Bottom + ScaleLength(8),
+                advanced ? layerEditor.Width - 2 * inset : quick.Width, parameters.Height);
+            foreach (var combo in parameters.Controls.OfType<NocturneSettingsComboBox>())
+                combo.Width = Math.Max(0, parameters.Width - combo.Left);
             if (advanced)
             {
-                layerEditor.Height = parameters.Bottom + 12;
+                layerEditor.Height = parameters.Bottom + inset;
                 profiles.Height = layerEditor.Bottom;
-                effectCard.Height = profiles.Bottom + 10;
+                effectCard.Height = profiles.Bottom + inset;
             }
-            else effectCard.Height = parameters.Bottom + 9;
-            automatic.Top = effectCard.Bottom + 12;
-            integration.Top = automatic.Bottom + 12;
-            scroll.AutoScrollMinSize = new Size(0, integration.Bottom - scroll.AutoScrollPosition.Y + 22);
+            else effectCard.Height = parameters.Bottom + inset;
+            automatic.Top = effectCard.Bottom + inset;
+            integration.Top = automatic.Bottom + inset;
+            int bottom = Math.Max(integration.Bottom, Math.Max(library.Bottom, level.Bottom));
+            scroll.AutoScrollMinSize = new Size(0, bottom - scroll.AutoScrollPosition.Y + ScaleLength(22));
         }
 
         private void AddChoice(string title, string[] values, int index, int row, Action<int> setter)
@@ -587,7 +770,7 @@ namespace BarracudaOverlay
         private void AddColor(LightingLayer active, bool second, int row)
         {
             bool advanced = draft.Profile >= 0;
-            int y = row * ParameterRowHeight + 5, x = second && !advanced ? 213 : 5;
+            int y = row * ParameterRowHeight + 5, x = 5;
             string label = second ? "Цвет 2" : active.Colors > 1 ? "Цвет 1" : "Цвет";
             int value = second ? active.Second : active.Color;
             var button = ButtonAt(parameters, label + "  #" + value.ToString("X6"), new Rectangle(x + 24, y, advanced ? 260 : 169, 27), () =>
@@ -617,8 +800,10 @@ namespace BarracudaOverlay
             string message = controller.Status;
             if (deviceStatus.Text != message) deviceStatus.Text = message;
             deviceName.ForeColor = controller.Brightness >= 0 ? NocturneTheme.Accent : NocturneTheme.Muted;
-            preview.ShowFrame(previewLayers, draft.Enabled ? draft.Brightness : 0,
-                pausedAt ?? time.Elapsed.TotalSeconds);
+            double seconds = pausedAt ?? time.Elapsed.TotalSeconds;
+            preview.ShowFrame(previewLayers, draft.Enabled ? draft.Brightness : 0, seconds);
+            if (draft.Profile >= 0)
+                zonePreview.ShowFrame(previewLayers, draft.Brightness, seconds);
         }
 
         private void OpenChroma()
@@ -802,10 +987,23 @@ namespace BarracudaOverlay
 
     internal sealed class LightingPreview : Control
     {
+        private static readonly RectangleF Ring = new RectangleF(-25, -39, 50, 78);
         private readonly int[] colors = new int[6];
         private readonly int[] demoScreen = { 0x86A2FF, 0xAE94FF, 0xE879AD, 0x6C98F1, 0x9C78FA, 0xF08686, 0x62DBC0, 0x6DB9F5, 0xFFAB76 };
         private readonly Func<int, int> demoColor;
-        private int brightness;
+        private int brightness, highlightedZones;
+
+        internal event Action<int> ZoneClicked;
+
+        internal int HighlightedZones
+        {
+            set { highlightedZones = value; Invalidate(); }
+        }
+
+        internal Color GetZoneColor(int zone)
+        {
+            return Color.FromArgb(unchecked((int)0xFF000000) | colors[zone]);
+        }
 
         internal LightingPreview()
         {
@@ -828,31 +1026,83 @@ namespace BarracudaOverlay
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            DrawCup(e.Graphics, Width * .31f, Height / 2f, -14, false);
-            DrawCup(e.Graphics, Width * .69f, Height / 2f, 14, true);
+            DrawCup(e.Graphics, false);
+            DrawCup(e.Graphics, true);
         }
 
-        private void DrawCup(Graphics graphics, float x, float y, int rotation, bool mirror)
+        private Matrix CupTransform(bool mirror)
+        {
+            float left = ZoneClicked == null ? .31f : .26f;
+            var transform = new Matrix();
+            transform.Translate(Width * (mirror ? 1 - left : left), Height / 2f);
+            transform.Rotate(mirror ? 14 : -14);
+            float scale = Math.Min(3f, Math.Min(Height / 106f, Width / (ZoneClicked == null ? 198f : 166f)));
+            if (scale > 0) transform.Scale(mirror ? -scale : scale, scale);
+            return transform;
+        }
+
+        private int FindZone(Point point)
+        {
+            using (var path = new GraphicsPath())
+            using (var target = new Pen(Color.Black, 16))
+            {
+                for (int cup = 0; cup < 2; cup++)
+                {
+                    using (var transform = CupTransform(cup == 1))
+                    {
+                        transform.Invert();
+                        var local = new[] { (PointF)point };
+                        transform.TransformPoints(local);
+                        for (int zone = 0; zone < colors.Length; zone++)
+                        {
+                            path.Reset();
+                            path.AddArc(Ring, zone * 60 - 90, 58);
+                            if (path.IsOutlineVisible(local[0], target)) return zone;
+                        }
+                    }
+                }
+            }
+            return -1;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (ZoneClicked != null)
+                Cursor = FindZone(e.Location) >= 0 ? Cursors.Hand : Cursors.Default;
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            base.OnMouseClick(e);
+            if (ZoneClicked == null || e.Button != MouseButtons.Left) return;
+            int zone = FindZone(e.Location);
+            if (zone >= 0) ZoneClicked(zone);
+        }
+
+        private void DrawCup(Graphics graphics, bool mirror)
         {
             GraphicsState state = graphics.Save();
-            graphics.TranslateTransform(x, y);
-            graphics.RotateTransform(rotation);
-            if (mirror) graphics.ScaleTransform(-1, 1);
+            using (var transform = CupTransform(mirror))
+                graphics.MultiplyTransform(transform);
             var cup = new RectangleF(-33, -47, 66, 94);
             using (var surface = new LinearGradientBrush(cup, Color.FromArgb(51, 58, 72), Color.FromArgb(20, 25, 34), 135))
                 graphics.FillEllipse(surface, cup);
             using (var edge = new Pen(Color.FromArgb(65, 76, 94)))
                 graphics.DrawEllipse(edge, cup);
-            var ring = new RectangleF(-25, -39, 50, 78);
+            var outline = RectangleF.Inflate(Ring, 5, 5);
             for (int zone = 0; zone < colors.Length; zone++)
             {
                 int rgb = LightingPatterns.Scale(colors[zone], brightness / 100.0);
                 var color = Color.FromArgb(20 + (rgb >> 16) * 235 / 255,
                     24 + ((rgb >> 8) & 255) * 231 / 255, 31 + (rgb & 255) * 224 / 255);
                 using (var halo = new Pen(Color.FromArgb(55, color), 7))
-                    graphics.DrawArc(halo, ring, zone * 60 - 90, 58);
+                    graphics.DrawArc(halo, Ring, zone * 60 - 90, 58);
                 using (var line = new Pen(color, 2.7f))
-                    graphics.DrawArc(line, ring, zone * 60 - 90, 58);
+                    graphics.DrawArc(line, Ring, zone * 60 - 90, 58);
+                if ((highlightedZones & (1 << zone)) != 0)
+                    using (var selected = new Pen(NocturneTheme.Accent, 1.6f) { DashStyle = DashStyle.Dash })
+                        graphics.DrawArc(selected, outline, zone * 60 - 90, 58);
             }
             using (var center = new Pen(Color.FromArgb(52, 62, 78)))
                 graphics.DrawEllipse(center, -13, -17, 26, 34);

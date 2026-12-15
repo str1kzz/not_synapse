@@ -40,8 +40,51 @@ namespace BarracudaOverlay
     [DataContract]
     internal sealed class LightingProfile
     {
+        internal const int MaxLayers = 24;
         [DataMember] public string Name = "Мой профиль";
         [DataMember] public LightingLayer[] Layers = { new LightingLayer() };
+
+        internal bool TrySetZoneColor(int zones, int color)
+        {
+            zones &= 63;
+            color &= 0xFFFFFF;
+            if (zones == 0) return false;
+
+            var updated = new System.Collections.Generic.List<LightingLayer>();
+            var paint = new LightingLayer { Zones = zones, Color = color };
+            updated.Add(paint);
+            bool staticPrefix = true;
+            foreach (LightingLayer layer in Layers)
+            {
+                staticPrefix &= layer.Effect == LightingEffect.Static;
+                if (!staticPrefix)
+                {
+                    updated.Add(layer);
+                    continue;
+                }
+
+                int remaining = layer.Zones & ~zones;
+                if (remaining == 0 && layer.Zones != 0) continue;
+                if (remaining == layer.Zones) updated.Add(layer);
+                else
+                {
+                    LightingLayer copy = layer.Copy();
+                    copy.Zones = remaining;
+                    updated.Add(copy);
+                }
+            }
+
+            // Merge with the next layer only: moving other masks up can change their priority.
+            if (updated.Count > 1 && updated[1].Effect == LightingEffect.Static &&
+                updated[1].Color == color && updated[1].Zones != 0)
+            {
+                paint.Zones |= updated[1].Zones;
+                updated.RemoveAt(1);
+            }
+            if (updated.Count > MaxLayers) return false;
+            Layers = updated.ToArray();
+            return true;
+        }
 
         internal LightingProfile Copy()
         {
@@ -132,7 +175,7 @@ namespace BarracudaOverlay
             {
                 profile.Name = String.IsNullOrWhiteSpace(profile.Name) ? "Мой профиль" : profile.Name.Trim();
                 if (profile.Name.Length > 24) profile.Name = profile.Name.Substring(0, 24);
-                profile.Layers = (profile.Layers ?? new LightingLayer[0]).Where(layer => layer != null).Take(24).ToArray();
+                profile.Layers = (profile.Layers ?? new LightingLayer[0]).Where(layer => layer != null).Take(LightingProfile.MaxLayers).ToArray();
                 if (profile.Layers.Length == 0) profile.Layers = new[] { new LightingLayer() };
                 foreach (LightingLayer layer in profile.Layers) layer.Normalize();
             }
