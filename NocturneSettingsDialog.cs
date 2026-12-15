@@ -2240,16 +2240,25 @@ namespace BarracudaOverlay
         {
             if (optionsMenu != null || !Enabled || Items.Count == 0 || !Visible) return;
             var popup = new ToolStripDropDownMenu { CanOverflow = Items.Count > 6, DropShadowEnabled = false };
-            for (int i = 0; i < Items.Count; i++)
+            // Adding and styling each option can otherwise lay out the entire menu repeatedly.
+            popup.SuspendLayout();
+            try
             {
-                var item = new ToolStripMenuItem(Items[i].ToString()) { Checked = i == SelectedIndex, Tag = i };
-                item.Click += OptionSelected;
-                popup.Items.Add(item);
+                for (int i = 0; i < Items.Count; i++)
+                {
+                    var item = new ToolStripMenuItem(Items[i].ToString()) { Checked = i == SelectedIndex, Tag = i };
+                    item.Click += OptionSelected;
+                    popup.Items.Add(item);
+                }
+                NocturneMenuRenderer.StyleDropDown(popup, Math.Max(80, Width - 12));
+                foreach (ToolStripItem item in popup.Items) item.Size = new Size(item.Width, 34);
+                popup.MinimumSize = new Size(Width, 0);
+                popup.MaximumSize = new Size(Width, Items.Count > 6 ? 6 * 34 + 12 : 0);
             }
-            NocturneMenuRenderer.StyleDropDown(popup, Math.Max(80, Width - 12));
-            foreach (ToolStripItem item in popup.Items) item.Size = new Size(item.Width, 34);
-            popup.MinimumSize = new Size(Width, 0);
-            popup.MaximumSize = new Size(Width, Items.Count > 6 ? 6 * 34 + 12 : 0);
+            finally
+            {
+                popup.ResumeLayout(false);
+            }
             optionsMenu = popup;
             popup.Closing += delegate(object sender, ToolStripDropDownClosingEventArgs e)
             {
