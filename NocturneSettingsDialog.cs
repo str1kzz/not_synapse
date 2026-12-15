@@ -233,14 +233,6 @@ namespace BarracudaOverlay
         private bool ready;
         internal Func<Point> GetOverlayLocation { private get; set; }
 
-        public SettingsDialog(OverlaySettings current, Point currentLocation, string shortcutWarning,
-            Func<OverlaySettings, string> apply, Action beginMove = null)
-            : this(current, currentLocation, shortcutWarning, apply, beginMove, null) { }
-
-        internal SettingsDialog(OverlaySettings current, Point currentLocation, string shortcutWarning,
-            Func<OverlaySettings, string> apply, Action beginMove, AppUpdates updates)
-            : this(current, currentLocation, shortcutWarning, apply, beginMove, updates, null) { }
-
         internal SettingsDialog(OverlaySettings current, Point currentLocation, string shortcutWarning,
             Func<OverlaySettings, string> apply, Action beginMove, AppUpdates updates, LightingControl lighting)
             : this(current, currentLocation, shortcutWarning, apply, beginMove, updates, lighting,
