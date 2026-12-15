@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Библиотека при любой ширине · Nocturne</title>
+<style>
+  :root { color-scheme: dark; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; color: #eef1f4; background: #101419; --line: #36414b; --muted: #aab6c2; --accent: #b4ed82; }
+  * { box-sizing: border-box }
+  [hidden] { display: none !important }
+  body { margin: 0; padding: clamp(12px, 3vw, 36px) }
+  main { max-width: 1540px; margin: auto }
+  h1, h2, p { margin: 0 }
+  h1 { font-size: clamp(23px, 4vw, 34px); line-height: 1.15 }
+  h2 { font-size: 15px }
+  p, output, small { color: var(--muted) }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 17px 0 11px }
+  .variants, .buttons, .footer { display: flex; flex-wrap: wrap; align-items: center; gap: 7px }
+  label.width { flex: 1 1 260px; display: flex; align-items: center; gap: 8px }
+  label.width input { flex: 1; min-width: 50px; max-width: 340px }
+  input { accent-color: var(--accent) }
+  select, button, input { font: inherit }
+  button, select { background: #252e37; color: inherit; border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px }
+  button, select { cursor: pointer }
+  button:disabled { opacity: .46; cursor: default }
+  button[aria-pressed=true] { border-color: #9cce73; background: #304327 }
+  :focus-visible { outline: 2px solid #dafeaf; outline-offset: 3px }
+  .note { min-height: 2.2em; margin-bottom: 12px }
+  #window { container-type: inline-size; max-width: 100%; margin: auto; overflow: hidden; background: #181e25; border: 1px solid var(--line); border-radius: 12px }
+  .caption, .footer { padding: 12px 16px; background: #212830 }
+  .caption { display: flex; justify-content: space-between; gap: 8px }
+  .workspace { display: grid; grid-template-columns: clamp(84px, 22cqw, 152px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); max-height: 72vh }
+  .sidebar { background: #141a20; padding: 15px clamp(4px, 1.1cqw, 10px); color: var(--muted); box-shadow: inset -1px 0 #ffffff09; overflow-y: auto }
+  .sidebar span { display: block; padding: 9px clamp(4px, 1.05cqw, 9px); overflow-wrap: anywhere }
+  .sidebar .current { background: #283923; color: #dbf5bf; border-radius: 7px }
+  .page { padding: clamp(10px, 2cqw, 26px); min-width: 0; overflow-y: auto }
+  .heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 12px }
+  .heading h2 { font-size: 21px }
+  .page-grid { display: grid; align-items: start; gap: 11px }
+  .card { min-width: 0; background: #212830; border: 1px solid var(--line); border-radius: 10px; padding: clamp(10px, 1.25cqw, 17px) }
+  .rings { background: radial-gradient(ellipse at 50% 30%, #2a3840, #161d24 84%); grid-area: rings }
+  .profile { grid-area: profile }
+  .layers { grid-area: layers }
+  .level { grid-area: level }
+  .options { grid-area: options }
+  .page-grid { grid-template-areas: "profile" "rings" "level" "layers" "options" }
+  .rings-body { display: grid; gap: 11px; align-items: center; margin-top: 6px }
+  svg { display: block; width: 100%; height: auto; max-width: 590px; max-height: 335px; margin: auto }
+  .arc { fill: none; stroke-width: 10; stroke-linecap: round }
+  .hit { fill: none; stroke: transparent; stroke-width: 24; cursor: pointer }
+  .outline { fill: none; stroke: #e4fbcf; stroke-width: 2; stroke-dasharray: 4 3; visibility: hidden }
+  [data-selected] .outline { visibility: visible }
+  .zone-buttons { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin: 6px 0 }
+  .zone-buttons button { padding: 7px 0 }
+  .tools { margin-top: 8px }
+  .tools input { width: 31px; height: 33px; padding: 2px; vertical-align: middle; cursor: pointer }
+  .tools label { display: inline-flex; gap: 6px; align-items: center }
+  .field { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 9px }
+  .field select, .field input[type=range] { flex: 1 1 120px; min-width: 0; max-width: 390px }
+  .layer { width: 100%; margin-top: 8px; text-align: left; display: flex; justify-content: space-between; gap: 8px }
+  .footer { border-top: 1px solid var(--line); justify-content: space-between }
+  .footer output { min-height: 1.45em }
+  .primary { color: #1b2b13; background: var(--accent); border-color: var(--accent); font-weight: 650 }
+  @container (max-width: 615px) {
+    .sidebar { font-size: 13px }
+    .sidebar span { padding-block: 7px }
+  }
+  .scene-actions { margin-top: 10px }
+  .scene-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px }
+  .scene-list h3 { grid-column: 1 / -1; margin: 8px 0 2px; font-size: 13px; font-weight: 500; color: var(--muted) }
+  .scene-list button { text-align: left; min-width: 0; overflow-wrap: anywhere; padding: 6px 8px }
+  .scene-list button::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--sample); margin-right: 6px }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px }
+  .quick-options .field span { min-width: 83px }
+  .quick-options { margin-top: 10px }
+  .quick-options input[type=color] { width: 40px; height: 30px }
+  .quick-options input[type=range] { max-width: 200px }
+  .options section + section { margin-top: 14px; padding-top: 11px; border-top: 1px solid var(--line) }
+  .options .field { font-size: 13px }
+  .rings-body { grid-template-columns: 1fr }
+  @container (min-width: 610px) {
+    [data-variant=strip] .scene-list { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+  }
+  @container (min-width: 635px) {
+    [data-variant=studio] .page-grid { grid-template-columns: minmax(150px, .7fr) minmax(0, 1.65fr); grid-template-areas: "profile rings" "profile level" "profile layers" "profile options" }
+    [data-variant=studio] .scene-list { grid-template-columns: 1fr }
+  }
+  @container (min-width: 780px) {
+    [data-variant=strip] .page-grid { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); grid-template-areas: "profile profile" "rings layers" "level options" }
+  }
+  @container (min-width: 1060px) {
+    [data-variant] .page-grid { grid-template-columns: minmax(178px, .7fr) minmax(280px, 1.6fr) minmax(230px, .85fr); grid-template-areas: "profile rings layers" "profile level options" }
+    [data-variant] .scene-list { grid-template-columns: 1fr }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Библиотека при любой ширине</h1>
+  <div class="toolbar">
+    <div class="variants" role="group" aria-label="Варианты раскладки">
+      <button type="button" id="studio" aria-pressed="true">Библиотека слева</button>
+      <button type="button" id="strip" aria-pressed="false">Библиотека сверху</button>
+    </div>
+    <label class="width">Ширина окна <input id="width" type="range" min="480" max="1540" value="880"> <output id="size"></output></label>
+  </div>
+  <p class="note" id="note">Меню разделов всегда слева. Когда места мало, библиотека идёт первой внутри вкладки.</p>
+  <section id="window" data-variant="studio" aria-label="Окно настроек">
+    <header class="caption"><strong>Настройки</strong><small>Peripheral Battery Overlay</small></header>
+    <div class="workspace">
+      <aside class="sidebar" aria-label="Разделы настроек"><span>Оверлей</span><span>Трей</span><span>Анимации</span><span>Горячие клавиши</span><span class="current">Подсветка</span><span>Обновления</span></aside>
+      <div class="page">
+        <div class="heading"><h2>Подсветка</h2><small>Barracuda X Chroma</small></div>
+        <div class="page-grid">
+          <section class="card profile">
+            <h2>Библиотека</h2>
+            <div class="scene-list" id="scene-list" role="group" aria-label="Эффекты и профили"></div>
+          </section>
+          <section class="card rings">
+            <div class="card-head"><h2 id="scene-title">Предпросмотр</h2><button id="pause" type="button" aria-pressed="false">Пауза</button></div>
+            <div class="rings-body">
+              <svg id="rings" viewBox="0 0 460 245" aria-hidden="true">
+                <path d="M104 85 C125 11 335 11 356 85" fill="none" stroke="#455461" stroke-width="14"/>
+                <g id="left" transform="translate(128 132) rotate(-12)"></g>
+                <g id="right" transform="translate(332 132) rotate(12) scale(-1 1)"></g>
+              </svg>
+              <div>
+                <output id="count" aria-live="polite"></output>
+                <div id="zones" class="zone-buttons" role="group" aria-label="Зоны"></div>
+                <div class="buttons"><button id="all" type="button">Выбрать все</button><button id="clear" type="button">Снять выбор</button></div>
+                <div class="tools buttons">
+                  <label><input id="color" type="color" value="#b6a1ff"> Цвет</label>
+                  <button id="off" type="button">Погасить выбранные</button>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="card level">
+            <div class="card-head"><h2>Подсветка колец</h2><input id="power" type="checkbox" checked aria-label="Подсветка колец"></div>
+            <label class="field">Яркость <input id="brightness" type="range" min="1" max="100" value="80" aria-label="Яркость"> <output id="level">80%</output></label>
+          </section>
+          <section class="card layers">
+            <h2 id="inspector-title">Слои профиля</h2>
+            <div id="quick-panel">
+              <div class="scene-actions buttons">
+                <button id="copy" type="button">Создать профиль из эффекта</button>
+                <small id="source-hint"></small>
+              </div>
+              <div id="quick-options" class="quick-options"></div>
+            </div>
+            <div id="layer-editor">
+            <div role="group" aria-label="Слои">
+              <button class="layer" type="button" aria-pressed="true">Верхний слой <small>Зоны 1, 3, 5</small></button>
+              <button class="layer" type="button" aria-pressed="false">Фоновый слой <small>6 зон</small></button>
+            </div>
+            <label class="field">Эффект слоя <select id="effect"></select></label>
+            </div>
+          </section>
+          <section class="card options">
+            <section>
+              <h2>Автоотключение колец</h2>
+              <label class="field">При выключении экрана <input id="screen-off" type="checkbox" checked></label>
+              <label class="field">Бездействие <select id="idle"><option>Выкл.</option><option>5 мин</option><option>15 мин</option><option>30 мин</option><option>60 мин</option></select></label>
+            </section>
+            <section>
+              <h2>Управление и синхронизация</h2>
+              <label class="field">Контроллер <select id="owner"><option>Оверлей</option><option>Windows Dynamic Lighting</option><option>Razer Chroma</option></select></label>
+            </section>
+          </section>
+        </div>
+      </div>
+    </div>
+    <footer class="footer"><output id="status" aria-live="polite"></output><button type="button" class="primary" id="save">Сохранить</button></footer>
+  </section>
+</main>
+<script>
+  const id = name => document.getElementById(name);
+  const win = id('window');
+  const uniform = color => Array(6).fill(color);
+  const effectNames = ['Дыхание', 'Постоянный', 'Спектр', 'Колесо', 'Огонь', 'Звёзды', 'Аудиометр', 'Цвет экрана', 'Волна'];
+  effectNames.forEach((name, index) => id('effect').add(new Option(name, index)));
+  const items = [
+    { name: 'Постоянный цвет', quick: true, colors: uniform('#98CDFF'), effects: [1] },
+    { name: 'Дыхание', quick: true, colors: uniform('#B6A1FF'), effects: [0] },
+    { name: 'Спектр', quick: true, colors: ['#CBA2FF', '#84B4FF', '#72DBED', '#9AE289', '#F6BE79', '#F69ABD'], effects: [2] },
+    { name: 'Колесо', quick: true, colors: ['#82A9FF', '#72DBED', '#A9DF82', '#F1CD78', '#F68F9C', '#CBA2FF'], effects: [3] },
+    { name: 'Огонь', quick: true, colors: ['#F4A35F', '#F2C579', '#E77746', '#F9AC59', '#ED8D48', '#E56A44'], effects: [4] },
+    { name: 'Звёзды', quick: true, colors: ['#D1D8FF', '#494B75', '#EFEBFF', '#494B75', '#A6A7EF', '#494B75'], effects: [5] },
+    { name: 'Аудиометр', quick: true, colors: ['#80E0BD', '#80E0BD', '#80E0BD', '#405E5A', '#405E5A', '#405E5A'], effects: [6] },
+    { name: 'Цвет экрана', quick: true, colors: uniform('#83B4E5'), effects: [7] },
+    { name: 'Полярное сияние', colors: ['#B6A1FF', '#82A9FF', '#B6A1FF', '#82A9FF', '#B6A1FF', '#82A9FF'], effects: [0, 1] },
+    { name: 'Тёплый вечер', colors: uniform('#FFAC78'), effects: [1] }
+  ];
+  let source = items.findIndex(item => item.name === 'Аудиометр');
+  let colors = [...items[source].colors], selected = new Set(), dirty = false;
+  const segments = [[], []], buttons = [], layerButtons = [...document.querySelectorAll('.layer')];
+  let layer = 0;
+  let effects = [...items[source].effects];
+  const drafts = new Map();
+
+  function refreshSources() {
+    id('scene-list').replaceChildren();
+    for (const [quick, title] of [[true, 'Быстрые эффекты'], [false, 'Профили Chroma']]) {
+      const heading = document.createElement('h3');
+      heading.textContent = title;
+      id('scene-list').append(heading);
+      items.forEach((item, index) => {
+        if (Boolean(item.quick) !== quick) return;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = item.name;
+        button.setAttribute('aria-pressed', String(index === source));
+        button.style.setProperty('--sample', item.colors[0]);
+        button.dataset.scene = index;
+        button.onclick = () => { selectSource(index); id('scene-list').querySelector('[data-scene="' + index + '"]').focus(); };
+        id('scene-list').append(button);
+      });
+    }
+  }
+
+  function selectSource(index) {
+    if (source !== index) {
+      drafts.set(source, { colors: [...colors], effects: [...effects], selected: new Set(selected), layer });
+      source = index;
+      const item = items[index];
+      const draft = drafts.get(index);
+      colors = [...(draft ? draft.colors : item.colors)];
+      effects = [...(draft ? draft.effects : item.effects)];
+      layer = draft ? draft.layer : 0;
+      selected = draft ? new Set(draft.selected) : new Set();
+      dirty = true;
+    }
+    refreshSources();
+    buildQuickOptions();
+    render();
+  }
+
+  const quickParams = [
+    [['Цвет', 'color', '#98cdff']],
+    [['Цвета', 'select', ['Один цвет', 'Два цвета', 'Случайные']], ['Цвет', 'color', '#b6a1ff']],
+    [],
+    [['Направление', 'select', ['По часовой', 'Против часовой']]],
+    [],
+    [['Цвета', 'select', ['Один цвет', 'Два цвета', 'Случайные']], ['Цвет', 'color', '#d1d8ff'], ['Длительность', 'select', ['Короткая', 'Средняя', 'Длинная']]],
+    [['Усиление цвета', 'range', '100']],
+    [['Область экрана', 'select', ['Слева вверху', 'Сверху', 'Справа вверху', 'Слева', 'Центр', 'Справа', 'Слева внизу', 'Снизу', 'Справа внизу']]]
+  ];
+  const quickValues = new Map();
+  let previewTime = 0;
+
+  function buildQuickOptions() {
+    const panel = id('quick-options');
+    panel.replaceChildren();
+    if (!items[source].quick) return;
+    for (const [label, kind, initial] of quickParams[source]) {
+      const row = document.createElement('label');
+      row.className = 'field';
+      const text = document.createElement('span');
+      text.textContent = label;
+      const control = document.createElement(kind === 'select' ? 'select' : 'input');
+      const key = source + ':' + label;
+      if (kind === 'select') initial.forEach((value, index) => control.add(new Option(value, index)));
+      else control.type = kind;
+      control.value = quickValues.get(key) ?? (kind === 'select' ? '0' : initial);
+      row.append(text, control);
+      const output = document.createElement('output');
+      if (kind === 'range') {
+        output.value = control.value + '%';
+        row.append(output);
+      }
+      control.oninput = () => {
+        quickValues.set(key, control.value);
+        if (kind === 'range') output.value = control.value + '%';
+        if (kind === 'color') colors = uniform(control.value);
+        dirty = true;
+        render();
+      };
+      panel.append(row);
+    }
+  }
+
+  for (const name of ['power', 'screen-off', 'idle', 'owner']) {
+    id(name).onchange = () => { dirty = true; render(); };
+  }
+
+  id('pause').onclick = () => {
+    const paused = id('pause').getAttribute('aria-pressed') !== 'true';
+    id('pause').setAttribute('aria-pressed', String(paused));
+    id('pause').textContent = paused ? 'Продолжить' : 'Пауза';
+  };
+
+  function drawPreview() {
+    const brightness = id('power').checked ? Number(id('brightness').value) : 0;
+    const meter = items[source].quick && items[source].name === 'Аудиометр';
+    const gain = Number(quickValues.get(source + ':Усиление цвета') ?? 100) / 100;
+    const lit = Math.round((3.5 + 2.5 * Math.sin(previewTime)) * gain);
+    const meterColors = ['#3366ff', '#4257ff', '#6753ff', '#9d4afa', '#ca40f1', '#ec43e4'];
+    colors.forEach((color, zone) => {
+      if (meter) color = zone < lit ? meterColors[zone] : '#000000';
+      for (const cup of segments) {
+        cup[zone].line.setAttribute('stroke', color === '#000000' || brightness === 0 ? '#3d4954' : color);
+        cup[zone].line.setAttribute('opacity', color === '#000000' ? 1 : .16 + brightness * .0084);
+      }
+    });
+  }
+
+  function resize() {
+    win.style.width = id('width').value + 'px';
+    id('size').textContent = Math.round(win.getBoundingClientRect().width) + ' пкс';
+  }
+
+  id('width').oninput = resize;
+  new ResizeObserver(resize).observe(win);
+  for (const variant of ['studio', 'strip']) {
+    id(variant).onclick = () => {
+      win.dataset.variant = variant;
+      id('studio').setAttribute('aria-pressed', String(variant === 'studio'));
+      id('strip').setAttribute('aria-pressed', String(variant === 'strip'));
+      id('note').textContent = variant === 'studio'
+        ? 'Меню разделов всегда слева. Когда места мало, библиотека идёт первой внутри вкладки.'
+        : 'Меню разделов всегда слева. При сужении окна библиотека располагается над кольцами.';
+    };
+  }
+
+  function svg(parent, name, attributes) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    parent.append(node);
+    return node;
+  }
+
+  function arc(start, end, x, y) {
+    const point = angle => [Math.cos(angle * Math.PI / 180) * x, Math.sin(angle * Math.PI / 180) * y].join(' ');
+    return 'M ' + point(start) + ' A ' + x + ' ' + y + ' 0 0 1 ' + point(end);
+  }
+
+  ['left', 'right'].forEach((name, cup) => {
+    const group = id(name);
+    svg(group, 'ellipse', { rx: 74, ry: 96, fill: '#242e38', stroke: '#465563' });
+    svg(group, 'ellipse', { rx: 40, ry: 56, fill: '#191f28', stroke: '#34404e' });
+    colors.forEach((_, zone) => {
+      const start = zone * 60 - 85, end = start + 50;
+      const segment = svg(group, 'g', {});
+      const path = arc(start, end, 58, 77);
+      const line = svg(segment, 'path', { d: path, class: 'arc' });
+      svg(segment, 'path', { d: arc(start, end, 68, 87), class: 'outline' });
+      svg(segment, 'path', { d: path, class: 'hit' }).onclick = () => toggle(zone);
+      segments[cup].push({ segment, line });
+    });
+  });
+  colors.forEach((_, zone) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = zone + 1;
+    button.setAttribute('aria-label', 'Зона ' + (zone + 1));
+    button.onclick = () => toggle(zone);
+    id('zones').append(button);
+    buttons.push(button);
+  });
+
+  function toggle(zone) {
+    if (items[source].quick) return;
+    if (selected.has(zone)) selected.delete(zone);
+    else selected.add(zone);
+    render();
+  }
+
+  function paint(value) {
+    for (const zone of selected) colors[zone] = value;
+    dirty = true;
+    render();
+  }
+
+  function render(note = '') {
+    const item = items[source];
+    const quick = Boolean(item.quick);
+    id('scene-title').textContent = quick ? 'Предпросмотр' : 'Цвет по сегментам';
+    id('inspector-title').textContent = quick ? item.name : item.name + ' · слои';
+    id('count').textContent = quick ? 'Эффект на всех зонах' : 'Выбрано ' + selected.size + ' из 6 зон';
+    id('copy').hidden = !quick;
+    id('source-hint').textContent = quick ? 'Профиль добавляет редактирование зон и слоёв.' : '';
+    id('layer-editor').hidden = quick;
+    id('quick-panel').hidden = !quick;
+    id('effect').selectedIndex = effects[layer];
+    layerButtons.forEach((button, index) => {
+      button.hidden = index >= effects.length;
+      button.setAttribute('aria-pressed', String(index === layer));
+    });
+    const brightness = id('power').checked ? Number(id('brightness').value) : 0;
+    id('level').value = brightness + '%';
+    colors.forEach((_, zone) => {
+      for (const cup of segments) {
+        cup[zone].segment.toggleAttribute('data-selected', !quick && selected.has(zone));
+      }
+      buttons[zone].hidden = quick;
+      buttons[zone].setAttribute('aria-pressed', String(selected.has(zone)));
+    });
+    for (const control of [id('all'), id('clear'), id('off'), id('color').parentElement]) control.hidden = quick;
+    id('zones').hidden = quick;
+    id('all').disabled = selected.size === 6;
+    id('clear').disabled = id('color').disabled = id('off').disabled = !selected.size;
+    id('save').disabled = !dirty;
+    id('status').textContent = note || (dirty ? 'Есть несохранённые изменения' : '');
+    drawPreview();
+  }
+
+  id('all').onclick = () => { selected = new Set(colors.keys()); render(); };
+  id('clear').onclick = () => { selected.clear(); render(); };
+  id('off').onclick = () => paint('#000000');
+  id('color').oninput = () => paint(id('color').value);
+  id('brightness').oninput = () => { dirty = true; render(); };
+
+  id('copy').onclick = () => {
+    const item = items[source];
+    const name = item.name + ' · профиль';
+    let index = items.findIndex(other => !other.quick && other.name === name);
+    if (index < 0) {
+      index = items.length;
+      items.push({ name, colors: [...colors], effects: [...effects] });
+    }
+    selectSource(index);
+    id('zones').querySelector('button').focus();
+  };
+  layerButtons.forEach((button, index) => {
+    button.onclick = () => {
+      layer = index;
+      layerButtons.forEach((other, i) => other.setAttribute('aria-pressed', String(i === index)));
+      id('effect').selectedIndex = effects[index];
+    };
+  });
+  id('effect').onchange = () => { effects[layer] = id('effect').selectedIndex; dirty = true; render(); };
+  id('save').onclick = () => { dirty = false; render('Сохранено в макете'); };
+  resize();
+  refreshSources();
+  buildQuickOptions();
+  render();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    setInterval(() => {
+      if (id('pause').getAttribute('aria-pressed') !== 'true' && items[source].name === 'Аудиометр') {
+        previewTime += .13;
+        drawPreview();
+      }
+    }, 90);
+  }
+</script>
+</body>
+</html>

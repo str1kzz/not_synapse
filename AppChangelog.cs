@@ -29,10 +29,16 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.20.14";
+        internal const string CurrentVersion = "0.20.15";
         internal const string CurrentDate = "15.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Библиотека подсветки Barracuda",
+            new AppRelease(CurrentVersion, CurrentDate, "Библиотека подсветки в узком окне",
+                "Быстрые эффекты и профили Chroma остаются видимыми кнопками при изменении размера окна.",
+                new[] {
+                    "В окне средней ширины библиотека остаётся слева, а кольца, яркость и настройки располагаются друг под другом.",
+                    "В самом узком окне библиотека располагается над кольцами внутри вкладки. Меню разделов остаётся слева."
+                }, new string[0]),
+            new AppRelease("0.20.14", "15.12.2026", "Библиотека подсветки Barracuda",
                 "Быстрые эффекты и профили Chroma собраны в одной библиотеке. В профилях можно задавать цвет отдельных сегментов колец.",
                 new[] {
                     "В широком окне библиотека, интерактивные кольца и редактор слоёв видны одновременно. В узком окне эффекты и профили доступны из общего списка.",

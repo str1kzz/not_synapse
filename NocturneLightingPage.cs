@@ -30,10 +30,10 @@ namespace BarracudaOverlay
         private readonly Panel parameters = new Panel { BackColor = Card };
         private readonly Panel layerList = new Panel { BackColor = Card };
         private readonly FlowLayoutPanel sceneList = new FlowLayoutPanel {
-            AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Card
+            AutoScroll = true, BackColor = Card
         };
         private readonly NocturneSettingsCard layerEditor = new NocturneSettingsCard { Dark = true, BackColor = Card };
-        private readonly NocturneSettingsComboBox profile, layerEffect, owner, idle;
+        private readonly NocturneSettingsComboBox layerEffect, owner, idle;
         private readonly NocturneMuteSwitch power, screenOff;
         private readonly NocturneAudioSlider brightness;
         private readonly Label deviceStatus;
@@ -52,6 +52,7 @@ namespace BarracudaOverlay
         private readonly TextBox profileName;
         private LightingSettings draft;
         private LightingLayer[] previewLayers;
+        private string[] sceneNames = new string[0];
         private int layerIndex, selectedPaintZones;
         private bool updating, dirty, arranging;
         private double? pausedAt;
@@ -81,11 +82,7 @@ namespace BarracudaOverlay
 
             library = AddCard(24, 97, 444, 84);
             LabelAt(library, "Библиотека", new Rectangle(12, 8, 145, 24), Title);
-            profile = ComboAt(library, "Быстрые эффекты и профили Chroma", new Rectangle(12, 34, 420, FieldHeight));
-            profile.SelectedIndexChanged += delegate
-            {
-                if (!updating && profile.SelectedIndex >= 0) SelectScene(profile.SelectedIndex);
-            };
+            sceneList.AccessibleName = "Быстрые эффекты и профили Chroma";
             library.Controls.Add(sceneList);
 
             level = AddCard(287, 97, 181, 161);
@@ -133,6 +130,7 @@ namespace BarracudaOverlay
                 if (draft.Profile < 0 || updating) return;
                 sceneTitle.Text = ProfileLabel(CurrentProfile);
                 RefreshLibrary();
+                ArrangeContent();
             };
             profileNameEditor.Controls.Add(profileName);
             profiles.Controls.Add(profileNameEditor);
@@ -264,28 +262,27 @@ namespace BarracudaOverlay
                 int margin = ScaleLength(24);
                 int contentWidth = Math.Max(ScaleLength(444), scroll.Width - ScaleLength(53));
                 bool wide = contentWidth >= ScaleLength(1010);
+                bool libraryOnLeft = contentWidth >= ScaleLength(620);
                 bool advanced = draft.Profile >= 0;
-                bool largeZones = wide && advanced;
+                bool largeZones = libraryOnLeft && advanced;
                 int top = ScaleLength(97), gap = ScaleLength(12), inset = ScaleLength(12);
                 deviceName.Left = margin + contentWidth - ScaleLength(248);
                 deviceName.Width = ScaleLength(248);
                 deviceStatus.Width = contentWidth;
 
-                int libraryWidth = wide ? Math.Min(ScaleLength(260), contentWidth / 5) : contentWidth;
-                int centerWidth = wide ? Math.Min(ScaleLength(640), (contentWidth - libraryWidth - 2 * gap) * 47 / 100) : contentWidth;
-                int centerLeft = wide ? margin + libraryWidth + gap : margin;
-                int inspectorLeft = wide ? centerLeft + centerWidth + gap : margin;
+                int libraryWidth = libraryOnLeft
+                    ? Math.Max(ScaleLength(160), Math.Min(ScaleLength(260), contentWidth / 5))
+                    : contentWidth;
+                int remainingWidth = libraryOnLeft ? contentWidth - libraryWidth - gap : contentWidth;
+                int centerWidth = wide ? Math.Min(ScaleLength(640), (remainingWidth - gap) * 47 / 100) : remainingWidth;
+                int centerLeft = libraryOnLeft ? margin + libraryWidth + gap : margin;
+                int inspectorLeft = wide ? centerLeft + centerWidth + gap : centerLeft;
                 int inspectorWidth = contentWidth - (inspectorLeft - margin);
-                library.SetBounds(margin, top, libraryWidth, wide ? ScaleLength(502) : ScaleLength(84));
-                profile.Visible = !wide;
-                sceneList.Visible = wide;
-                profile.SetBounds(inset, ScaleLength(34), library.Width - 2 * inset, ScaleLength(FieldHeight));
-                sceneList.SetBounds(inset, ScaleLength(36), library.Width - 2 * inset, library.Height - ScaleLength(46));
-                if (wide) ArrangeSceneRows();
+                ArrangeLibrary(margin, top, libraryWidth, libraryOnLeft);
 
-                int displayTop = wide ? top : library.Bottom + gap;
-                int displayWidth = wide ? centerWidth : ScaleLength(254) + (contentWidth - ScaleLength(444)) * 2 / 3;
-                int displayHeight = wide ? Math.Min(ScaleLength(350), centerWidth * 3 / 5) : ScaleLength(161);
+                int displayTop = libraryOnLeft ? top : library.Bottom + gap;
+                int displayWidth = libraryOnLeft ? centerWidth : ScaleLength(254) + (contentWidth - ScaleLength(444)) * 2 / 3;
+                int displayHeight = libraryOnLeft ? Math.Min(ScaleLength(350), centerWidth * 3 / 5) : ScaleLength(161);
                 display.SetBounds(centerLeft, displayTop, displayWidth, displayHeight);
                 preview.SetBounds(inset, ScaleLength(35), display.Width - 2 * inset, displayHeight - ScaleLength(62));
                 displayHint.Top = preview.Bottom + ScaleLength(2);
@@ -294,12 +291,12 @@ namespace BarracudaOverlay
                 Control previewCard = largeZones ? (Control)zoneEditor : display;
                 if (pause.Parent != previewCard) previewCard.Controls.Add(pause);
                 pause.Left = previewCard.Width - inset - pause.Width;
-                level.SetBounds(wide ? centerLeft : display.Right + ScaleLength(9),
-                    wide ? previewCard.Bottom + gap : displayTop,
-                    wide ? centerWidth : contentWidth - displayWidth - ScaleLength(9), ScaleLength(161));
+                level.SetBounds(libraryOnLeft ? centerLeft : display.Right + ScaleLength(9),
+                    libraryOnLeft ? previewCard.Bottom + gap : displayTop,
+                    libraryOnLeft ? centerWidth : contentWidth - displayWidth - ScaleLength(9), ScaleLength(161));
                 power.Width = brightness.Width = reset.Width = level.Width - ScaleLength(24);
 
-                effectCard.SetBounds(inspectorLeft, wide ? top : display.Bottom + gap, inspectorWidth, effectCard.Height);
+                effectCard.SetBounds(inspectorLeft, wide ? top : level.Bottom + gap, inspectorWidth, effectCard.Height);
                 automatic.Left = integration.Left = inspectorLeft;
                 automatic.Width = integration.Width = inspectorWidth;
                 int inner = inspectorWidth - 2 * inset;
@@ -472,55 +469,62 @@ namespace BarracudaOverlay
         private void RefreshLibrary()
         {
             var names = LightingPatterns.Names.Take(QuickEffectCount).Concat(draft.Profiles.Select(ProfileLabel)).ToArray();
-            var entries = names.Select((name, index) => (index < QuickEffectCount ? "Эффект · " : "Профиль · ") + name).ToArray();
-            bool wasUpdating = updating;
-            updating = true;
-            try
+            if (!names.SequenceEqual(sceneNames))
             {
-                if (!entries.SequenceEqual(profile.Items.Cast<string>()))
+                sceneNames = names;
+                sceneList.SuspendLayout();
+                try
                 {
-                    Fill(profile, entries, SelectedScene);
-                    sceneList.SuspendLayout();
-                    try
+                    foreach (Control old in sceneList.Controls.Cast<Control>().ToArray()) old.Dispose();
+                    AddSceneHeading("Быстрые эффекты");
+                    for (int i = 0; i < names.Length; i++)
                     {
-                        foreach (Control old in sceneList.Controls.Cast<Control>().ToArray()) old.Dispose();
-                        AddSceneHeading("Быстрые эффекты");
-                        for (int i = 0; i < names.Length; i++)
-                        {
-                            int index = i;
-                            if (index == QuickEffectCount) AddSceneHeading("Профили Chroma");
-                            var button = ButtonAt(sceneList, names[i], Rectangle.Empty, () => SelectScene(index));
-                            button.Height = ScaleLength(30);
-                            button.Tag = index;
-                            button.Margin = new Padding(0, 0, 0, ScaleLength(4));
-                        }
-                        ArrangeSceneRows();
+                        int index = i;
+                        if (index == QuickEffectCount) AddSceneHeading("Профили Chroma");
+                        var button = ButtonAt(sceneList, names[i], Rectangle.Empty, () => SelectScene(index));
+                        button.Tag = index;
                     }
-                    finally { sceneList.ResumeLayout(true); }
                 }
-                profile.SelectedIndex = SelectedScene;
-                foreach (var button in sceneList.Controls.OfType<NocturneDialogButton>())
-                {
-                    bool selected = (int)button.Tag == SelectedScene;
-                    Pressed(button, selected);
-                    button.AccessibleDescription = selected ? "Текущий эффект или профиль" : "";
-                }
+                finally { sceneList.ResumeLayout(true); }
             }
-            finally { updating = wasUpdating; }
+            foreach (var button in sceneList.Controls.OfType<NocturneDialogButton>())
+            {
+                bool selected = (int)button.Tag == SelectedScene;
+                Pressed(button, selected);
+                button.AccessibleDescription = selected ? "Текущий эффект или профиль" : "";
+            }
         }
 
         private void AddSceneHeading(string text)
         {
-            var heading = LabelAt(sceneList, text, new Rectangle(0, 0, 120, ScaleLength(22)), Body, true);
-            heading.Margin = new Padding(0, 0, 0, ScaleLength(3));
+            LabelAt(sceneList, text, Rectangle.Empty, Body, true);
         }
 
-        private void ArrangeSceneRows()
+        private void ArrangeLibrary(int left, int top, int width, bool onLeft)
         {
-            int height = sceneList.Controls.Cast<Control>().Sum(item => item.Height + item.Margin.Vertical);
-            int scrollbar = height > sceneList.ClientSize.Height ? SystemInformation.VerticalScrollBarWidth : 0;
-            int width = Math.Max(1, sceneList.Width - scrollbar);
-            foreach (Control item in sceneList.Controls) item.Width = width;
+            int inset = ScaleLength(12), heading = ScaleLength(36), gap = ScaleLength(4);
+            int buttonHeight = ScaleLength(30), headingHeight = ScaleLength(22);
+            int listWidth = width - 2 * inset;
+            int columns = onLeft ? 1 : Math.Max(2, listWidth / ScaleLength(126));
+            int profiles = draft.Profiles.Length;
+            int rows = (QuickEffectCount + columns - 1) / columns + (profiles + columns - 1) / columns;
+            int contentHeight = rows * (buttonHeight + gap) + (profiles > 0 ? 2 : 1) * (headingHeight + gap);
+            int listHeight = Math.Min(ScaleLength(onLeft ? 456 : 230), contentHeight);
+            int usableWidth = listWidth - (contentHeight > listHeight ? SystemInformation.VerticalScrollBarWidth : 0);
+            int buttonWidth = usableWidth / columns - (columns == 1 ? 0 : gap);
+            library.SetBounds(left, top, width, heading + listHeight + inset);
+            sceneList.SuspendLayout();
+            try
+            {
+                sceneList.SetBounds(inset, heading, listWidth, listHeight);
+                foreach (Control item in sceneList.Controls)
+                {
+                    bool isButton = item is NocturneDialogButton;
+                    item.Size = new Size(isButton ? buttonWidth : usableWidth, isButton ? buttonHeight : headingHeight);
+                    item.Margin = new Padding(0, 0, isButton && columns > 1 ? gap : 0, gap);
+                }
+            }
+            finally { sceneList.ResumeLayout(true); }
         }
 
         private void RemoveProfile()
