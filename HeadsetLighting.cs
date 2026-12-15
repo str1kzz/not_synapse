@@ -76,6 +76,52 @@ namespace BarracudaOverlay
             return HidD_SetFeature(handle, report, report.Length);
         }
 
+        internal static bool SupportsVendorFrames(string path, SafeFileHandle handle)
+        {
+            Battery.HidAttributes attributes;
+            if (path.IndexOf("&mi_03&col04#", StringComparison.OrdinalIgnoreCase) < 0 ||
+                !Battery.ReadAttributes(handle, out attributes) ||
+                attributes.VendorId != VendorId || attributes.ProductId != ProductId ||
+                attributes.VersionNumber != 0x0100)
+                return false;
+
+            Battery.HidCaps caps = Battery.ReadCaps(handle);
+            return caps.UsagePage == 0xff14 && caps.Usage == 1 &&
+                caps.InputLength == 64 && caps.OutputLength == 64;
+        }
+
+        internal static bool SetVendorFrame(SafeFileHandle handle, int[] colors, int brightness)
+        {
+            if (colors.Length != LampCount || Battery.SynapseRunning()) return false;
+            // Captured Chroma Studio output report. The six RGB triplets start at byte 15.
+            var report = new byte[64];
+            report[0] = 0x02;
+            report[2] = 0x60;
+            report[6] = 0x18;
+            report[7] = 0x0f;
+            report[8] = 0x03;
+            report[9] = 0x80;
+            report[14] = LampCount - 1;
+            for (int zone = 0; zone < LampCount; zone++)
+            {
+                int color = colors[zone];
+                int offset = 15 + zone * 3;
+                report[offset] = ScaleChannel((byte)(color >> 16), brightness);
+                report[offset + 1] = ScaleChannel((byte)(color >> 8), brightness);
+                report[offset + 2] = ScaleChannel((byte)color, brightness);
+            }
+            return HidD_SetOutputReport(handle, report, report.Length);
+        }
+
+        private static byte ScaleChannel(byte channel, int brightness)
+        {
+            return (byte)((channel * brightness + 50) / 100);
+        }
+
+        [DllImport("hid.dll")]
+        [return: MarshalAs(UnmanagedType.U1)]
+        private static extern bool HidD_SetOutputReport(SafeFileHandle handle, byte[] report, int length);
+
         private static bool IsHeadsetLampArray(SafeFileHandle handle)
         {
             Battery.HidAttributes attributes;
