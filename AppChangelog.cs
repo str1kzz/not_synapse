@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -29,10 +30,17 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.20.17";
-        internal const string CurrentDate = "15.12.2026";
+        internal const string CurrentVersion = "0.20.18";
+        internal const string CurrentDate = "16.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Очистка кода настроек и документации",
+            new AppRelease(CurrentVersion, CurrentDate, "Улучшена история изменений",
+                "Выровнены элементы экрана, исправлены категории записей, диапазон дат и пустые состояния.",
+                new string[0], new[] {
+                    "Кнопки и метка текущей версии получили аккуратное выравнивание.",
+                    "В ленте истории убраны пустые промежутки, а фильтры показывают только подходящие записи.",
+                    "Число версий, даты и легенда теперь соответствуют содержимому истории."
+                }),
+            new AppRelease("0.20.17", "15.12.2026", "Очистка кода настроек и документации",
                 "Удалены неиспользуемые перегрузки конструктора окна настроек и исправлены ссылки в README.",
                 new string[0], new string[0]),
             new AppRelease("0.20.16", "15.12.2026", "Адаптивные настройки Nocturne",
@@ -66,9 +74,9 @@ namespace BarracudaOverlay
                 }),
             new AppRelease("0.20.12", "15.12.2026", "Подсветка Barracuda без Chroma",
                 "Режим «Оверлей» отправляет цвета напрямую на USB-приёмник Barracuda X Chroma.",
-                new string[0], new[] {
-                    "Исправлено управление шестью зонами подсветки на приёмнике 1532:0574 ревизии 0100 при закрытом ПО Razer."
-                }),
+                new[] {
+                    "Прямое управление шестью зонами подсветки Barracuda X Chroma при закрытом ПО Razer."
+                }, new string[0]),
             new AppRelease("0.20.11", "14.12.2026", "Оформление зарядки в трее",
                 "В разделе «Трей» доступны старое оформление и две новые анимации зарядки.",
                 new[] {
@@ -98,9 +106,11 @@ namespace BarracudaOverlay
                 }, new string[0]),
             new AppRelease("0.20.7", "13.12.2026", "Анимация зарядки и настройки при 125%",
                 "Белая волна проходит через значки наушников и мыши целиком, а их контуры плавно светятся. При масштабе Windows 125% вкладка «Обновления» помещается в сжатом окне.",
-                new string[0], new[] {
-                    "Волна появляется под заряжающимся устройством, поднимается через значок и затухает сверху. Значок и молния меняют яркость независимо.",
-                    "Минимум окна настроек учитывает масштаб Windows. Вкладка «Обновления» подстраивает карточку, номер версии и кнопку под доступную ширину."
+                new[] {
+                    "Анимация зарядки. Белая волна проходит через значки, а контуры устройств плавно светятся."
+                }, new[] {
+                    "При масштабе Windows 125% окно настроек и вкладка «Обновления» помещаются по ширине.",
+                    "Минимальный размер окна настроек учитывает масштаб Windows."
                 }),
             new AppRelease("0.20.6", "13.12.2026", "Анимация зарядки устройств",
                 "Во время зарядки наушники и мышь мягко меняют яркость, а по их контуру проходит поток энергии. Молнии получили более свободное положение.",
@@ -111,10 +121,11 @@ namespace BarracudaOverlay
                 }, new string[0]),
             new AppRelease("0.20.5", "13.12.2026", "Адаптивные настройки и надёжные кнопки",
                 "Настройки учитывают увеличенный текст, подсветка растягивается вместе с окном, а кнопки разворачивания и восстановления срабатывают с первого клика.",
-                new string[0], new[] {
+                new[] {
                     "Карточки оверлея подстраиваются под масштаб и размер текста; при нехватке места появляется вертикальная прокрутка.",
-                    "Вкладка «Подсветка» и редактор профилей растягиваются по ширине окна.",
-                    "Кнопки окна больше не вызывают два действия одним кликом."
+                    "Вкладка «Подсветка» и редактор профилей растягиваются по ширине окна."
+                }, new[] {
+                    "Кнопки разворачивания и восстановления больше не срабатывают дважды за один клик."
                 }),
             new AppRelease("0.20.4", "13.12.2026", "Меньше нагрузки на процессор",
                 "Оверлей тратит меньше времени процессора на проверку Synapse, в том числе при активной RGB-подсветке.",
@@ -124,7 +135,9 @@ namespace BarracudaOverlay
                 }),
             new AppRelease("0.20.3", "13.12.2026", "Обновление сразу до последней версии",
                 "Приложение проверяет свежий стабильный выпуск и обновляется до него за один шаг, даже если пропущено несколько версий.",
-                new string[0], new[] {
+                new[] {
+                    "Переход напрямую на последний стабильный выпуск, даже если промежуточные версии пропущены."
+                }, new[] {
                     "Проверка обновлений обходит кэш адреса последнего выпуска на GitHub.",
                     "Перед скачиванием приложение проверяет версию ещё раз. Если она изменилась, вкладка предлагает подтвердить новый выпуск."
                 }),
@@ -359,6 +372,32 @@ namespace BarracudaOverlay
                     "Значок в трее. Скрытие, повторный показ и выход; прочерк при отсутствии данных."
                 }, new string[0])
         };
+
+        internal static string ReleaseDateRange
+        {
+            get
+            {
+                DateTime earliest = DateTime.MaxValue;
+                DateTime latest = DateTime.MinValue;
+                foreach (AppRelease release in Releases)
+                {
+                    DateTime date;
+                    if (!DateTime.TryParseExact(release.Date, "dd.MM.yyyy", CultureInfo.InvariantCulture,
+                        DateTimeStyles.None, out date))
+                        continue;
+                    if (date < earliest) earliest = date;
+                    if (date > latest) latest = date;
+                }
+
+                if (earliest == DateTime.MaxValue)
+                    return String.Empty;
+                if (earliest.Year == latest.Year && earliest.Month == latest.Month)
+                    return earliest.ToString("dd", CultureInfo.InvariantCulture) + "–" +
+                        latest.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+                return earliest.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) + "–" +
+                    latest.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+            }
+        }
     }
 
     internal enum NocturneChangelogFilter
@@ -396,10 +435,10 @@ namespace BarracudaOverlay
             Visible = false
         };
         private readonly NocturneChangelogButton versionsButton = new NocturneChangelogButton {
-            Text = "По версиям", Bounds = new Rectangle(3, 3, 94, 26), Selected = true
+            Text = "По версиям", Bounds = new Rectangle(3, 4, 98, 26), Selected = true
         };
         private readonly NocturneChangelogButton timelineButton = new NocturneChangelogButton {
-            Text = "Лента", Bounds = new Rectangle(99, 3, 94, 26)
+            Text = "Лента", Bounds = new Rectangle(101, 4, 98, 26)
         };
         private readonly NocturneChangelogButton allButton = new NocturneChangelogButton {
             Text = "Все", Bounds = new Rectangle(456, 94, 49, 28), Selected = true
@@ -537,9 +576,12 @@ namespace BarracudaOverlay
             summary.Controls.Add(MakeLabel(release.Summary, 11, 7, 452, summaryHeight - 14, BodyFont,
                 Color.FromArgb(157, 170, 159), ContentAlignment.TopLeft));
             releaseDetail.Controls.Add(summary);
-            int bottom = AddChanges(releaseDetail, release, 23, 88 + summaryHeight + 20, 476);
+            int summaryBottom = 88 + summaryHeight;
+            int changesTop = summaryBottom + 20;
+            int bottom = AddChanges(releaseDetail, release, 23, changesTop, 476);
             if (bottom < 0)
-                bottom = AddEmptyFilter(releaseDetail, 23, 112, 476);
+                bottom = filter == NocturneChangelogFilter.All ? summaryBottom :
+                    AddEmptyFilter(releaseDetail, 23, changesTop, 476, filter);
             releaseDetail.AutoScrollMinSize = new Size(0, bottom + 24);
             releaseDetail.AutoScrollPosition = Point.Empty;
         }
@@ -550,6 +592,9 @@ namespace BarracudaOverlay
             int y = 18;
             foreach (AppRelease release in AppChangelog.Releases)
             {
+                if (filter == NocturneChangelogFilter.Features && release.Features.Length == 0 ||
+                    filter == NocturneChangelogFilter.Fixes && release.Fixes.Length == 0)
+                    continue;
                 int start = y;
                 bool current = release == AppChangelog.Releases[0];
                 timeline.Controls.Add(MakeLabel("v" + release.Version, 40, y, 84, 25, HeadingFont, NocturneTheme.Ink));
@@ -559,7 +604,7 @@ namespace BarracudaOverlay
                     Color.FromArgb(110, 122, 133), ContentAlignment.MiddleRight));
                 int bottom = AddChanges(timeline, release, 40, y + 34, 600);
                 if (bottom < 0)
-                    bottom = AddEmptyFilter(timeline, 40, y + 35, 600);
+                    bottom = y + 24;
                 y = bottom + 22;
                 timeline.Controls.Add(new NocturneTimelineMarker(current) { Bounds = new Rectangle(15, start + 4, 12, 12) });
                 if (y - start > 35)
@@ -606,11 +651,15 @@ namespace BarracudaOverlay
             return y - 7;
         }
 
-        private static int AddEmptyFilter(Control parent, int x, int y, int width)
+        private static int AddEmptyFilter(Control parent, int x, int y, int width,
+            NocturneChangelogFilter filter)
         {
-            parent.Controls.Add(MakeLabel("В этой версии нет записей\nдля выбранного фильтра.",
-                x, y, width, 70, BodyFont, NocturneTheme.Muted, ContentAlignment.MiddleCenter));
-            return y + 70;
+            string message = filter == NocturneChangelogFilter.Features
+                ? "В этой версии нет новых функций."
+                : "В этой версии нет исправлений.";
+            parent.Controls.Add(MakeLabel(message, x, y, width, 36, BodyFont,
+                NocturneTheme.Muted, ContentAlignment.MiddleLeft));
+            return y + 36;
         }
 
         private static void ClearPanel(Panel panel)
@@ -665,13 +714,21 @@ namespace BarracudaOverlay
             NocturneSettingsText.DrawText(e.Graphics, "Peripheral Battery Overlay · с первой версии 0.0.1", SmallFont,
                 Rect(70, 42, 420, 21, scale), NocturneTheme.Muted,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+            string currentLabel = "v" + AppChangelog.CurrentVersion + " · текущая";
+            int titleWidth = TextRenderer.MeasureText("История изменений", TitleFont,
+                new Size(260, 32), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
+            int badgeTextWidth = TextRenderer.MeasureText(currentLabel, SmallBoldFont,
+                new Size(300, 24), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
+            float badgeX = 70 + titleWidth + 18;
+            float badgeWidth = badgeTextWidth + 16;
             using (var brush = new SolidBrush(Color.FromArgb(29, 43, 25)))
-                NocturneTheme.FillRounded(e.Graphics, brush, Box(278, 23, 100, 22, scale), 10 * scale);
+                NocturneTheme.FillRounded(e.Graphics, brush, Box(badgeX, 17, badgeWidth, 23, scale), 10 * scale);
             using (var pen = new Pen(Color.FromArgb(64, 91, 46)))
-                NocturneTheme.DrawRounded(e.Graphics, pen, Box(278, 23, 100, 22, scale), 10 * scale);
-            NocturneSettingsText.DrawText(e.Graphics, AppChangelog.CurrentVersion + " · текущая", SmallBoldFont,
-                Rect(280, 23, 96, 22, scale), Color.FromArgb(188, 233, 154),
-                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+                NocturneTheme.DrawRounded(e.Graphics, pen, Box(badgeX, 17, badgeWidth, 23, scale), 10 * scale);
+            NocturneSettingsText.DrawText(e.Graphics, currentLabel, SmallBoldFont,
+                Rect(badgeX + 5, 17, badgeWidth - 10, 23, scale), Color.FromArgb(188, 233, 154),
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
 
             using (var pen = new Pen(Line))
             {
@@ -688,19 +745,36 @@ namespace BarracudaOverlay
 
         private static void DrawFooter(Graphics graphics, float scale)
         {
-            DrawLegend(graphics, 20, 599, false, "Новая функция", scale);
-            DrawLegend(graphics, 128, 599, true, "Исправление", scale);
-            NocturneSettingsText.DrawText(graphics, AppChangelog.Releases.Length + " версий · 09–12.12.2026", SmallFont,
+            float nextLegend = DrawLegend(graphics, 20, 599, false, "Новая функция", scale);
+            DrawLegend(graphics, nextLegend + 14, 599, true, "Исправление", scale);
+            string count = FormatReleaseCount(AppChangelog.Releases.Length);
+            string dateRange = AppChangelog.ReleaseDateRange;
+            string footer = String.IsNullOrEmpty(dateRange) ? count : count + " · " + dateRange;
+            NocturneSettingsText.DrawText(graphics, footer, SmallFont,
                 Rect(450, 588, 210, 26, scale), Color.FromArgb(110, 122, 133),
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         }
 
-        private static void DrawLegend(Graphics graphics, float x, float y, bool fix, string text, float scale)
+        private static float DrawLegend(Graphics graphics, float x, float y, bool fix, string text, float scale)
         {
-            using (var brush = new SolidBrush(fix ? Color.FromArgb(242, 189, 106) : NocturneTheme.Accent))
+            Color color = fix ? Color.FromArgb(242, 189, 106) : Color.FromArgb(169, 217, 138);
+            using (var brush = new SolidBrush(color))
                 graphics.FillEllipse(brush, x * scale, y * scale, 6 * scale, 6 * scale);
-            NocturneSettingsText.DrawText(graphics, text, SmallFont, Rect(x + 11, 588, 100, 28, scale),
-                Color.FromArgb(110, 122, 133), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+            int textWidth = TextRenderer.MeasureText(text, SmallFont, new Size(240, 24),
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
+            NocturneSettingsText.DrawText(graphics, text, SmallFont,
+                Rect(x + 11, 588, textWidth + 2, 28, scale), color,
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+            return x + 13 + textWidth;
+        }
+
+        private static string FormatReleaseCount(int count)
+        {
+            int remainder100 = count % 100;
+            int remainder10 = count % 10;
+            string noun = remainder100 >= 11 && remainder100 <= 14 ? "версий" :
+                remainder10 == 1 ? "версия" : remainder10 >= 2 && remainder10 <= 4 ? "версии" : "версий";
+            return count + " " + noun;
         }
 
         protected override bool ProcessCmdKey(ref Message message, Keys keyData)
