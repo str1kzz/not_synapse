@@ -30,10 +30,17 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.22.0";
+        internal const string CurrentVersion = "0.22.1";
         internal const string CurrentDate = "29.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Профили Razer Basilisk V3 Pro",
+            new AppRelease(CurrentVersion, CurrentDate, "Настройки мыши в стиле Nocturne",
+                "Обновлены пять вкладок Basilisk V3 Pro, схема кнопок и перенос из Synapse. Профили по-прежнему сохраняются только на ПК.",
+                new string[0], new[] {
+                    "Выровнены карточки, шрифты, переключатели и списки. На вкладке «Сенсор» появились кнопки минуса и плюса рядом со значением DPI.",
+                    "На схеме мыши видны все 11 кнопок и подсветка трёх зон. Выбор на рисунке и в списке синхронизирован.",
+                    "Окно переноса показывает распознанные группы с пояснениями. Длинные значения DPI переносятся на следующую строку."
+                }),
+            new AppRelease("0.22.0", "29.12.2026", "Профили Razer Basilisk V3 Pro",
                 "В разделе «Мышь» можно редактировать три локальных профиля и переносить настройки из памяти Basilisk V3 Pro. Изменения сохраняются только на ПК.",
                 new[] {
                     "В профиле доступны ступени DPI, назначения кнопок, режимы колеса и подсветка. Питание и частота опроса общие для всех профилей.",
