@@ -29,7 +29,8 @@ $lightingSources = 'HeadsetLighting.cs', 'LightingSettings.cs', 'LightingControl
 $dischargeSource = Join-Path $PSScriptRoot 'HeadsetDischarge.cs'
 $overlaySource = Join-Path $PSScriptRoot 'Overlay.cs'
 $mouseSource = Join-Path $PSScriptRoot 'MouseCharge.cs'
-$basiliskSource = Join-Path $PSScriptRoot 'BasiliskCharge.cs'
+$basiliskSource = 'BasiliskCharge.cs', 'BasiliskProfiles.cs', 'BasiliskReader.cs', 'NocturneMousePage.cs', 'BasiliskPreview.cs' |
+    ForEach-Object { Join-Path $PSScriptRoot $_ }
 $settingsSource = Join-Path $PSScriptRoot 'OverlaySettings.cs'
 $startupSource = Join-Path $PSScriptRoot 'WindowsStartupRegistration.cs'
 $nocturneSource = Join-Path $PSScriptRoot 'NocturneMenu.cs'

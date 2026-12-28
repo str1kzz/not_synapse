@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Мышь · Razer Basilisk V3 Pro — макет Nocturne</title>
+<style>
+:root{color-scheme:dark;--bg:#181b20;--card:#1d2128;--line:#2e333c;--text:#f2f5fa;--muted:#a4b1c2;--green:#a2e954;--inset:#101419;--active:#212f1b;--wheel:#76fb51;--logo:#42eebb;--edge:#5db9ff;font:14px/1.4 "Segoe UI",system-ui,sans-serif;color:var(--text);background:#0d1014}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 25%,#20262f,transparent 76%)}
+h1,h2,h3,p{margin:0}h1{font-size:22px;letter-spacing:-.4px;font-weight:600}h2{font-size:17px;font-weight:600}h3,strong,b{font-size:14px;font-weight:600}
+button,input,select{font:inherit;color:inherit;min-width:0;accent-color:var(--green)}
+button,select{cursor:pointer}button{background:transparent;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .15s,color .15s}
+button:disabled,select:disabled,input:disabled{cursor:default;opacity:.5}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+svg{display:block;flex-shrink:0}small,.hint{color:var(--muted);font-size:13px;font-weight:400}
+a{color:var(--green)}.row,.spread,.stack,.line{display:flex;align-items:center;gap:10px}.spread{justify-content:space-between}.stack{align-items:stretch;flex-direction:column;gap:12px}.line{flex-wrap:wrap}
+.window{width:min(846px,calc(100vw - 42px));height:min(768px,calc(100dvh - 44px));border:1px solid #333943;border-radius:20px;overflow:hidden;background:var(--bg);box-shadow:0 25px 80px #0008;display:grid;grid-template-rows:73px minmax(0,1fr) 65px;position:relative}
+.window.big{width:100vw;height:100dvh;border-radius:0}
+header{background:linear-gradient(34deg,#1d2027,#252a32);padding:0 20px;display:flex;align-items:center;gap:14px;border-bottom:1px solid #30343b}
+.brand{height:36px;width:36px;background:#26371e;color:var(--green);display:grid;place-items:center;border-radius:12px}
+header b{font-size:16px;font-weight:500;display:block}
+.controls{margin-left:auto;display:flex;gap:3px}
+.controls button,.icon{width:32px;height:32px;border-radius:8px;color:var(--muted)}
+.controls button:hover,.icon:hover,.secondary:hover{background:#333943;color:white}
+.controls button:last-child:hover{background:#a93749}
+.controls [aria-pressed=true]{color:var(--green);background:#313e29}
+.layout{display:grid;grid-template-columns:199px 1fr;min-height:0}
+aside{background:#14171c;padding:22px 12px 16px;display:flex;flex-direction:column;gap:6px;overflow:auto}
+aside label{font-size:12px;font-weight:600;color:#94a1b3;padding-left:12px;letter-spacing:.3px}
+.nav{color:#b7c3d3;min-height:42px;width:100%;border-radius:11px;justify-content:flex-start;padding:0 12px;gap:12px;border:1px solid transparent;text-align:left}
+.nav svg{color:#98a3b2}.nav:hover{background:#242931}.nav.current{color:white;background:#202e19;border-color:#2e411e}.nav.current svg{color:var(--green)}
+.badge{font-size:10px;font-weight:600;background:#413625;border:1px solid #83632d;color:#ffda8b;border-radius:6px;padding:2px 6px;margin-left:auto}
+.version{margin-top:auto;justify-content:flex-start;color:#99a9bb;font-size:12px;padding:14px 10px 4px;gap:12px}.version:hover,.ghost:hover{color:white}
+main{min-width:0;overflow-y:auto;scrollbar-gutter:stable;scrollbar-color:#636c77 transparent;scrollbar-width:thin;padding:19px 22px 26px 24px;container-type:inline-size}
+.content{max-width:870px;margin:auto}
+.title{margin:0 2px 15px}
+.ghost{color:#c6d1de;font-size:13px;gap:7px}.ghost svg{color:var(--green)}
+.hero{border:1px solid #303740;position:relative;border-radius:13px;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse 42% 125% at 79% 38%,#263135 0,#171e23 52%,transparent 100%),linear-gradient(110deg,#1c2229,#101418);padding:17px 18px;display:flex;flex-direction:column;align-items:flex-start;gap:9px}
+.hero h2{font-size:18px;letter-spacing:-.25px}
+.art{position:absolute;height:100%;width:46%;right:1%;top:0;z-index:-1;pointer-events:none}
+.device{color:#c1cedc;gap:13px;font-size:13px}
+.dot{width:7px;height:7px;background:var(--green);border-radius:50%;display:inline-block;flex:none}
+.connection{gap:6px}.connection:hover{color:#fff}.device .row{gap:6px}.device .row svg{color:var(--green)}
+.sep{width:1px;height:14px;background:#414751}
+select,.field{background:var(--inset);border:1px solid #353d47;border-radius:8px;padding:7px 10px}
+select{appearance:none;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23acb7c4' stroke-width='1.5'/%3E%3C/svg%3E");background-position:right 10px center;background-repeat:no-repeat}
+select:hover,.field:hover{border-color:#59616b}
+.hero select{padding-block:6px;padding-left:33px;width:211px;background-color:#12171c}
+.profile{position:relative;margin-top:3px}.profile svg{position:absolute;left:10px;top:9px;color:#aab8ca;pointer-events:none}
+.tabs{display:flex;gap:clamp(12px,4.7cqw,33px);border-bottom:1px solid var(--line);margin:7px 0 15px;padding:0 2px;overflow:auto;scrollbar-width:thin}
+.tabs button{color:var(--muted);height:44px;position:relative;flex:none;font-weight:500}
+.tabs button:hover{color:white}.tabs .selected{color:var(--green)}.tabs .selected:after{content:"";position:absolute;bottom:0;left:0;right:0;height:3px;border-radius:3px;background:var(--green)}
+.panel{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:16px;display:grid;gap:13px;min-width:0}
+.panel>*,.spread>*{min-width:0}
+.buttons{background:#101419;border:1px solid #2e343b;padding:3px;border-radius:10px;display:flex;gap:3px;flex-wrap:wrap}
+.buttons button{flex:1;padding:7px 5px;color:#b8c5d5;border-radius:7px;white-space:nowrap;min-width:max-content}
+.buttons button:hover,.steps button:hover,.item:hover{background:#292f37}
+.buttons button.on{background:#333840;color:white;font-weight:500}
+.steps{display:flex;gap:7px}
+.steps button{display:flex;flex:1;min-width:0;padding:10px 2px;color:#c5cfdb;border:1px solid #323944;background:#13171c;border-radius:8px;font-variant-numeric:tabular-nums;position:relative}
+.steps button.on{background:#26361e;color:var(--green);border-color:#8cca4c;font-weight:600}
+.steps button.on:before{content:"";width:5px;height:5px;border-radius:50%;background:var(--green)}
+.tiny{display:flex;align-items:center;gap:8px;color:#b8c5d5;font-size:13px;cursor:pointer}
+.switch{margin:0;appearance:none;background:#434b55;width:31px;height:17px;border-radius:16px;padding:3px;cursor:pointer;flex:none}
+.switch:before{display:block;content:"";width:11px;height:11px;background:#e4e9ef;border-radius:50%;transition:transform .15s}
+.switch:checked{background:var(--green)}.switch:checked:before{background:#1d2b14;transform:translateX(14px)}
+.range{display:flex;gap:15px;align-items:center;padding:1px 0}
+input[type=range]{appearance:none;flex:1;width:100%;cursor:pointer;margin:0 4px;background:linear-gradient(to right,var(--green) var(--pct),#3e4651 var(--pct));height:4px;border-radius:8px}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:13px;height:13px;border-radius:50%;background:var(--green)}
+input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 0 0 5px #a2e95422}
+input[type=number]{background:transparent;border:none;text-align:center;width:57px;appearance:textfield;font-variant-numeric:tabular-nums}
+input::-webkit-inner-spin-button{appearance:none}
+.stepper{display:flex;align-items:center;background:#12161c;border:1px solid #333943;border-radius:8px;height:33px}
+.stepper button{color:var(--muted);width:29px;height:100%;font-size:17px}.stepper button:hover{color:var(--green)}
+.rule{border-top:1px solid var(--line);padding-top:12px}
+.note{line-height:1.55;font-size:13px;color:var(--muted)}
+.info{color:var(--muted);gap:7px;font-size:13px}.info:hover{color:var(--green)}
+footer{background:linear-gradient(28deg,#15181e,#1b1f26);border-top:1px solid #30343b;padding:0 20px;display:flex;align-items:center;gap:12px}
+footer .info{margin-right:auto}
+.btn{padding:7px 16px;background:#272d35;border:1px solid #363c45;border-radius:9px;font-weight:500}
+.primary{color:#19230f;background:var(--green);border-color:transparent}.primary:hover:not(:disabled){background:#b8fa74}.primary:disabled{opacity:1;color:#b6c1ca;background:#485f34}
+dialog{background:var(--bg);color:var(--text);width:min(456px,96vw);max-height:91dvh;padding:20px;border-radius:16px;border:1px solid #404750;box-shadow:0 15px 50px #0008;scrollbar-width:thin}
+dialog::backdrop{background:#070a0ebb;backdrop-filter:blur(3px)}
+dialog h2{font-size:19px}dialog .btn{min-height:36px}dialog .stack{gap:14px}
+.end{justify-content:flex-end}.warn{color:#ffcf80}.green{color:var(--green)}
+.item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;border-radius:8px;text-align:left}
+.item+.item{border-top:1px solid var(--line)}
+.item small{display:block;margin-top:2px}
+.check{cursor:pointer;justify-content:flex-start}.check input{width:16px;height:16px;flex:none}
+.map{display:grid;grid-template-columns:39% 1fr;gap:12px;align-items:center}
+.map svg{width:100%;max-height:282px;overflow:visible}.pin{cursor:pointer;fill:#222931;stroke:#9baaba;stroke-width:1.5}.pin text{fill:white;stroke:none;font-size:17px;text-anchor:middle;font-weight:600}.pin.active,.pin:hover,.pin:focus{fill:var(--green);stroke:#daffae;outline:none}.pin.active text,.pin:hover text,.pin:focus text{fill:#151c0e}
+.maplist{display:grid}.maplist button{justify-content:flex-start;text-align:left;font-size:13px;padding:5px 6px;border-radius:6px;color:#b7c1ce}.maplist button.on{color:var(--green);background:#293720}.maplist button:hover{color:white}.num{width:18px;text-align:center;color:inherit;font-size:12px}
+.color{border-radius:50%;width:26px;height:26px;border:3px solid var(--card);background:var(--c)}.color.on{outline:1px solid white}.color:hover{outline:1px solid var(--muted)}
+input[type=color]{height:30px;width:36px;padding:1px;background:#13171d;border-radius:6px;border:1px solid #48515a;cursor:pointer}
+.toast{pointer-events:none;position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:94%;text-align:center;bottom:73px;border:1px solid #474f59;background:#292f38;box-shadow:0 5px 24px #0008;padding:10px 15px;border-radius:9px;z-index:5}
+#restore{padding:12px 18px;background:#252b33;border-radius:12px;border:1px solid #434c56}
+@container(max-width:480px){
+ .panel{padding:13px;gap:12px}.tabs{justify-content:space-between;gap:5px}.tabs button{font-size:13px}
+ .hero{padding:14px;gap:7px}.hero h2{font-size:17px}.art{right:0;width:48%}
+ .steps{gap:5px}.steps button{font-size:13px;gap:4px}.tiny{font-size:12px}
+}
+@container(max-width:382px){
+ .hero{padding:12px}.hero h2{font-size:15px}.hero select{width:183px;font-size:12px}.device{gap:7px}.art{width:42%;right:0}
+ .tabs button{font-size:12px}.tabs{gap:9px}.steps button.on:before{display:none}.range{gap:8px}.steps button{font-size:12px}.panel{padding:11px}.buttons button{font-size:12px}
+ .title .ghost{font-size:12px}.map{grid-template-columns:35% 1fr;gap:6px}.maplist button{font-size:12px;padding:4px 1px}.panel .spread{flex-wrap:wrap}.item{flex-wrap:wrap}
+}
+@media(max-width:900px),(max-height:720px){.window{width:min(100vw,846px);height:min(100dvh,768px)}}
+@media(max-width:750px){main{padding:18px 16px 22px 22px}.window{border-radius:16px}}
+@media(max-width:675px){
+ .layout{grid-template-columns:59px 1fr}aside{padding:14px 7px}.nav,.version{justify-content:center;padding:0}aside span,aside label{display:none}.version{min-height:32px}
+ main{padding:15px 10px 20px 14px;scrollbar-gutter:auto}
+ .window{border-radius:0;grid-template-rows:62px minmax(0,1fr) 58px}header,footer{padding:0 12px;gap:8px}
+}
+@media(max-width:455px){.layout{display:block}main{height:100%;padding:12px}aside,.controls button:first-child,footer .info span{display:none}.controls{gap:0}header small{font-size:11px}.brand{width:30px;height:30px}footer .info:after{content:"Макет"}.btn{padding:7px 11px}dialog{padding:14px}}
+@media(max-height:560px){.window{grid-template-rows:50px minmax(0,1fr) 50px}header small{display:none}aside{padding-top:6px;gap:2px}.nav{min-height:34px}}
+@media(min-height:660px) and (max-height:755px){
+ main{padding-block:14px}.title{margin-bottom:10px}.tabs{margin:4px 0 11px}.tabs button{height:40px}
+ .panel{padding-block:11px;gap:10px}.rule{padding-top:9px}.steps button{padding-block:8px}
+ .hero{padding-block:12px;gap:6px}.stack#page{gap:10px}
+ dialog .stack{gap:10px}dialog .item{padding:7px 10px}
+}
+@media(min-width:676px) and (max-height:705px){
+ .window{grid-template-rows:68px minmax(0,1fr) 59px}
+}
+@container(max-width:345px){
+ .art{width:35%;right:0;top:8%}.hero select{width:149px;padding-right:20px}.hero h2{font-size:14px}.buttons button{padding-inline:3px}.steps{gap:3px}
+ .steps button{font-size:11px}.steps button.on:before{display:none}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <linearGradient id="grip" x2="1" y2=".5"><stop stop-color="#34383b"/><stop offset=".42" stop-color="#0c0e0f"/><stop offset=".87" stop-color="#101214"/><stop offset="1" stop-color="#33383e"/></linearGradient>
+ <radialGradient id="top" cx=".28" cy=".2" r=".82"><stop stop-color="#494e55"/><stop offset=".42" stop-color="#303338"/><stop offset=".81" stop-color="#1b1c20"/><stop offset="1" stop-color="#0a0c0e"/></radialGradient>
+ <linearGradient id="left" x2=".95" y2=".25"><stop stop-color="#111316"/><stop offset=".12" stop-color="#32363c"/><stop offset=".46" stop-color="#474a51"/><stop offset=".97" stop-color="#24262a"/></linearGradient>
+ <linearGradient id="right" x2="1" y2=".3"><stop stop-color="#383c42"/><stop offset=".45" stop-color="#2a2e33"/><stop offset=".85" stop-color="#171a1e"/><stop offset="1" stop-color="#0d0e10"/></linearGradient>
+ <linearGradient id="rgb" x1="0" y1="0" x2="1" y2=".35"><stop style="stop-color:var(--edge)" stop-opacity=".55"/><stop offset=".46" style="stop-color:var(--edge)"/><stop offset="1" style="stop-color:var(--edge)"/></linearGradient>
+ <pattern id="rubber" width="7" height="6" patternUnits="userSpaceOnUse"><path d="M1 1l2-1 2 1v2L3 5 1 3Z" fill="#060709" stroke="#525961" stroke-width=".6"/></pattern>
+ <pattern id="rib" width="22" height="5" patternUnits="userSpaceOnUse"><path d="M0 0h22v4H0" fill="#23262a"/><path d="M0 1h22" stroke="#62666b"/></pattern>
+ <filter id="blur" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="5"/></filter>
+ <path id="rim" d="M8 209Q10 229 40 251C69 273 68 315 128 315Q185 314 189 252L184 134"/>
+ <path id="mark" d="M0 7Q-12 5 -11 -4Q-10 -11 -6 -10Q-2 -9 -6 -4Q-9 0 -7 2Q-4 5 -2 0C0 -5 -5 -10 -2 -15Q1 -20 6 -17L10 -13L5 -14Q1 -16 1 -11C2 -3 9 2 2 6" fill="none" stroke="var(--logo)" stroke-width="1.7" stroke-linecap="round"/>
+ <g id="mouse" stroke-linejoin="round">
+ <path fill="#060709" stroke="#060709" stroke-width="4" d="M47 13L87 7L114 13L156 15Q175 20 175 67C175 132 180 157 190 216Q205 317 125 318C70 321 59 268 33 252Q0 231 7 200L34 111Z"/>
+ <use href="#rim" fill="none" stroke="url(#rgb)" stroke-width="9" filter="url(#blur)" opacity=".8"/>
+ <use href="#rim" fill="none" stroke="url(#rgb)" stroke-width="4"/>
+ <path fill="url(#grip)" stroke="#34363a" d="M44 28L52 38L59 147Q54 222 80 275L43 247Q6 226 10 201L34 107Z"/>
+ <path fill="url(#rubber)" opacity=".8" d="M37 101L62 137L59 192L72 264L39 240Q12 222 13 202Z"/>
+ <path fill="#0c0d10" stroke="#5d6167" d="M31 94l9-15 6 6-7 38-15 8Z"/>
+ <path fill="url(#left)" stroke="#070809" stroke-width="2" d="M44 103l8 3-3 36-14 3Z M35 148l14-4-1 31-15 10Z"/>
+ <path fill="url(#top)" stroke="#0a0b0c" stroke-width="2" d="M53 138L163 91Q170 115 189 209C199 256 179 312 123 310Q69 308 58 256Q41 188 53 138Z"/>
+ <path fill="url(#rubber)" d="M167 102Q174 191 188 225L186 180L175 69Z"/>
+ <path fill="#090a0d" stroke="#3b3e40" d="M75 11L125 13L116 159L91 172Z"/>
+ <path fill="url(#left)" stroke="#090a0b" stroke-width="3" d="M45 15L88 6L95 137L53 157L37 78Z"/>
+ <path fill="url(#right)" stroke="#08090c" stroke-width="3" d="M117 10L160 14Q176 26 176 78L164 101L116 127Z"/>
+ <path stroke="#74787f" stroke-width="1.4" fill="none" d="M40 77L47 17L85 9M119 13L158 17Q168 24 171 47M55 160L95 141M119 129L161 106" opacity=".8"/>
+ <path fill="#111215" stroke="#060709" stroke-width="2" d="M92 80H116L114 158L96 167Z"/>
+ <path fill="url(#left)" stroke="#000" d="M95 90H114L113 110L96 113Z M96 117L113 114L112 137L97 143Z"/>
+ <path d="M100 97h9m-9 4h9m-8 26l4-4 4 4" stroke="#96999d" fill="none"/>
+ <rect x="89" y="23" width="29" height="62" rx="12" fill="#07080a" stroke="#4a4b50"/>
+ <rect x="92" y="26" width="23" height="55" rx="9" fill="var(--wheel)" filter="url(#blur)" opacity=".65"/>
+ <rect x="92" y="26" width="23" height="55" rx="9" fill="var(--wheel)"/>
+ <rect x="95" y="25" width="17" height="57" rx="6" fill="url(#rib)"/>
+ <g transform="translate(121 249) scale(1.19)"><use href="#mark"/><use href="#mark" transform="rotate(120)"/><use href="#mark" transform="rotate(240)"/><circle r="13" fill="var(--logo)" opacity=".12" filter="url(#blur)"/></g>
+ </g>
+</defs>
+</svg>
+<section class="window" id="app">
+<header>
+ <div class="brand" data-icon="window"></div>
+ <div><b>Настройки</b><small>Peripheral Battery Overlay</small></div>
+ <div class="controls">
+  <button data-icon="pin" title="Закрепить · имитация" aria-pressed="false" id="pin"></button>
+  <button data-icon="minus" title="Свернуть" id="mini"></button>
+  <button data-icon="max" title="Развернуть" id="max"></button>
+  <button data-icon="x" title="Закрыть макет" id="close"></button>
+ </div>
+</header>
+<div class="layout">
+ <aside><label>ПАРАМЕТРЫ</label><div id="nav" class="stack" style="gap:6px"></div>
+ <button class="version" id="about">Версия 0.21.0 <i data-icon="info"></i></button></aside>
+ <main>
+  <div class="content">
+   <div class="spread title"><h1>Мышь</h1><button class="ghost" id="import"><i data-icon="import"></i>Перенос из Synapse</button></div>
+   <div class="hero">
+    <svg class="art" viewBox="0 0 260 155" aria-label="Иллюстрация Basilisk V3 Pro" role="img">
+     <g transform="translate(130 77) rotate(57) scale(.505) translate(-100 -162)">
+      <ellipse cx="106" cy="169" rx="93" ry="155" fill="#000" opacity=".6" filter="url(#blur)"/>
+      <use href="#mouse"/>
+     </g>
+    </svg>
+    <h2>Razer Basilisk V3 Pro</h2>
+    <div class="row device"><button id="connection" class="connection" title="Сменить состояние в макете"></button><span class="sep"></span><span class="row" id="battery"></span></div>
+    <div class="profile"><i data-icon="user"></i><select aria-label="Профиль оверлея" id="profile"></select></div>
+   </div>
+   <div id="status"></div>
+   <nav class="tabs" aria-label="Настройки мыши"></nav>
+   <div class="stack" id="page"></div>
+  </div>
+ </main>
+</div>
+<footer><button id="help" class="info"><i data-icon="info"></i><span>Макет · что доступно</span></button><button class="btn secondary" id="cancel">Отмена</button><button class="btn primary" id="save" disabled>Сохранить</button></footer>
+<div role="status" id="toast" class="toast" hidden></div>
+</section>
+<button id="restore" hidden><i data-icon="window"></i>Открыть настройки мыши</button>
+<dialog id="modal"></dialog>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const icons={
+ window:'M4 3h16q2 0 2 2v14q0 2-2 2H4q-2 0-2-2V5q0-2 2-2ZM2 9h20M8 9v12',
+ tray:'M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM2 15h20M18 18h1',
+ pulse:'M1 13h4l4-9 5 15 4-10 2 4h3',
+ keys:'M3 5h18q2 0 2 2v10q0 2-2 2H3q-2 0-2-2V7q0-2 2-2ZM5 9h.5M9 9h.5M13 9h.5M17 9h.5M5 12h.5M9 12h.5M13 12h.5M17 12h.5M8 15h8',
+ mouse:'M5 9a7 7 0 0 1 14 0v6a7 7 0 0 1-14 0ZM12 2v8M5 10h14',
+ star:'m12 2 3.2 6.7 7.3 1-5.3 5.2 1.3 7.1-6.5-3.5L5.5 22l1.3-7.1L1.5 9.7l7.3-1Z',
+ refresh:'M3 3v7h7M3 10a9 9 0 1 1 2 8',
+ info:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v6M12 7v.5',
+ import:'M12 2v13m-5-5 5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4',
+ user:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2Z',
+ battery:'M3 6h15q2 0 2 2v8q0 2-2 2H3q-2 0-2-2V8q0-2 2-2ZM23 10v4M5 10v4m3-4v4m3-4v4m3-4v4',
+ pin:'m3 21 7-7m-5-3 8 8 1-5 5-5 3-1-6-6-1 3-5 5Z',
+ minus:'M4 13h16',max:'M5 5h14v14H5Z',x:'M5 5l14 14M19 5 5 19',down:'m6 9 6 6 6-6',
+ check:'m4 12 5 5L20 6'
+};
+const icon=(key,size=16)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[key]}"/></svg>`;
+$$('[data-icon]').forEach(el=>{el.innerHTML=icon(el.dataset.icon,el.classList.contains('brand')?18:16);if(el.title)el.setAttribute('aria-label',el.title)});
+const nav=['Оверлей','Трей','Анимации','Горячие клавиши','Мышь','Подсветка','Обновления'];
+$('#nav').innerHTML=nav.map((v,i)=>`<button class="nav ${i===4?'current':''}" title="${v}" aria-label="${v}">${icon(Object.keys(icons)[i],17)}<span>${v}</span>${[4,5].includes(i)?'<span class="badge">БЕТА</span>':''}</button>`).join('');
+const tabs=['Сенсор','Кнопки','Колесо','Подсветка','Питание'];
+const names=['Основной','Игры','Работа'];
+const keys=['Левая кнопка','Правая кнопка','Нажатие колеса','Наклон влево','Наклон вправо','Режим колеса','Кнопка DPI','Боковая передняя','Боковая задняя','Боковой рычаг','Профиль на дне'];
+const actions=['Левый клик','Правый клик','Средний клик','Прокрутка влево','Прокрутка вправо','Смена режима колеса','Смена DPI','Вперёд','Назад','Удержание 400 DPI','Смена профиля','Копировать','Вставить','Без действия'];
+const create=(dpi,stage,mode,colors)=>({x:dpi,y:[...dpi],stage,split:false,mode,smart:mode===0,acc:false,bindings:keys.map((_,i)=>i),colors,light:75});
+const blue='#58b7ff',lime='#9bfa42',teal='#41efc3';
+const base=create([400,800,1600,3200,6400],2,0,[lime,teal,blue]);
+const game=create([400,800,1200,1600,2400],1,0,[blue,blue,blue]);
+const work=create([800,1200,1800],1,1,[teal,teal,teal]);
+work.bindings[7]=11;work.bindings[8]=12;
+const banks=[game,work,base];
+const clone=obj=>JSON.parse(JSON.stringify(obj));
+let data=clone({profiles:[base,game,work],profile:0,hz:1000,minutes:5,low:15}), saved=clone(data);
+let tab=0,mode=0,button=9,zone=0,timer;
+const p=()=>data.profiles[data.profile];
+const dirty=()=>$('#save').disabled=JSON.stringify(data)===JSON.stringify(saved);
+const format=n=>n.toLocaleString('ru-RU');
+const toast=t=>{clearTimeout(timer);$('#toast').textContent=t;$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,2900)};
+const modal=$('#modal');
+function dialog(title,html){
+ modal.innerHTML=`<div class="stack"><div class="spread"><h2 id="modalTitle">${title}</h2><button aria-label="Закрыть" class="icon" onclick="modal.close()">${icon('x')}</button></div>${html}</div>`;
+ modal.setAttribute('aria-labelledby','modalTitle');if(!modal.open)modal.showModal();modal.scrollTop=0;
+}
+modal.onclick=e=>{if(e.target===modal){const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close()}};
+const segment=(list,v,fn)=>`<div class="buttons">${list.map((s,i)=>`<button aria-pressed="${v===i}" class="${v===i?'on':''}" onclick="${fn}(${i})">${s}</button>`).join('')}</div>`;
+const toggle=(label,prop,disabled=false)=>`<label class="tiny">${label}<input class="switch" type="checkbox" aria-label="${label}" ${p()[prop]?'checked':''} ${disabled?'disabled':''} onchange="change('${prop}',this.checked)"></label>`;
+function change(key,value){p()[key]=value;if(key==='split'&&!value)p().y=[...p().x];if(key==='mode'&&value===1)p().smart=false;render()}
+function illuminate(){
+ ['wheel','logo','edge'].forEach((v,i)=>{
+ const color=p().colors[i].slice(1).match(/../g).map(h=>Math.round(parseInt(h,16)*p().light/100));
+ document.documentElement.style.setProperty('--'+v,'rgb('+color.join(',')+')');
+ });
+}
+const panel=html=>'<section class="panel">'+html+'</section>';
+const fmtPct=(value,min,max)=>(value-min)*100/(max-min)+'%';
+function range(key,name,value,min,max,step,unit){
+ return `<div class="range">${key==='x'||key==='y'?'<small>'+name+'</small>':''}<input aria-label="${name}" type="range" min="${min}" max="${max}" step="${step}" value="${value}" style="--pct:${fmtPct(value,min,max)}" oninput="adjust('${key}',+this.value)" id="r-${key}">${unit?`<output id="o-${key}" style="min-width:55px;text-align:right" data-unit="${unit}">${value}${unit}</output>`:`<div class="stepper"><button aria-label="Уменьшить ${name}" onclick="nudge('${key}',-50)">−</button><input id="o-${key}" type="number" min="${min}" max="${max}" step="${step}" aria-label="Значение ${name}" value="${value}" onchange="adjust('${key}',+this.value)" onkeydown="if(event.key==='Enter')this.blur()"><button aria-label="Увеличить ${name}" onclick="nudge('${key}',50)">+</button></div>`}</div>`;
+}
+function nudge(key,delta){adjust(key,+$('#r-'+key).value+delta)}
+function adjust(key,value){
+ const r=$('#r-'+key),o=$('#o-'+key);r.value=value;value=+r.value;r.style.setProperty('--pct',fmtPct(value,+r.min,+r.max));
+ if(o.dataset.unit)o.value=value+o.dataset.unit;else o.value=value;
+ if(key==='x'||key==='y'){
+  const s=p().stage;p()[key][s]=value;if(!p().split)p().y[s]=value;
+  $('.steps button.on').textContent=format(p().x[s]);
+ }else if(key==='light'){p().light=value;illuminate()}else data[key]=value;
+ dirty();
+}
+function countStages(n){
+ const m=p();for(const k of ['x','y']){while(m[k].length<n)m[k].push(Math.min(30000,m[k].at(-1)*2));m[k].length=n}
+ m.stage=Math.min(n-1,m.stage);render();
+}
+function sensor(){
+ const m=p(),s=m.stage, rates=[125,500,1000];
+ return panel(`<div class="spread"><h3>Чувствительность DPI</h3>${toggle('Раздельно X и Y','split')}</div>
+ <div class="steps">${m.x.map((v,i)=>`<button onclick="change('stage',${i})" title="Ступень ${i+1}" class="${s===i?'on':''}" aria-pressed="${s===i}">${format(v)}</button>`).join('')}</div>
+ ${range('x',m.split?'X':'DPI',m.x[s],100,30000,50,'')}${m.split?range('y','Y',m.y[s],100,30000,50,''):''}
+ <div class="spread rule"><label for="count">Ступени DPI</label><select id="count" onchange="countStages(+this.value)">${[1,2,3,4,5].map(i=>`<option value="${i}" ${m.x.length===i?'selected':''}>${i} из 5</option>`).join('')}</select></div>`)+
+ panel(`<div class="spread"><h3>Частота опроса</h3><small>${1000/data.hz} мс</small></div>${segment(rates.map(i=>i+' Гц'),rates.indexOf(data.hz),'setRate')}`);
+}
+function setRate(i){data.hz=[125,500,1000][i];render()}
+function pick(i){button=i;render()}
+function bindings(){
+ const coords=[[65,43],[146,43],[104,51],[71,76],[137,76],[104,99],[104,135],[40,119],[38,161],[13,90],[103,280]];
+ const pins=coords.map(([x,y],i)=>`<g transform="translate(${x} ${y})" role="button" aria-label="${keys[i]}" tabindex="0" onclick="pick(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pick(${i})}" class="pin ${button===i?'active':''}"><circle r="14"/><text y="6">${i+1}</text></g>`).join('');
+ return panel(`<div class="spread"><h3>Назначения кнопок</h3><button class="ghost" onclick="change('bindings',keys.map((_,i)=>i))">Сбросить</button></div>
+ <div class="stack"><div class="spread"><span>${button+1}. ${keys[button]}</span><select style="max-width:100%" aria-label="Действие кнопки" onchange="p().bindings[button]=+this.value;dirty()" ${button===0?'disabled':''}>${actions.map((a,i)=>`<option value="${i}" ${p().bindings[button]===i?'selected':''}>${a}</option>`).join('')}</select></div>
+ <div class="map rule"><svg viewBox="-4 0 210 325" role="group" aria-label="Схема кнопок"><use href="#mouse"/><path d="M75 76L100 56M133 76L108 56M15 90L33 103" stroke="#a2afbf" fill="none"/>${pins}</svg><div class="maplist">${keys.map((a,i)=>`<button class="${button===i?'on':''}" onclick="pick(${i})"><span class="num">${i+1}</span>${a}</button>`).join('')}</div></div></div>
+ <p class="note">Левый клик закреплён за основной кнопкой. Неизвестные назначения при переносе пропускаются.</p>`);
+}
+function wheelMode(i){change('mode',i)}
+function wheel(){
+ return panel(`<h3>Прокрутка HyperScroll</h3>${segment(['С отсечками','Свободная'],p().mode,'wheelMode')}
+ <p class="note">${p().mode?'Колесо продолжает вращаться по инерции.':'Каждый шаг колеса ощущается отдельно.'}</p>
+ <div class="spread rule"><div><b>Smart-Reel</b><p class="note">${p().mode?'Доступно в режиме с отсечками.':'При быстрой прокрутке колесо переходит на свободный ход.'}</p></div>${toggle('','smart',p().mode===1)}</div>
+ <div class="spread rule"><div><b>Ускорение прокрутки</b><p class="note">Быстрый поворот прокручивает больше строк.</p></div>${toggle('','acc')}</div>`)+
+ panel(`<div class="spread"><h3>Наклоны колеса</h3><button class="ghost" onclick="button=3;go(1)">Назначить кнопки →</button></div>`);
+}
+function setZone(i){zone=i;render()}
+function color(v){p().colors[zone]=v;illuminate();dirty();$('#picker').value=v;$('#hex').textContent=v.toUpperCase();$$('.color').forEach(el=>el.classList.toggle('on',el.dataset.value===v))}
+function lighting(){
+ const c=p().colors[zone],palette=[lime,teal,blue,'#b188ff','#ff609c','#ff7047','#ffcf59','#ffffff'];
+ return panel(`<div class="spread"><h3>Статичный цвет</h3><button class="ghost" onclick="change('colors',Array(3).fill(p().colors[zone]))">Для всех зон</button></div>
+ ${segment(['Колесо','Логотип','Контур'],zone,'setZone')}
+ <div class="line">${palette.map(v=>`<button aria-label="Цвет ${v}" data-value="${v}" class="color ${v===c?'on':''}" style="--c:${v}" onclick="color('${v}')"></button>`).join('')}
+ <input id="picker" type="color" aria-label="Свой цвет" value="${c}" oninput="color(this.value)"><small id="hex">${c.toUpperCase()}</small></div>
+ <div class="rule"><h3>Общая яркость</h3></div>${range('light','Яркость',p().light,0,100,1,'%')}
+ <p class="note">Посмотрите результат на мыши вверху. В макете все сегменты контура меняют цвет вместе.</p>`);
+}
+function power(){
+ return panel(`<div class="spread"><h3>Спящий режим</h3><small>Без движения</small></div>${range('minutes','Таймер сна',data.minutes,1,15,1,' мин')}
+ <div class="rule"><h3>Порог энергосбережения</h3></div>${range('low','Порог',data.low,5,25,1,'%')}
+ <p class="note">Общие параметры мыши для всех профилей. Диапазон и точность порога ещё нужно проверить на устройстве.</p>`)+
+ panel(`<div class="spread"><h3>Подключение</h3><button class="ghost" onclick="connectionMenu()">Сменить в макете</button></div><p class="note">${['Комплектный приёмник · 1532:00AB','USB-кабель · 1532:00AA','Опрос приостановлен.','Показаний нет.'][mode]}</p>`);
+}
+const states=['2,4 ГГц','USB','Synapse открыт','Нет связи'];
+function fillProfile(){
+ $('#profile').innerHTML=names.map((name,i)=>`<option value="${i}" ${data.profile===i?'selected':''}>${$('.hero').clientWidth<346?'':'Профиль · '}${name}</option>`).join('');
+}
+new ResizeObserver(fillProfile).observe($('.hero'));
+function render(){
+ $('#connection').innerHTML=`<span class="dot" style="background:${mode<2?'var(--green)':mode===2?'#ffcd72':'#8c99a9'}"></span>${states[mode]}${icon('down',12)}`;
+ $('#battery').innerHTML=icon('battery',19)+(mode<2?'76%'+(mode===1?' ⚡':''):'—');
+ $('#status').innerHTML=mode<2?'':`<p class="note warn" style="padding:10px 2px 0">${mode===2?'Закройте Synapse для чтения мыши.':'Подключите мышь по USB или через приёмник.'} Сейчас доступен локальный профиль.</p>`;
+ fillProfile();
+ $('.tabs').innerHTML=tabs.map((name,i)=>`<button onclick="go(${i})" aria-pressed="${tab===i}" class="${tab===i?'selected':''}">${name}</button>`).join('');
+ $('#page').innerHTML=[sensor,bindings,wheel,lighting,power][tab]();
+ $$('.switch').forEach(el=>{if(!el.getAttribute('aria-label'))el.setAttribute('aria-label',el.closest('.spread').querySelector('b').textContent)});
+ dirty();illuminate();
+}
+function go(i){tab=i;$('#toast').hidden=true;render();$('main').scrollTop=0;$('.tabs .selected').scrollIntoView({block:'nearest',inline:'nearest'})}
+function connectionMenu(){
+ dialog('Подключение в макете',`<p class="note">Выберите пример состояния. Опрос устройств не выполняется.</p>
+ <div>${states.map((s,i)=>`<button style="width:100%" class="item" onclick="mode=${i};modal.close();render()"><span>${s}<small>${['Комплектный приёмник','Кабель с передачей данных','Управление у Synapse','Мышь отключена'][i]}</small></span>${mode===i?icon('check'):''}</button>`).join('')}</div>`);
+}
+const groups=[
+ ['Чувствительность',['x','y','stage','split']],['Кнопки',['bindings']],['Колесо',['mode','smart','acc']],['Подсветка',['colors','light']]
+];
+function preview(k){
+ const m=banks[k];
+ const descriptions=[m.x.map(format).join(' / ')+' DPI',m.bindings[7]===11?'Боковые кнопки · копировать и вставить':'Боковые кнопки · вперёд и назад',m.mode?'Свободная прокрутка':'С отсечками · Smart-Reel', 'Три группы · яркость '+m.light+'%'];
+ $('#groups').innerHTML=groups.map(([name],i)=>`<label class="item check"><input type="checkbox" checked value="${i}" onchange="$('#copy').disabled=!$$('#groups :checked').length"><span>${name}<small>${descriptions[i]}</small></span></label>`).join('');
+}
+function copyProfile(){
+ const source=banks[+$('#bank').value];
+ for(const input of $$('#groups :checked'))for(const key of groups[+input.value][1])p()[key]=clone(source[key]);
+ modal.close();render();toast('Выбранные настройки скопированы в черновик');
+}
+function transfer(){
+ dialog('Перенос из Synapse',`<p class="note">В Synapse сохраните профиль во встроенную память мыши и закройте Synapse. Выберите слот и отметьте, что перенести в профиль «${names[data.profile]}».</p>
+ ${mode>1?`<p class="warn">${mode===2?'Закройте Synapse.':'Подключите мышь.'} Чтение памяти сейчас недоступно.</p><button class="btn secondary" onclick="connectionMenu()">Сменить состояние в макете</button>`:`
+ <div class="spread"><label for="bank">Память мыши</label><select id="bank" onchange="preview(+this.value)">${banks.map((_,i)=>`<option value="${i}">Слот ${i+1}${i===0?' · активный':''}</option>`).join('')}<option disabled>Слот 4 · пусто</option><option disabled>Слот 5 · пусто</option></select></div>
+ <div id="groups" style="background:#11151a;padding:3px 6px;border-radius:10px"></div>
+ <p class="note">Демонстрационные данные. Копируются только выбранные группы. Частота опроса и питание останутся прежними. Макросы и сцены Chroma Studio пропускаются.</p>
+ <div class="row end"><button class="btn secondary" onclick="modal.close()">Отмена</button><button class="btn primary" id="copy" onclick="copyProfile()">В черновик</button></div>`}
+ <div class="note rule">Импорт из файла Synapse 4 пока не проверен.</div>`);
+ if(mode<2)preview(0);
+}
+function help(){
+ dialog('Что доступно',`<p>Это автономный макет. Все показания и профили вымышлены. «Сохранить» запоминает правки только до перезагрузки страницы.</p>
+ <div><h3 class="green">В приложении 0.21.0</h3><p class="note">Экспериментально добавлены заряд и признак зарядки по USB и через приёмник 2,4 ГГц. При открытом Synapse опрос остановлен. Нажмите на тип связи рядом с батареей для смены состояния в макете.</p></div>
+ <div><h3>Можно начать с чтения</h3><p class="note">DPI, ступени по осям, частота опроса, слоты профилей, базовые назначения, режимы колеса и три группы подсветки описаны в сторонних реализациях. На нашем экземпляре это ещё не проверено.</p></div>
+ <div><h3>Нужна отдельная проверка</h3><p class="note">Таймер сна, порог экономии, калибровка сенсора, сложные макросы, отдельные сегменты контура и файлы Synapse 4. Макет не отправляет команды мыши.</p></div>
+ <div class="line rule"><a href="https://www.razer.com/gaming-mice/razer-basilisk-v3-pro/RZ01-04620100-R3G1" target="_blank" rel="noopener">Razer</a> · <a href="https://github.com/gh123man/OpenSnek/blob/main/docs/protocol/USB_PROFILE_CRUD_SPEC.md" target="_blank" rel="noopener">Память мыши</a> · <a href="https://github.com/gh123man/OpenSnek/blob/main/docs/protocol/USB_PROTOCOL.md" target="_blank" rel="noopener">USB-протокол</a></div>`);
+}
+$('#profile').onchange=e=>{data.profile=+e.target.value;render()};
+$('#connection').onclick=connectionMenu;
+$('#import').onclick=transfer;
+$('#about').onclick=$('#help').onclick=help;
+$('#cancel').onclick=()=>{data=clone(saved);render();toast('Восстановлены сохранённые значения макета')};
+$('#save').onclick=()=>{saved=clone(data);dirty();toast('Сохранено в макете до перезагрузки страницы')};
+$$('.nav').forEach((el,i)=>el.onclick=()=>i===4?go(0):i===5?go(3):toast('В этом макете доступен раздел «Мышь»'));
+$('#mini').onclick=$('#close').onclick=()=>{$('#app').hidden=true;$('#restore').hidden=false};
+$('#restore').onclick=()=>{$('#restore').hidden=true;$('#app').hidden=false};
+$('#max').onclick=e=>{e.currentTarget.title=$('#app').classList.toggle('big')?'Восстановить':'Развернуть'};
+$('#pin').onclick=e=>{const state=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',state);toast(state?'Окно закреплено · имитация':'Закрепление снято · имитация')};
+render();
+</script>
+</body>
+</html>

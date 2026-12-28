@@ -8,8 +8,12 @@ using Microsoft.Win32.SafeHandles;
 
 namespace BarracudaOverlay
 {
-    internal static class BasiliskCharge
+    internal static partial class BasiliskCharge
     {
+        // Settings and charge share the same HID request/response channel.
+        private static readonly object Channel = new object();
+        private static volatile BatteryStatus latest;
+        internal static BatteryStatus Latest { get { return latest; } }
         private const ushort Wired = 0x00aa;
         private const ushort Wireless = 0x00ab;
         private const int FeatureLength = 91; // Report ID 0 followed by the 90-byte Razer packet.
@@ -30,7 +34,8 @@ namespace BarracudaOverlay
                 var trace = new StringBuilder();
                 try
                 {
-                    reading = Poll(trace, token);
+                    lock (Channel)
+                        reading = Poll(trace, token);
                 }
                 catch (Win32Exception error)
                 {
@@ -39,6 +44,7 @@ namespace BarracudaOverlay
                 if (token.IsCancellationRequested)
                     return;
                 diagnostics = trace.Length == 0 ? "Basilisk V3 Pro: USB и приёмник не обнаружены" : trace.ToString();
+                latest = reading;
                 progress.Report(reading);
                 token.WaitHandle.WaitOne(reading != null && reading.Percent.HasValue ? 10000 : 4000);
             }
