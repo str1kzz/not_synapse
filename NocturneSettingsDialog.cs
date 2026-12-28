@@ -293,6 +293,7 @@ namespace BarracudaOverlay
                 UpdateNavigation();
             }
             Controls.Add(status);
+            status.TextChanged += delegate { Invalidate(status.Bounds); };
             Controls.Add(cancel);
             Controls.Add(save);
             AcceptButton = save;
@@ -1053,6 +1054,7 @@ namespace BarracudaOverlay
             if (selected == lightingPage && selected.AutoScroll)
                 selected.AutoScrollPosition = Point.Empty;
             selected.BringToFront();
+            Invalidate(status.Bounds);
         }
 
         private void UpdateNavigation()
@@ -1300,6 +1302,16 @@ namespace BarracudaOverlay
             }
             if (WindowState == FormWindowState.Normal)
                 DrawResizeGrip(e.Graphics);
+            if (mousePage != null && activePage == mousePage && String.IsNullOrEmpty(status.Text))
+            {
+                int mid = (footerTop + ClientSize.Height) / 2;
+                int iconSize = ScaleLength(16);
+                NocturneIcons.Draw(e.Graphics, NocturneIcon.Info,
+                    new RectangleF(ScaleLength(21), mid - iconSize / 2, iconSize, iconSize), MouseUi.Muted);
+                using (var font = new Font("Segoe UI", 13 * scale, GraphicsUnit.Pixel))
+                    MouseUi.TextAt(e.Graphics, "Профили хранятся на ПК", font,
+                        new Rectangle(ScaleLength(44), footerTop, ScaleLength(300), ClientSize.Height - footerTop), MouseUi.Muted);
+            }
         }
 
         private void DrawResizeGrip(Graphics graphics)
@@ -2330,7 +2342,7 @@ namespace BarracudaOverlay
         }
     }
 
-    internal sealed class NocturneSettingsComboBox : Control
+    internal class NocturneSettingsComboBox : Control
     {
         private const int CornerRadius = 8;
         private readonly List<object> items = new List<object>();
@@ -2409,10 +2421,12 @@ namespace BarracudaOverlay
                     item.Click += OptionSelected;
                     popup.Items.Add(item);
                 }
-                NocturneMenuRenderer.StyleDropDown(popup, Math.Max(80, Width - 12));
-                foreach (ToolStripItem item in popup.Items) item.Size = new Size(item.Width, 34);
-                popup.MinimumSize = new Size(Width, 0);
-                popup.MaximumSize = new Size(Width, Items.Count > 6 ? 6 * 34 + 12 : 0);
+                int menuWidth = Math.Max(Width, MinimumMenuWidth);
+                NocturneMenuRenderer.StyleDropDown(popup, Math.Max(80, menuWidth - 12));
+                ConfigureMenu(popup);
+                foreach (ToolStripItem item in popup.Items) item.Size = new Size(item.Width, MenuRowHeight);
+                popup.MinimumSize = new Size(menuWidth, 0);
+                popup.MaximumSize = new Size(menuWidth, Items.Count > 6 ? 6 * MenuRowHeight + 12 : 0);
             }
             finally
             {
@@ -2443,7 +2457,7 @@ namespace BarracudaOverlay
             Rectangle workingArea = Screen.FromControl(this).WorkingArea;
             int below = workingArea.Bottom - PointToScreen(new Point(0, Height)).Y;
             int above = PointToScreen(Point.Empty).Y - workingArea.Top;
-            var direction = below < Math.Min(Items.Count, 6) * 34 + 12 && above > below ?
+            var direction = below < Math.Min(Items.Count, 6) * MenuRowHeight + 12 && above > below ?
                 ToolStripDropDownDirection.AboveRight : ToolStripDropDownDirection.BelowRight;
             popup.Show(this, new Point(0, direction == ToolStripDropDownDirection.BelowRight ? Height : 0), direction);
             if (SelectedIndex >= 0 && SelectedIndex < popup.Items.Count)
@@ -2453,6 +2467,10 @@ namespace BarracudaOverlay
             }
             Invalidate();
         }
+
+        protected virtual int MinimumMenuWidth { get { return Width; } }
+        protected virtual int MenuRowHeight { get { return 34; } }
+        protected virtual void ConfigureMenu(ToolStripDropDownMenu menu) { }
 
         private void OptionSelected(object sender, EventArgs e)
         {

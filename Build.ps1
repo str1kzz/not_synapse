@@ -29,8 +29,9 @@ $lightingSources = 'HeadsetLighting.cs', 'LightingSettings.cs', 'LightingControl
 $dischargeSource = Join-Path $PSScriptRoot 'HeadsetDischarge.cs'
 $overlaySource = Join-Path $PSScriptRoot 'Overlay.cs'
 $mouseSource = Join-Path $PSScriptRoot 'MouseCharge.cs'
-$basiliskSource = 'BasiliskCharge.cs', 'BasiliskProfiles.cs', 'BasiliskReader.cs', 'NocturneMousePage.cs', 'BasiliskPreview.cs' |
+$basiliskSource = 'BasiliskCharge.cs', 'BasiliskProfiles.cs', 'BasiliskReader.cs', 'NocturneMousePage.cs', 'BasiliskPreview.cs', 'BasiliskControls.cs', 'BasiliskImportDialog.cs' |
     ForEach-Object { Join-Path $PSScriptRoot $_ }
+$basiliskSource += "/resource:$(Join-Path $PSScriptRoot 'assets\basilisk.png'),basilisk.png"
 $settingsSource = Join-Path $PSScriptRoot 'OverlaySettings.cs'
 $startupSource = Join-Path $PSScriptRoot 'WindowsStartupRegistration.cs'
 $nocturneSource = Join-Path $PSScriptRoot 'NocturneMenu.cs'
