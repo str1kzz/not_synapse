@@ -187,6 +187,10 @@ namespace BarracudaOverlay
         private readonly NocturneSettingsNavButton hotkeysTab = new NocturneSettingsNavButton {
             Text = "Горячие клавиши", Icon = NocturneIcon.Keyboard, Bounds = new Rectangle(12, 184, 176, 43)
         };
+        private readonly NocturneSettingsNavButton mouseTab = new NocturneSettingsNavButton {
+            Text = "Мышь", Icon = NocturneIcon.Mouse, Bounds = new Rectangle(12, 232, 176, 43),
+            IsBeta = true, AccessibleName = "Мышь, бета"
+        };
         private readonly NocturneSettingsNavButton updatesTab = new NocturneSettingsNavButton {
             Text = "Обновления", Icon = NocturneIcon.Replay, Bounds = new Rectangle(12, 232, 176, 43)
         };
@@ -213,6 +217,7 @@ namespace BarracudaOverlay
         private Panel hotkeysPage;
         private NocturneUpdatePage updatesPage;
         private NocturneLightingPage lightingPage;
+        private readonly NocturneMousePage mousePage;
         private Panel cornerPanel;
         private Panel manualCard;
         private Panel startupCard;
@@ -271,6 +276,9 @@ namespace BarracudaOverlay
             BuildTrayPage();
             BuildAnimationsPage();
             BuildHotkeysPage();
+            mousePage = new NocturneMousePage(ScaleLength, UpdateStatus) { Bounds = InitialPageBounds, Visible = false };
+            Controls.Add(mousePage);
+            mousePage.ArrangeContent = BindResponsiveLayout(mousePage, mousePage.Arrange);
             if (lighting != null)
             {
                 lightingPage = new NocturneLightingPage(lighting) { Bounds = InitialPageBounds, Visible = false };
@@ -405,11 +413,12 @@ namespace BarracudaOverlay
             sidebar.Controls.Add(trayTab);
             sidebar.Controls.Add(animationsTab);
             sidebar.Controls.Add(hotkeysTab);
+            sidebar.Controls.Add(mouseTab);
+            mouseTab.Click += delegate { ShowPage(mousePage); };
             if (lighting != null)
             {
                 lightingTab.Click += delegate { ShowPage(lightingPage); };
                 sidebar.Controls.Add(lightingTab);
-                updatesTab.Top += 48;
             }
             if (updates != null)
             {
@@ -1029,6 +1038,8 @@ namespace BarracudaOverlay
             trayPage.Visible = selected == trayPage;
             animationsPage.Visible = selected == animationsPage;
             hotkeysPage.Visible = selected == hotkeysPage;
+            mousePage.Visible = selected == mousePage;
+            mouseTab.Selected = selected == mousePage;
             if (updatesPage != null)
                 updatesPage.Visible = selected == updatesPage;
             if (lightingPage != null)
@@ -1096,6 +1107,8 @@ namespace BarracudaOverlay
                 shortcutWarning = null;
                 if (includeLighting && lightingPage != null)
                     problem = lightingPage.ApplyDraft();
+                if (problem == null && includeLighting && mousePage.HasChanges)
+                    problem = mousePage.ApplyDraft();
                 if (problem == null)
                     problem = SaveStartupRegistration();
                 if (problem == null)
@@ -1108,7 +1121,8 @@ namespace BarracudaOverlay
 
         internal bool HasUnsavedChanges
         {
-            get { return HasOverlayChanges || HasStartupChanges || (lightingPage != null && lightingPage.HasChanges); }
+            get { return HasOverlayChanges || HasStartupChanges || (lightingPage != null && lightingPage.HasChanges)
+                || (mousePage != null && mousePage.HasChanges); }
         }
 
         private bool HasStartupChanges
@@ -1142,7 +1156,8 @@ namespace BarracudaOverlay
             savedTimer.Stop();
             save.Enabled = changed || !String.IsNullOrEmpty(shortcutWarning);
             status.ForeColor = changed ? NocturneTheme.Muted : NocturneTheme.Danger;
-            status.Text = changed ? "Есть несохранённые изменения" : shortcutWarning ?? "";
+            status.Text = changed ? (mousePage != null && mousePage.HasChanges
+                ? "Настройки мыши сохраняются только на ПК" : "Есть несохранённые изменения") : shortcutWarning ?? "";
         }
 
         protected override void Dispose(bool disposing)
@@ -1222,6 +1237,14 @@ namespace BarracudaOverlay
                 cancel.Location = new Point(width - ScaleLength(218), footerY);
                 status.SetBounds(ScaleLength(22), bottom - ScaleLength(65), width - ScaleLength(252), status.Height);
                 sidebar.SetBounds(border, top, left - border, height);
+                int row = Math.Min(ScaleLength(48), Math.Max(1, (height - ScaleLength(85)) / 7));
+                int index = 0;
+                foreach (Control tab in new Control[] { overlayTab, trayTab, animationsTab, hotkeysTab, mouseTab, lightingTab, updatesTab })
+                {
+                    if (tab.Parent != sidebar) continue;
+                    tab.Top = ScaleLength(40) + row * index++;
+                    tab.Height = Math.Max(1, row - ScaleLength(4));
+                }
                 ArrangePage();
             }
             finally { ResumeLayout(true); }
@@ -1770,6 +1793,8 @@ namespace BarracudaOverlay
     internal sealed class NocturneSettingsOption : NocturneSettingsClickable
     {
         internal bool Segment { get; set; }
+        internal bool Underline { get; set; }
+        internal bool HighlightValue { get; set; }
         internal OverlayCorner Corner { get; set; }
         internal bool HasCorner { get; set; }
         private bool selected;
@@ -1791,6 +1816,25 @@ namespace BarracudaOverlay
             e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             bool hasCorner = HasCorner || Segment == false;
             var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
+            if (Underline || HighlightValue)
+            {
+                if (HighlightValue || Hovered || Focused)
+                {
+                    using (var fill = new SolidBrush(Selected && HighlightValue ? Color.FromArgb(38, 54, 30) :
+                        Hovered || Focused ? Color.FromArgb(39, 44, 52) : Color.FromArgb(19, 23, 28)))
+                        NocturneTheme.FillRounded(e.Graphics, fill, bounds, 8);
+                    using (var edge = new Pen(Focused || Selected ? NocturneTheme.Accent : Color.FromArgb(50, 57, 68)))
+                        NocturneTheme.DrawRounded(e.Graphics, edge, bounds, 8);
+                }
+                if (Underline && Selected)
+                    using (var accent = new SolidBrush(NocturneTheme.Accent))
+                        e.Graphics.FillRectangle(accent, Width / 6, Height - 3, Width * 2 / 3, 3);
+                NocturneSettingsText.DrawText(e.Graphics, Text, Font, ClientRectangle,
+                    Selected ? NocturneTheme.Accent : Hovered ? NocturneTheme.Ink : NocturneTheme.Muted,
+                    TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter |
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
+                return;
+            }
             Color background = Selected ? hasCorner ? Color.FromArgb(29, 43, 25) : Color.FromArgb(51, 56, 64) :
                 Hovered ? Color.FromArgb(39, 44, 52) : hasCorner ? Color.FromArgb(27, 32, 38) : Color.Transparent;
             if (background.A > 0)
