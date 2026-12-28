@@ -30,10 +30,17 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.21.0";
+        internal const string CurrentVersion = "0.22.0";
         internal const string CurrentDate = "29.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Заряд Razer Basilisk V3 Pro",
+            new AppRelease(CurrentVersion, CurrentDate, "Профили Razer Basilisk V3 Pro",
+                "В разделе «Мышь» можно редактировать три локальных профиля и переносить настройки из памяти Basilisk V3 Pro. Изменения сохраняются только на ПК.",
+                new[] {
+                    "В профиле доступны ступени DPI, назначения кнопок, режимы колеса и подсветка. Питание и частота опроса общие для всех профилей.",
+                    "Для переноса сохраните профиль в памяти мыши через Synapse, закройте Synapse и выберите нужные группы настроек.",
+                    "Чтение через USB и комплектный приёмник 2,4 ГГц экспериментальное. Запись настроек в мышь отключена."
+                }, new string[0]),
+            new AppRelease("0.21.0", "29.12.2026", "Заряд Razer Basilisk V3 Pro",
                 "Добавлена экспериментальная поддержка Basilisk V3 Pro через приёмник 2,4 ГГц и USB-кабель. Для чтения заряда закройте Synapse. Проверено на имитации.",
                 new[] {
                     "Оверлей и трей показывают процент и состояние зарядки мыши.",
