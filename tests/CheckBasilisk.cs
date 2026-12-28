@@ -1,0 +1,181 @@
+﻿// Run from the repository root after Build.ps1 -OutputDirectory .\dist\check:
+// & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /out:dist\check\CheckBasilisk.exe tests\CheckBasilisk.cs
+// .\dist\check\CheckBasilisk.exe
+using System;
+using System.ComponentModel;
+using System.Drawing;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+
+internal static class CheckBasilisk
+{
+    const BindingFlags Instance = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+    const BindingFlags Static = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+    static readonly Assembly App = Assembly.LoadFile(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "PeripheralBatteryOverlay.exe"));
+    static Type T(string name) { return App.GetType("BarracudaOverlay." + name, true); }
+    static object Field(object obj, string name) { return obj.GetType().GetField(name, Instance).GetValue(obj); }
+    static object Call(object obj, string method, params object[] args)
+    {
+        return obj.GetType().GetMethod(method, Instance).Invoke(obj, args);
+    }
+    static object Reader(string name, params object[] args)
+    {
+        return T("BasiliskCharge").GetMethod(name, Static).Invoke(null, args);
+    }
+    static void Check(bool ok, string detail) { if (!ok) throw new Exception(detail); }
+
+    static void DeviceFilter()
+    {
+        string[] paths = { "hid#vid_1532&pid_00ab&mi_00", "hid#vid_1532&pid_0574",
+            "hid#vid_09da&pid_503e", "HID#VID_1532&PID_00AA&MI_00" };
+        var chosen = (string[])Reader("CandidatePaths", (object)paths);
+        Check(chosen.Length == 2 && chosen[0] == paths[3] && chosen[1] == paths[0], "Prefer USB");
+        foreach (int[] sample in new[] {
+            new[] {0x1532, 0xaa, 1, 2, 91, 1}, new[] {0x1532, 0xab, 1, 2, 91, 1},
+            new[] {0x1532, 0x574, 1, 2, 91, 0}, new[] {0x09da, 0xab, 1, 2, 91, 0},
+            new[] {0x1532, 0xab, 1, 2, 0, 0}, new[] {0x1532, 0xaa, 1, 6, 91, 0},
+            new[] {0x1532, 0xab, 0x59, 1, 51, 0}, new[] {0x1532, 0xcd, 1, 2, 91, 0} })
+        {
+            object a = Activator.CreateInstance(T("Battery+HidAttributes"));
+            object c = Activator.CreateInstance(T("Battery+HidCaps"));
+            int i = 0;
+            foreach (string key in new[] { "VendorId", "ProductId", "UsagePage", "Usage", "FeatureLength" })
+            {
+                object target = i < 2 ? a : c;
+                target.GetType().GetField(key).SetValue(target, (ushort)sample[i++]);
+            }
+            Check((bool)Reader("Matches", a, c) == (sample[5] == 1), "HID collection");
+        }
+    }
+
+    static object Sample(int level, int charging, int corrupt = -1, int synapseAfter = 99, bool cancel = false)
+    {
+        int sent = 0, received = 0;
+        using (var cts = new CancellationTokenSource())
+        {
+            Func<byte[], bool> send = packet =>
+            {
+                Check(++sent <= 2 && packet.Length == 91, "Request count or length");
+                byte[] expected = new byte[91];
+                expected[2] = 31; expected[6] = 2; expected[7] = 7;
+                expected[8] = (byte)(sent == 1 ? 128 : 132);
+                expected[89] = (byte)(sent == 1 ? 133 : 129);
+                Check(BitConverter.ToString(packet) == BitConverter.ToString(expected), "Request bytes");
+                if (cancel) cts.Cancel();
+                return true;
+            };
+            Func<byte[], bool> receive = reply =>
+            {
+                received++;
+                if (level < 0 || (received == 2 && charging < 0)) return false;
+                reply[1] = 2; reply[2] = 31; reply[6] = 2; reply[7] = 7;
+                reply[8] = (byte)(received == 1 ? 128 : 132);
+                reply[10] = (byte)(received == 1 ? level : charging);
+                if (corrupt >= 0 && corrupt != 89) reply[corrupt] ^= 1;
+                for (int i = 3; i <= 88; ++i) reply[89] ^= reply[i];
+                if (corrupt == 89) reply[89] ^= 1;
+                return true;
+            };
+            Func<bool> synapse = () => received >= synapseAfter;
+            object status = Reader("Read", "USB", cts.Token, synapse, send, receive, new StringBuilder());
+            if (synapseAfter < 2) Check(sent == synapseAfter && received == synapseAfter, "Synapse active");
+            if (cancel) Check(sent == 1 && received == 0, "Cancellation");
+            return status;
+        }
+    }
+
+    static void Expect(object status, int? percent, bool charging)
+    {
+        Check((int?)Field(status, "Percent") == percent && (bool)Field(status, "Charging") == charging, "Battery status");
+    }
+
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd, int index);
+
+    static void Overlay(string path, bool shared, object good, object other, object paused)
+    {
+        object state = Enum.Parse(T("UpdateState"), "Idle");
+        using (var window = (Form)Activator.CreateInstance(T("BatteryOverlay"), Instance, null, new[] {state, path}, null))
+        using (var behind = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
+            Bounds = new Rectangle(70, 70, 320, 220), FormBorderStyle = FormBorderStyle.None })
+        {
+            // Suppress real HID readers and update checks before showing the window.
+            var events = (EventHandlerList)typeof(Component).GetProperty("Events", Instance).GetValue(window, null);
+            object key = typeof(Form).GetField("EVENT_SHOWN", Static).GetValue(null);
+            Check(events[key] != null, "Shown handlers");
+            events.RemoveHandler(key, events[key]);
+            behind.Show();
+            window.Location = new Point(90, 90);
+            window.Show();
+            Application.DoEvents();
+            window.Location = new Point(90, 90);
+            Check(window.TopMost && (GetWindowLong(window.Handle, -20) & 0x80028) == 0x80028, "Topmost layered transparent window");
+            Check(WindowFromPoint(new Point(120, 110)) == behind.Handle, "Click-through");
+            object mouse = Field(window, "mouse"), headset = Field(window, "headset");
+            var mt = (NotifyIcon)Field(mouse, "tray");
+            var ht = (NotifyIcon)Field(headset, "tray");
+            var combined = (NotifyIcon)Field(window, "sharedTray");
+            Check(combined.Visible == shared && mt.Visible != shared && ht.Visible != shared, "Tray mode");
+            Call(window, "SetReading", headset, other);
+            Call(window, "SetMouseReading", false, good);
+            Check(mt.Text.Contains("Bloody") && mt.Text.Contains("100%") && ht.Text.Contains("50%"), "Bloody + headset");
+            Call(window, "SetMouseReading", true, good);
+            Check(mt.Text.Contains("Basilisk") && mt.Text.Contains("100%"), "Same percent, new name");
+            Call(window, "SetMouseReading", false, other);
+            Check(mt.Text.Contains("100%") && ht.Text.Contains("50%"), "No overwrite by Bloody");
+            if (!shared)
+                Check((int)Field(mouse, "iconPercent") == 100 && (int)Field(headset, "iconPercent") == 50, "Numeric icons");
+            var menu = combined.ContextMenuStrip;
+            menu.Show(new Point(440, 50));
+            var item = (ToolStripMenuItem)Field(mouse, "menuItem");
+            Check(item.Text.Contains("Basilisk") && item.Text.Contains("100%") &&
+                ((ToolStripMenuItem)Field(headset, "menuItem")).Text.Contains("50%"), "Menu readings");
+            Call(window, "SetMouseReading", true, paused);
+            Application.DoEvents();
+            Check(menu.Width == 400 && item.Bounds.Left == 8 && menu.Width - item.Bounds.Right == 8, "Open menu width and margins");
+            Check(item.Text.Contains("Synapse") && !item.Text.Contains("%"), "No stale percent");
+            Call(window, "SetMouseReading", true, null);
+            Check(item.Text.Contains("Bloody") && item.Text.Contains("50%"), "Unplug");
+            menu.Close();
+            Call(Field(window, "settings"), "Save", path);
+        }
+    }
+
+    [STAThread]
+    static int Main()
+    {
+        try { Run(); return 0; }
+        catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+
+    static void Run()
+    {
+        Application.EnableVisualStyles();
+        DeviceFilter();
+        var full = Sample(255, 1);
+        var half = Sample(128, 0);
+        var paused = Sample(128, 0, -1, 0);
+        Expect(full, 100, true); Expect(half, 50, false); Expect(paused, null, false);
+        Expect(Sample(0, 0), 0, false); Expect(Sample(69, -1), 27, false);
+        Expect(Sample(69, 3), 27, false); Expect(Sample(-1, 1), null, false);
+        Expect(Sample(128, 1, -1, 1), null, false);
+        Expect(Sample(128, 1, -1, 99, true), null, false);
+        foreach (int i in new[] {0, 1, 2, 3, 5, 6, 7, 8, 89}) Expect(Sample(128, 1, i), null, false);
+        Console.WriteLine("OK: HID filters, packets, charging, errors, Synapse, cancellation");
+        string path = Path.GetTempFileName();
+        try
+        {
+            foreach (string mode in new[] {"Separate", "Shared"})
+            {
+                File.WriteAllLines(path, new[] {"TrayMode=" + mode, "OverlayTopMost=True", "ModeHotkey=0"});
+                for (int i = 0; i < 2; ++i) Overlay(path, mode == "Shared", full, half, paused);
+                Console.WriteLine("OK: " + mode + ", reload, menu, switching, topmost, hit test");
+            }
+        }
+        finally { File.Delete(path); }
+    }
+}

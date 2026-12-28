@@ -220,8 +220,9 @@ namespace BarracudaOverlay
             Size = new Size(384, glyph == NocturneIcon.Headset ? 89 : 70);
         }
 
-        internal void UpdateReading(BatteryStatus reading, string description, Color accent)
+        internal void UpdateReading(string name, BatteryStatus reading, string description, Color accent)
         {
+            DeviceName = name;
             Text = description;
             Percent = reading.Percent;
             Accent = accent;

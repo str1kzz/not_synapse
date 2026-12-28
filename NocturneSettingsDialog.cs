@@ -720,7 +720,7 @@ namespace BarracudaOverlay
             var previewMenu = new NocturneSettingsCard { Dark = true, Radius = 8, Visible = false };
             previewCard.Controls.Add(previewMenu);
             var headsetReading = AddPageHeading(previewMenu, "Razer Barracuda X Chroma   57%", SmallFont);
-            var mouseReading = AddPageHeading(previewMenu, "Bloody   76%", SmallFont);
+            var mouseReading = AddPageHeading(previewMenu, "Мышь   76%", SmallFont);
             var menuButton = new NocturneDialogButton { Text = "Показать меню трея", Font = SmallBoldFont };
             previewCard.Controls.Add(menuButton);
             bool menuOpen = false;
@@ -1970,7 +1970,7 @@ namespace BarracudaOverlay
             if (!shared)
                 using (var icon = TrayIcons.CreateNumber(76, Color.FromArgb(117, 230, 169), design: design, charging: true, frame: 9))
                     second = icon.ToBitmap();
-            AccessibleName = shared ? "Общий значок трея" : "Значки трея: Razer 57%, Bloody 76%";
+            AccessibleName = shared ? "Общий значок трея" : "Значки трея: наушники 57%, мышь 76%";
             Invalidate();
         }
 

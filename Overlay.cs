@@ -135,6 +135,8 @@ namespace BarracudaOverlay
         private NocturneAudioDialog audioDialog;
         private Task headsetWatch;
         private Task mouseWatch;
+        private BatteryStatus bloodyReading;
+        private BatteryStatus basiliskReading;
         private bool canClose;
         private bool closing;
         private bool moveMode;
@@ -175,7 +177,7 @@ namespace BarracudaOverlay
             NocturneMenuRenderer.Apply(menu);
             menu.Items.Add(new NocturneCaptionItem());
             headset = new DeviceIndicator("Barracuda X Chroma", NocturneIcon.Headset, TrayIcons.HeadsetNumberColor, menu, Toggle);
-            mouse = new DeviceIndicator("Мышь Bloody", NocturneIcon.Mouse, TrayIcons.MouseNumberColor, menu, Toggle);
+            mouse = new DeviceIndicator("Мышь", NocturneIcon.Mouse, TrayIcons.MouseNumberColor, menu, Toggle);
             UpdateOverlaySize();
             PlaceOverlay();
             sharedTrayIcon = TrayIcons.CreateShared();
@@ -715,7 +717,8 @@ namespace BarracudaOverlay
         private void StartReading(object sender, EventArgs e)
         {
             var headsetProgress = new Progress<BatteryStatus>(reading => SetReading(headset, reading));
-            var mouseProgress = new Progress<BatteryStatus>(reading => SetReading(mouse, reading));
+            var mouseProgress = new Progress<BatteryStatus>(reading => SetMouseReading(false, reading));
+            var basiliskProgress = new Progress<BatteryStatus>(reading => SetMouseReading(true, reading));
             IProgress<bool?> microphoneProgress = new Progress<bool?>(reading =>
             {
                 if (!IsDisposed && !Disposing && !cancellation.IsCancellationRequested)
@@ -731,7 +734,21 @@ namespace BarracudaOverlay
             CancellationToken token = cancellation.Token;
             displayNotification = LightingSensors.RegisterDisplay(Handle);
             headsetWatch = Task.Run(() => Battery.Watch(headsetProgress, equalizer, autoOff, microphone, token, lighting));
-            mouseWatch = Task.Run(() => MouseCharge.Watch(mouseProgress, token));
+            mouseWatch = Task.WhenAll(
+                Task.Run(() => MouseCharge.Watch(mouseProgress, token)),
+                Task.Run(() => BasiliskCharge.Watch(basiliskProgress, token)));
+        }
+
+        // Both progress callbacks run on the UI thread, including hot-plug transitions.
+        private void SetMouseReading(bool basilisk, BatteryStatus reading)
+        {
+            if (basilisk)
+                basiliskReading = reading;
+            else
+                bloodyReading = reading;
+            mouse.Name = basiliskReading != null ? "Razer Basilisk V3 Pro" :
+                bloodyReading != null && bloodyReading.Percent.HasValue ? "Мышь Bloody" : "Мышь";
+            SetReading(mouse, basiliskReading ?? bloodyReading ?? new BatteryStatus(null, false, "Чтение заряда"));
         }
 
         private void SetReading(DeviceIndicator device, BatteryStatus reading)
@@ -1101,7 +1118,8 @@ namespace BarracudaOverlay
                 if (IsDisposed || Disposing || cancellation.IsCancellationRequested)
                     return;
 
-                Clipboard.SetText(mouse.Description + Environment.NewLine + devices);
+                Clipboard.SetText(mouse.Description + Environment.NewLine +
+                    BasiliskCharge.Diagnostics + Environment.NewLine + devices);
                 MessageBox.Show("Диагностика мыши скопирована в буфер обмена.", Text,
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
@@ -1691,7 +1709,7 @@ namespace BarracudaOverlay
 
         private sealed class DeviceIndicator : IDisposable
         {
-            private readonly string name;
+            public string Name { get; set; }
             private readonly Color accent;
             private readonly NotifyIcon tray;
             private readonly NocturneDeviceItem menuItem;
@@ -1721,7 +1739,7 @@ namespace BarracudaOverlay
 
             public DeviceIndicator(string name, NocturneIcon glyph, Color accent, ContextMenuStrip menu, Action toggle)
             {
-                this.name = name;
+                Name = name;
                 this.accent = accent;
                 menuItem = new NocturneDeviceItem(name, glyph);
                 menu.Items.Add(menuItem);
@@ -1732,23 +1750,23 @@ namespace BarracudaOverlay
 
             public bool Update(BatteryStatus reading)
             {
-                if (Status != null && Status.Percent == reading.Percent && Status.Charging == reading.Charging &&
+                if (Status != null && menuItem.DeviceName == Name && Status.Percent == reading.Percent && Status.Charging == reading.Charging &&
                     Status.Detail == reading.Detail && Status.Link == reading.Link &&
                     Status.RemainingMinutes == reading.RemainingMinutes && Status.IsLastKnown == reading.IsLastKnown)
                     return false;
 
                 Status = reading;
                 string detail = reading.Percent.HasValue ? reading.Percent + "% · " + reading.Detail : reading.Detail;
-                Description = name + " · " + detail;
+                Description = Name + " · " + detail;
                 if (reading.RemainingMinutes.HasValue)
                 {
                     int minutes = reading.RemainingMinutes.Value;
                     string remaining = minutes >= 60 ? minutes / 60 + " ч" : minutes + " мин";
                     if (minutes >= 60 && minutes % 60 != 0)
                         remaining += " " + minutes % 60 + " мин";
-                    Description = name + " · " + reading.Percent + "% · ≈" + remaining + " работы";
+                    Description = Name + " · " + reading.Percent + "% · ≈" + remaining + " работы";
                 }
-                menuItem.UpdateReading(reading, Description, DisplayColor);
+                menuItem.UpdateReading(Name, reading, Description, DisplayColor);
                 RefreshTrayText();
                 return true;
             }
