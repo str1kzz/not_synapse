@@ -281,7 +281,7 @@ namespace BarracudaOverlay
             mousePage.ArrangeContent = BindResponsiveLayout(mousePage, mousePage.Arrange);
             FormClosing += delegate(object sender, FormClosingEventArgs e)
             {
-                if (e.CloseReason == CloseReason.UserClosing && MouseLightingTask != null && !MouseLightingTask.IsCompleted)
+                if (e.CloseReason == CloseReason.UserClosing && MouseWriteTask != null && !MouseWriteTask.IsCompleted)
                     e.Cancel = true;
             };
             if (lighting != null)
@@ -1126,7 +1126,7 @@ namespace BarracudaOverlay
             return false;
         }
 
-        internal System.Threading.Tasks.Task MouseLightingTask { get { return mousePage.LightingTask; } }
+        internal System.Threading.Tasks.Task MouseWriteTask { get { return mousePage.WriteTask; } }
 
         internal bool HasUnsavedChanges
         {

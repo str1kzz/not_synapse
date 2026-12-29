@@ -103,7 +103,7 @@ namespace BarracudaOverlay
             if (Battery.SynapseRunning()) throw new IOException("Закройте Synapse для доступа к мыши.");
         }
 
-        // The import path accepts GETs only. Lighting writes have a separate entry point.
+        // The import path accepts GETs only. Writes have a separate entry point and explicit allowlists.
         private static byte[] ReadSetting(SafeFileHandle device, CancellationToken token, byte type,
             byte command, int size, byte[] args)
         {
@@ -114,8 +114,9 @@ namespace BarracudaOverlay
         private static byte[] ExchangeSetting(SafeFileHandle device, CancellationToken token, byte type,
             byte command, int size, byte[] args)
         {
-            if (command < 0x80 && (type != 15 || size != args.Length || !ValidLightingWrite(command, args)))
-                throw new ArgumentException("Недопустимая команда подсветки.");
+            if (command < 0x80 && (size != args.Length || !(type == 15
+                ? ValidLightingWrite(command, args) : ValidControlWrite(type, command, args))))
+                throw new ArgumentException("Недопустимая команда мыши.");
             byte[] request = new byte[FeatureLength], response = new byte[FeatureLength];
             request[2] = Transaction;
             request[6] = (byte)size;
@@ -167,8 +168,7 @@ namespace BarracudaOverlay
             if (!slots.Contains(id)) throw new IOException("Слот больше не назначен. Обновите список.");
             result.Slot = id;
             ReadStages(result, get(4, 0x86, 38, id));
-            // No confirmed scroll-toggle slot for 00AB. Left click stays fixed.
-            byte[] buttons = { 0, 2, 3, 0x34, 0x35, 0, 0x60, 5, 4, 0x0f, 0x6a };
+            byte[] buttons = ButtonIds;
             for (int i = 0; i < buttons.Length; i++)
             {
                 if (buttons[i] == 0) continue;
@@ -198,7 +198,7 @@ namespace BarracudaOverlay
                 result.Rate = 1000 / rate[0];
             int seconds = sleep == null ? 0 : Word(sleep, 0);
             if (seconds >= 60 && seconds <= 900 && seconds % 60 == 0) result.Minutes = seconds / 60;
-            if (low != null && low[0] >= 12 && low[0] <= 63) result.Threshold = (low[0] * 100 + 127) / 255;
+            if (low != null && low[0] >= 12 && low[0] <= 77) result.Threshold = (low[0] * 100 + 127) / 255;
             result.ThresholdSkipped = low != null && result.Threshold == 0;
             return result;
         }
@@ -233,27 +233,13 @@ namespace BarracudaOverlay
 
         private static int DecodeAction(byte[] b)
         {
-            switch (BitConverter.ToString(b, 3, 7))
-            {
-                case "01-01-01-00-00-00-00": return 0;
-                case "01-01-02-00-00-00-00": return 1;
-                case "01-01-03-00-00-00-00": return 2;
-                case "0E-01-68-00-14-00-00":
-                case "0E-03-68-00-14-00-00": return 3;
-                case "0E-01-69-00-14-00-00":
-                case "0E-03-69-00-14-00-00": return 4;
-                case "06-01-06-00-00-00-00": return 6;
-                case "01-01-05-00-00-00-00": return 7;
-                case "01-01-04-00-00-00-00": return 8;
-                case "06-01-05-01-90-01-90":
-                case "06-05-05-01-90-01-90": return 9;
-                case "12-01-01-00-00-00-00": return 10;
-                case "02-02-01-06-00-00-00": return 11;
-                case "02-02-01-19-00-00-00": return 12;
-                case "00-00-00-00-00-00-00": return 13;
-                case "06-05-05-03-20-03-20": return 14;
-                default: return -1;
-            }
+            byte[] action = b.Skip(3).ToArray();
+            int index = Array.FindIndex(ActionBlocks, a => a.SequenceEqual(action));
+            if (index >= 0) return index;
+            // Factory bindings can report length 1 even with extended action data.
+            if (action[1] == 1 && action[0] == 14) action[1] = 3;
+            if (action[1] == 1 && action[0] == 6 && action[2] == 5) action[1] = 5;
+            return Array.FindIndex(ActionBlocks, a => a.SequenceEqual(action));
         }
     }
 }

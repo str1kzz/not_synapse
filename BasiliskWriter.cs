@@ -1,0 +1,275 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using Microsoft.Win32.SafeHandles;
+
+namespace BarracudaOverlay
+{
+    internal enum MouseSection { Sensor, Buttons, Wheel, Lighting, Power }
+
+    internal static partial class BasiliskCharge
+    {
+        // Indexed by BasiliskProfile.Buttons and .Actions. Zero is never a writable button ID.
+        private static readonly byte[] ButtonIds = { 0, 2, 3, 0x34, 0x35, 0x0e, 0x60, 5, 4, 0x0f, 0x6a };
+        private static readonly byte[][] ActionBlocks = {
+            new byte[] {1,1,1,0,0,0,0}, new byte[] {1,1,2,0,0,0,0}, new byte[] {1,1,3,0,0,0,0},
+            new byte[] {14,3,0x68,0,20,0,0}, new byte[] {14,3,0x69,0,20,0,0},
+            new byte[] {7,1,4,0,0,0,0}, new byte[] {6,1,6,0,0,0,0},
+            new byte[] {1,1,5,0,0,0,0}, new byte[] {1,1,4,0,0,0,0},
+            new byte[] {6,5,5,1,144,1,144}, new byte[] {18,1,1,0,0,0,0},
+            new byte[] {2,2,1,6,0,0,0}, new byte[] {2,2,1,25,0,0,0},
+            new byte[7], new byte[] {6,5,5,3,32,3,32}
+        };
+
+        private static byte WithReceiver(Func<QuerySetting, Action<byte,byte,byte[]>, byte> apply)
+        {
+            lock (Channel)
+            {
+                CheckAccess(CancellationToken.None);
+                string[] paths = CandidatePaths(Battery.PresentHidPaths());
+                if (paths.Any(p => p.IndexOf("pid_00aa", StringComparison.OrdinalIgnoreCase) >= 0))
+                    throw new IOException("Отключите кабель мыши и выберите подключение 2,4 ГГц.");
+                using (SafeFileHandle handle = OpenReceiver(paths))
+                {
+                    QuerySetting get = (type, cmd, size, args) =>
+                        ReadSetting(handle, CancellationToken.None, type, cmd, size, args);
+                    var mode = get(0, 0x84, 2);
+                    if (mode == null || mode[0] != 0 || mode[1] != 0)
+                        throw new IOException("Закройте ПО Razer и проверьте режим мыши.");
+                    return apply(get, (type, cmd, payload) =>
+                    {
+                        byte[] ack = ExchangeSetting(handle, CancellationToken.None, type, cmd, payload.Length, payload);
+                        if (ack == null || !ack.SequenceEqual(payload))
+                            throw new IOException(String.Format("Мышь не подтвердила команду {0:X2}/{1:X2}.",type,cmd));
+                    });
+                }
+            }
+        }
+
+        private static SafeFileHandle OpenReceiver(string[] paths)
+        {
+            SafeFileHandle found = null;
+            try
+            {
+                foreach (string path in paths)
+                {
+                    SafeFileHandle handle = Battery.OpenHid(path);
+                    try
+                    {
+                        Battery.HidAttributes a;
+                        if (handle.IsInvalid || !Battery.ReadAttributes(handle, out a) ||
+                            !Matches(a, Battery.ReadCaps(handle))) continue;
+                        if (a.ProductId != Wireless || a.VersionNumber != 0x0100)
+                            throw new IOException("Запись доступна для приёмника 1532:00AB ревизии 0100.");
+                        if (found != null) throw new IOException("Оставьте один приёмник Basilisk.");
+                        found = handle;
+                    }
+                    finally { if (handle != found) handle.Dispose(); }
+                }
+                if (found == null) throw new IOException("Подключите приёмник Basilisk V3 Pro и разбудите мышь.");
+                return found;
+            }
+            catch
+            {
+                if (found != null) found.Dispose();
+                throw;
+            }
+        }
+
+        private static void CheckSlot(QuerySetting get, byte slot)
+        {
+            var active = get(5, 0x84, 0);
+            if (active == null || active[0] != slot)
+                throw new IOException("Не удалось подтвердить активный слот мыши.");
+        }
+
+        internal static bool ValidControlWrite(byte type, byte command, byte[] b)
+        {
+            if (type == 0) return command == 5 && b.Length == 1 && (b[0] == 1 || b[0] == 2 || b[0] == 8);
+            if (type == 7)
+            {
+                if (command == 1) return b.Length == 1 && b[0] >= 12 && b[0] <= 77;
+                if (command != 3 || b.Length != 2) return false;
+                int seconds = Word(b,0);
+                return seconds >= 60 && seconds <= 900 && seconds % 60 == 0;
+            }
+            if (b.Length < 2 || b[0] < 1 || b[0] > 5) return false;
+            if (type == 2)
+            {
+                if (command == 12) return b.Length == 10 && Array.IndexOf(ButtonIds,b[1]) > 0 &&
+                    b[2] == 0 && DecodeAction(b) >= 0;
+                return (command == 20 || command == 22 || command == 23) && b.Length == 2 && b[1] <= 1;
+            }
+            if (type != 4) return false;
+            if (command == 5) return b.Length == 7 && BasiliskProfile.ValidDpi(Word(b,1)) &&
+                BasiliskProfile.ValidDpi(Word(b,3)) && Word(b,5) == 0;
+            if (command != 6 || b.Length != 38) return false;
+            var stages = new BasiliskSnapshot { Slot = b[0] };
+            ReadStages(stages,b);
+            return stages.X != null;
+        }
+
+        private sealed class Setting
+        {
+            internal byte Type, Command;
+            internal byte[] Before, Target;
+            internal bool Changed { get { return !Before.SequenceEqual(Target); } }
+
+            // Global controls have no bank. For banked controls compare both the assigned
+            // profile and the effective state. Keep the original payload for exact rollback.
+            internal byte[] Read(QuerySetting get)
+            {
+                bool banked = Type == 2 || Type == 4;
+                byte[] args = banked ? Target.Take(Command == 12 ? 3 : 1).ToArray() : new byte[0];
+                byte[] value = get(Type,(byte)(Command | 128),Target.Length,args);
+                if (value == null || !value.Take(args.Length).SequenceEqual(args) ||
+                    !ValidControlWrite(Type,Command,value))
+                    throw new IOException(String.Format("Не удалось прочитать или распознать параметр {0:X2}/{1:X2}.",Type,Command));
+                if (banked)
+                {
+                    args[0] = 0;
+                    byte[] live = get(Type,(byte)(Command | 128),Target.Length,args);
+                    if (live == null || live[0] != 0 || !value.Skip(1).SequenceEqual(live.Skip(1)))
+                        throw new IOException("Текущие параметры мыши отличаются от выбранного слота.");
+                }
+                return value;
+            }
+        }
+
+        private static void PutWord(byte[] bytes, int index, int number)
+        {
+            bytes[index] = (byte)(number >> 8);
+            bytes[index+1] = (byte)number;
+        }
+
+        private static byte[] EncodeStages(byte[] original, BasiliskProfile p)
+        {
+            var result = new byte[38];
+            int keep = Math.Min(original[2],p.X.Length);
+            Array.Copy(original,result,3+keep*7);
+            result[2] = (byte)p.X.Length;
+            var used = new HashSet<byte>();
+            for (int i=0; i<p.X.Length; ++i)
+            {
+                int row = 3+i*7;
+                if (i >= keep)
+                {
+                    byte id = 1;
+                    while (used.Contains(id)) id++;
+                    result[row] = id;
+                }
+                used.Add(result[row]);
+                if (i == p.Stage) result[1] = result[row];
+                // 0100 stores a third word per stage. Preserve independent values.
+                if (i >= keep || Word(original,row+5) == Word(original,row+1))
+                    PutWord(result,row+5,p.X[i]);
+                PutWord(result,row+1,p.X[i]);
+                PutWord(result,row+3,p.Y[i]);
+            }
+            return result;
+        }
+
+        internal static byte ApplyControls(BasiliskProfiles data, MouseSection section, int key)
+        {
+            return WithReceiver((get,write) => SetControls(data,section,key,get,write));
+        }
+
+        internal static byte SetControls(BasiliskProfiles data, MouseSection section, int key,
+            QuerySetting get, Action<byte,byte,byte[]> write)
+        {
+            if (!data.Valid()) throw new ArgumentException("Проверьте значения в профиле мыши.");
+            var p = data.Current;
+            byte slot = ReadInventory(get).Active;
+            if (slot == 0) throw new IOException("Не удалось определить активный слот мыши.");
+            var plan = new List<Setting>();
+            Func<byte,byte,byte[],Setting> add = (type,cmd,target) => {
+                var field = new Setting { Type=type, Command=cmd, Target=target };
+                field.Before = field.Read(get);
+                plan.Add(field);
+                return field;
+            };
+            switch (section)
+            {
+                case MouseSection.Sensor:
+                    var table = new byte[38];
+                    table[0] = slot;
+                    var stages = add(4,6,table);
+                    stages.Target = EncodeStages(stages.Before,p);
+                    byte[] scalar = {slot,0,0,0,0,0,0};
+                    PutWord(scalar,1,p.X[p.Stage]);
+                    PutWord(scalar,3,p.Y[p.Stage]);
+                    add(4,5,scalar);
+                    add(0,5,new byte[] {(byte)(1000/data.Rate)});
+                    break;
+                case MouseSection.Buttons:
+                    if (key <= 0 || key >= ButtonIds.Length) throw new ArgumentException("Выберите кнопку, кроме левой.");
+                    var button = add(2,12,new byte[] {slot,ButtonIds[key],0}.Concat(ActionBlocks[p.Bindings[key]]).ToArray());
+                    if (DecodeAction(button.Before) == p.Bindings[key]) button.Target = button.Before;
+                    break;
+                case MouseSection.Wheel:
+                    if (p.FreeSpin && p.Smart) throw new ArgumentException("Для Smart-Reel выберите режим с отсечками.");
+                    // Disable Smart-Reel before entering free spin. Enable it only after returning to tactile mode.
+                    if (!p.Smart) add(2,23,new byte[] {slot,0});
+                    add(2,20,new byte[] {slot,(byte)(p.FreeSpin ? 1 : 0)});
+                    if (p.Smart) add(2,23,new byte[] {slot,1});
+                    add(2,22,new byte[] {slot,(byte)(p.Acceleration ? 1 : 0)});
+                    break;
+                case MouseSection.Power:
+                    var low = add(7,1,new byte[] {(byte)((data.Threshold*255+50)/100)});
+                    if ((low.Before[0]*100+127)/255 == data.Threshold) low.Target = low.Before;
+                    // A shorter timeout can send an idle mouse straight to sleep.
+                    byte[] sleep = new byte[2];
+                    PutWord(sleep,0,data.Minutes*60);
+                    add(7,3,sleep);
+                    break;
+                default: throw new ArgumentOutOfRangeException("section");
+            }
+            if (plan.Any(f => !ValidControlWrite(f.Type,f.Command,f.Target)))
+                throw new IOException("Проверьте параметры записи.");
+            CheckSlot(get,slot);
+            if (!plan.Any(f => f.Changed)) return slot;
+            var sent = new List<Setting>();
+            try
+            {
+                foreach (var f in plan.Where(f => f.Changed))
+                {
+                    sent.Add(f);
+                    write(f.Type,f.Command,f.Target);
+                }
+                VerifyControls(get,slot,plan,false);
+            }
+            catch (IOException error)
+            {
+                // A table write can also update the scalar. Restore the table first and scalar last.
+                sent.Reverse();
+                if (section == MouseSection.Sensor && plan[0].Changed)
+                {
+                    sent.Remove(plan[1]);
+                    sent.Add(plan[1]);
+                }
+                foreach (var f in sent)
+                {
+                    try { write(f.Type,f.Command,f.Before); }
+                    catch (IOException) { /* Verify actual state even after a lost response. */ }
+                }
+                try { VerifyControls(get,slot,plan,true); }
+                catch (IOException)
+                {
+                    throw new IOException(error.Message+" Восстановление не подтверждено. Проверьте раздел и слот "+slot+".",error);
+                }
+                throw new IOException(error.Message+" Исходные параметры восстановлены.",error);
+            }
+            return slot;
+        }
+
+        private static void VerifyControls(QuerySetting get, byte slot, List<Setting> plan, bool restore)
+        {
+            foreach (var f in plan)
+                if (!f.Read(get).SequenceEqual(restore ? f.Before : f.Target))
+                    throw new IOException(String.Format("Не совпало значение {0:X2}/{1:X2}.",f.Type,f.Command));
+            CheckSlot(get,slot);
+        }
+    }
+}

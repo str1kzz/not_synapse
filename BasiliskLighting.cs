@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Threading;
-using Microsoft.Win32.SafeHandles;
 
 namespace BarracudaOverlay
 {
@@ -24,54 +22,8 @@ namespace BarracudaOverlay
 
         internal static byte ApplyLighting(int[] colors, int[] brightness, bool spectrum)
         {
-            lock (Channel)
-            {
-                CheckAccess(CancellationToken.None);
-                string[] paths = CandidatePaths(Battery.PresentHidPaths());
-                if (paths.Any(p => p.IndexOf("pid_00aa", StringComparison.OrdinalIgnoreCase) >= 0))
-                    throw new IOException("Отключите кабель мыши и выберите подключение 2,4 ГГц.");
-                using (SafeFileHandle handle = OpenLightingDevice(paths))
-                {
-                    return SetLighting(colors, brightness, spectrum,
-                        (type, cmd, size, args) => ReadSetting(handle, CancellationToken.None, type, cmd, size, args),
-                        payload => {
-                            byte cmd = payload.Length == 3 ? (byte)4 : (byte)2;
-                            byte[] ack = ExchangeSetting(handle, CancellationToken.None, 15, cmd, payload.Length, payload);
-                            if (ack == null || !ack.SequenceEqual(payload))
-                                throw new IOException("Мышь не подтвердила команду подсветки.");
-                        });
-                }
-            }
-        }
-
-        private static SafeFileHandle OpenLightingDevice(string[] paths)
-        {
-            SafeFileHandle found = null;
-            try
-            {
-                foreach (string path in paths)
-                {
-                    SafeFileHandle handle = Battery.OpenHid(path);
-                    try
-                    {
-                        Battery.HidAttributes a;
-                        if (handle.IsInvalid || !Battery.ReadAttributes(handle, out a) ||
-                            !Matches(a, Battery.ReadCaps(handle))) continue;
-                        if (a.ProductId != Wireless || a.VersionNumber != 0x0100)
-                            throw new IOException("Подсветка доступна для приёмника 1532:00AB ревизии 0100.");
-                        if (found != null) throw new IOException("Оставьте один приёмник Basilisk.");
-                        found = handle;
-                    }
-                    finally { if (handle != found) handle.Dispose(); }
-                }
-                if (found == null) throw new IOException("Подключите приёмник Basilisk V3 Pro и разбудите мышь.");
-                return found;
-            }
-            catch
-            {
-                if (found != null) found.Dispose();
-                throw;
-            }
+            return WithReceiver((get, write) => SetLighting(colors, brightness, spectrum, get,
+                payload => write(15, payload.Length == 3 ? (byte)4 : (byte)2, payload)));
         }
 
         // Represent the state as six reversible commands, effect then brightness per zone.
@@ -105,13 +57,6 @@ namespace BarracudaOverlay
                     throw new IOException("Подсветка мыши отличается от ожидаемой.");
             }
             CheckSlot(get, slot);
-        }
-
-        private static void CheckSlot(QuerySetting get, byte slot)
-        {
-            var active = get(5, 0x84, 0);
-            if (active == null || active[0] != slot)
-                throw new IOException("Не удалось подтвердить активный слот мыши.");
         }
 
         internal static byte SetLighting(int[] colors, int[] brightness, bool spectrum,

@@ -34,7 +34,7 @@ internal static class CheckBasiliskSettings
         if (type == 15 && command == 0x82)
             return new byte[] { 0, 1, 1, 0, 0, 1, 0x91, 0x22, 0x31, 0, 0, 0 };
         if (type == 0 && command == 0x85) return new byte[] { 2 };
-        if (type == 7 && command == 0x81) return new byte[] { 0x4c };
+        if (type == 7 && command == 0x81) return new byte[] { 0x4e };
         return null;
     }
 
@@ -103,7 +103,7 @@ internal static class CheckBasiliskSettings
         Check(snapshot.SpectrumZones == 3 && snapshot.Brightness.All(v => v == 33) &&
             snapshot.Colors.All(v => v == -1), "Spectrum is not static");
         Check(snapshot.Actions[3] == 3 && snapshot.Actions[4] == 4 && snapshot.Actions[9] == 9, "0100 bindings");
-        Check(snapshot.Minutes == 5 && snapshot.ThresholdSkipped && snapshot.Threshold == 0, "Skip 0x4D");
+        Check(snapshot.Minutes == 5 && !snapshot.ThresholdSkipped && snapshot.Threshold == 30, "Factory threshold 0x4D");
         int writes = 0, failAt = 3;
         Action<byte[]> write = b => {
             Check(b[0] == 3 && (b.Length == 3 || b.Length == 9 || b.Length == 12), "Assigned bank");
@@ -159,7 +159,7 @@ internal static class CheckBasiliskSettings
                 typeof(NocturneMousePage).GetMethod("Build", flags).Invoke(page, null);
                 int extent = page.Arrange(432, false)+16;
                 Check(extent >= content.Bottom, "Scroll extent " + i);
-                Check(content.Height > 300 && content.Height <= 730, "Layout " + i);
+                Check(content.Height > 300 && content.Height <= (i==1 ? 810 : 730), "Layout " + i);
                 using (var bitmap = new Bitmap(content.Width, content.Height))
                 {
                     content.DrawToBitmap(bitmap, content.ClientRectangle);
@@ -171,9 +171,16 @@ internal static class CheckBasiliskSettings
                     Check(buttons.Single(c => c.Text=="Применить цвета").Enabled &&
                         buttons.Single(c => c.Text=="Включить спектр").Enabled, "Wireless controls");
                 }
+                else
+                {
+                    var apply = content.Controls.OfType<Panel>().SelectMany(c => c.Controls.OfType<Button>())
+                        .Single(c => c.Text=="Применить к мыши");
+                    Check(apply.Enabled && apply.Parent.Bottom < page.Height, "Apply visible on tab " + i);
+                }
                 if (i == 0)
                 {
-                    var number = content.Controls.OfType<Panel>().SelectMany(c => c.Controls.OfType<NumericUpDown>()).First();
+                    var number = content.Controls.OfType<Panel>().SelectMany(c => c.Controls.OfType<Panel>())
+                        .SelectMany(c => c.Controls.OfType<NumericUpDown>()).First();
                     number.Value = number.Value < 30000 ? number.Value + 1 : number.Value - 1;
                     Check(page.HasChanges, "Local draft");
                 }

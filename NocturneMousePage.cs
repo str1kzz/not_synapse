@@ -22,10 +22,10 @@ namespace BarracudaOverlay
         private MouseUi ui;
         private BatteryStatus status;
         private BasiliskPreview preview;
-        private Panel lightingNote, lightingHint;
-        internal Task LightingTask { get; private set; }
-        private string lightingResult;
-        private bool lightingFailed;
+        private Panel writeNote, writeHint;
+        internal Task WriteTask { get; private set; }
+        private string writeResult;
+        private bool writeFailed;
         private BasiliskProfile Profile { get { return data.Current; } }
         internal Action ArrangeContent;
         internal bool HasChanges { get; private set; }
@@ -67,14 +67,19 @@ namespace BarracudaOverlay
             return error;
         }
 
+        private void ClearResult()
+        {
+            if (writeResult != null)
+            {
+                writeResult = null;
+                if (writeNote != null && !writeNote.IsDisposed) writeNote.Visible = false;
+                if (writeHint != null && !writeHint.IsDisposed) writeHint.Visible = true;
+            }
+        }
+
         private void Edit()
         {
-            if (lightingResult != null)
-            {
-                lightingResult = null;
-                if (lightingNote != null && !lightingNote.IsDisposed) lightingNote.Visible = false;
-                if (lightingHint != null && !lightingHint.IsDisposed) lightingHint.Visible = true;
-            }
+            ClearResult();
             HasChanges = saved != data.Serialize();
             changed();
         }
@@ -169,13 +174,17 @@ namespace BarracudaOverlay
                     var error = Card();
                     Finish(error,pad + ui.Note(error,loadError,inset,pad,Inner));
                 }
-                else switch (tab)
+                else
                 {
-                    case 0: Sensor(); break;
-                    case 1: Buttons(); break;
-                    case 2: Wheel(); break;
-                    case 3: Lighting(); break;
-                    case 4: Power(); break;
+                    if (tab != (int)MouseSection.Lighting) ApplyBar();
+                    switch (tab)
+                    {
+                        case 0: Sensor(); break;
+                        case 1: Buttons(); break;
+                        case 2: Wheel(); break;
+                        case 3: Lighting(); break;
+                        case 4: Power(); break;
+                    }
                 }
             }
             finally { content.ResumeLayout(true); building = false; }
@@ -253,7 +262,7 @@ namespace BarracudaOverlay
             {
                 int index = i;
                 ui.Button(content,Tabs[i],(int)Math.Round(x),y,sizes[i],h,
-                    delegate { tab = index; Rebuild(true); },MouseStyle.Tab,i==tab,small ? 13 : 14);
+                    delegate { ClearResult(); tab = index; Rebuild(true); },MouseStyle.Tab,i==tab,small ? 13 : 14);
                 x += sizes[i]+space;
             }
             Divider(content,0,y+h,width);
@@ -319,7 +328,7 @@ namespace BarracudaOverlay
                 var frame = ui.Put(parent,new MousePanel(ui.S(8),number.BackColor,MouseUi.C(0x333943)),right,y+1,117,33);
                 ui.Button(frame,"−",2,3,27,27,number.DownButton,MouseStyle.Nudge,false,17).AccessibleName = "Уменьшить "+name;
                 ui.Button(frame,"+",88,3,27,27,number.UpButton,MouseStyle.Nudge,false,17).AccessibleName = "Увеличить "+name;
-                ui.Put(parent,number,right+30,y+7,57,22).BringToFront();
+                ui.Put(frame,number,30,6,57,22).BringToFront();
             }
             else
             {
@@ -385,7 +394,7 @@ namespace BarracudaOverlay
         }
         private static string Format(int n) { return n.ToString("#,0",System.Globalization.CultureInfo.GetCultureInfo("ru-RU")); }
 
-        private void Pick(int i) { key = i; Rebuild(); }
+        private void Pick(int i) { ClearResult(); key = i; Rebuild(); }
 
         private void Buttons()
         {
@@ -443,7 +452,7 @@ namespace BarracudaOverlay
             bottom += CardGap;
             card = Card();
             Heading(card,"Наклоны колеса",pad);
-            ui.Button(card,"Назначить кнопки →",RightEdge-145,pad,145,20,delegate { tab=1; key=3; Rebuild(true); });
+            ui.Button(card,"Назначить кнопки →",RightEdge-145,pad,145,20,delegate { ClearResult(); tab=1; key=3; Rebuild(true); });
             Finish(card,pad+20);
         }
 
@@ -493,58 +502,98 @@ namespace BarracudaOverlay
             y += 20+gap;
             Range(card,"Яркость",0,100,1,p.Brightness[zone],y,v => { p.Brightness[zone]=v; preview.Relight(); },"%");
             y = Rule(card,y+22+gap);
-            bool busy = LightingTask != null;
+            bool busy = WriteTask != null;
             bool supported = Connected && Link == "2,4 ГГц";
             string hint = Link == "USB" ? "Для записи подсветки отключите кабель и используйте приёмник 2,4 ГГц." :
                 "Обе кнопки запишут эффект и яркость трёх зон в активный слот мыши. «Сохранить» обновит только профиль на ПК.";
-            lightingHint = ui.Put(card,new Panel { BackColor=MouseUi.Card },inset,y,Inner,1);
-            int noteHeight = ui.Note(lightingHint,hint,0,0,Inner);
-            lightingHint.Height = ui.S(noteHeight);
-            if (lightingResult != null)
-            {
-                lightingHint.Visible = false;
-                lightingNote = ui.Put(card,new Panel { BackColor=MouseUi.Card },inset,y,Inner,1);
-                int lines = ui.Note(lightingNote,lightingResult,0,0,Inner,lightingFailed ? MouseUi.C(0xffcf80) : MouseUi.Green);
-                noteHeight = Math.Max(noteHeight,lines);
-                lightingNote.Height = ui.S(noteHeight);
-            }
+            int noteHeight = MessageArea(card,hint,y,Inner);
             y += noteHeight+gap;
             int button = Math.Min(190,(Inner-10)/2);
             ui.Button(card,busy ? "Проверка…" : "Применить цвета",inset,y,button,36,
-                () => SendLights(false),MouseStyle.Primary).Enabled = supported && !busy;
+                () => SendSection(false),MouseStyle.Primary).Enabled = supported && !busy;
             ui.Button(card,"Включить спектр",inset+button+10,y,button,36,
-                () => SendLights(true),MouseStyle.Secondary).Enabled = supported && !busy;
+                () => SendSection(true),MouseStyle.Secondary).Enabled = supported && !busy;
             Finish(card,y+36);
         }
 
-        private async void SendLights(bool spectrum)
+        private int MessageArea(Panel card,string hint,int y,int w)
         {
-            if (LightingTask != null || !Connected || Link != "2,4 ГГц") return;
-            var colors = (int[])Profile.Colors.Clone();
-            var levels = (int[])Profile.Brightness.Clone();
-            lightingResult = null;
+            writeHint = ui.Put(card,new Panel { BackColor=MouseUi.Card },inset,y,w,1);
+            int noteHeight = ui.Note(writeHint,hint,0,0,w);
+            writeHint.Height = ui.S(noteHeight);
+            if (writeResult != null)
+            {
+                writeHint.Visible = false;
+                writeNote = ui.Put(card,new Panel { BackColor=MouseUi.Card },inset,y,w,1);
+                int lines = ui.Note(writeNote,writeResult,0,0,w,writeFailed ? MouseUi.C(0xffcf80) : MouseUi.Green);
+                noteHeight = Math.Max(noteHeight,lines);
+                writeNote.Height = ui.S(noteHeight);
+            }
+            return noteHeight;
+        }
+
+        private void ApplyBar()
+        {
+            var section = (MouseSection)tab;
+            bool busy = WriteTask != null;
+            bool locked = section == MouseSection.Buttons && key == 0;
+            string detail = section == MouseSection.Sensor ? "Ступени DPI, оси и частота опроса" :
+                section == MouseSection.Wheel ? "Прокрутка, Smart-Reel и ускорение" :
+                section == MouseSection.Power ? "Таймер сна и порог энергосбережения" :
+                locked ? "Левый клик закреплён" : "Только кнопка №" + (key+1) + " · " + BasiliskProfile.Buttons[key];
+            if (section == MouseSection.Buttons && key == 10)
+                detail = "№11 · Профиль на дне. Избегайте частых переназначений.";
+            if (Link == "USB") detail = "Для записи отключите кабель и используйте приёмник 2,4 ГГц.";
+            var card = Card();
+            int button = 149;
+            int lines = MessageArea(card,detail,10,Inner-button-10);
+            int h = Math.Max(36,lines);
+            if (lines < h)
+            {
+                writeHint.Top = ui.S(10+(h-lines)/2);
+                if (writeResult != null) writeNote.Top = writeHint.Top;
+            }
+            ui.Button(card,busy ? "Проверка…" : "Применить к мыши",RightEdge-button,10+(h-36)/2,button,36,
+                () => SendSection(false),MouseStyle.Primary).Enabled = Connected && Link=="2,4 ГГц" && !locked && !busy;
+            card.Height = ui.S(h+20);
+            bottom += h+20+CardGap;
+        }
+
+        private async void SendSection(bool spectrum)
+        {
+            if (WriteTask != null || !Connected || Link != "2,4 ГГц" || loadError != null) return;
+            var section = (MouseSection)tab;
+            var draft = data.Copy();
+            ClearResult();
             content.Enabled = false;
-            LightingTask = WriteLights(colors,levels,spectrum);
+            WriteTask = WriteToMouse(draft,section,key,spectrum);
             Rebuild();
-            await LightingTask;
-            LightingTask = null;
+            await WriteTask;
+            WriteTask = null;
             if (IsDisposed || Disposing) return;
             content.Enabled = true;
             Rebuild();
         }
 
-        private async Task WriteLights(int[] colors,int[] levels,bool spectrum)
+        private async Task WriteToMouse(BasiliskProfiles draft,MouseSection section,int button,bool spectrum)
         {
             try
             {
-                byte slot = await Task.Run(() => BasiliskCharge.ApplyLighting(colors,levels,spectrum));
-                lightingFailed = false;
-                lightingResult = "Слот " + slot + (spectrum ? " · Спектр" : " · Статичный цвет") + ". Все три зоны проверены.";
+                bool light = section == MouseSection.Lighting;
+                byte slot = await Task.Run(() => light ?
+                    BasiliskCharge.ApplyLighting(draft.Current.Colors,draft.Current.Brightness,spectrum) :
+                    BasiliskCharge.ApplyControls(draft,section,button));
+                writeFailed = false;
+                string detail = light ? (spectrum ? "Спектр" : "Статичный цвет") + ". Все три зоны проверены." :
+                    section == MouseSection.Buttons ? "Кнопка №" + (button+1) + " проверена" :
+                    section == MouseSection.Sensor ? "DPI и частота проверены" :
+                    section == MouseSection.Power ? "Питание проверено" : "Колесо проверено";
+                writeResult = "Слот " + slot + " · " + detail;
             }
             catch (Exception error)
             {
-                lightingFailed = true;
-                lightingResult = error.Message;
+                writeFailed = true;
+                writeResult = error.Message;
             }
         }
 
@@ -558,9 +607,9 @@ namespace BarracudaOverlay
             y = Rule(card,y+22+gap);
             Heading(card,"Порог энергосбережения",y);
             y += 20+gap;
-            Range(card,"Порог",5,25,1,data.Threshold,y,v => data.Threshold=v,"%");
+            Range(card,"Порог",5,30,1,data.Threshold,y,v => data.Threshold=v,"%");
             y += 22+gap;
-            Finish(card,y+ui.Note(card,"Общие параметры мыши для всех профилей. Диапазон и точность порога ещё нужно проверить на устройстве.",inset,y,Inner));
+            Finish(card,y+ui.Note(card,"Параметры питания общие для всех профилей. Перед применением разбудите мышь движением.",inset,y,Inner));
             bottom += CardGap;
             card = Card();
             Heading(card,"Подключение",pad);

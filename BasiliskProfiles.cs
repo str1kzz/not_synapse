@@ -81,8 +81,14 @@ namespace BarracudaOverlay
         {
             return Version == 1 && Profiles != null && Profiles.Length == Names.Length &&
                 Selected >= 0 && Selected < Profiles.Length && Rates.Contains(Rate) &&
-                Minutes >= 1 && Minutes <= 15 && Threshold >= 5 && Threshold <= 25 &&
+                Minutes >= 1 && Minutes <= 15 && Threshold >= 5 && Threshold <= 30 &&
                 Profiles.All(p => p != null && p.Valid());
+        }
+
+        internal BasiliskProfiles Copy()
+        {
+            using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(Serialize())))
+                return (BasiliskProfiles)new DataContractJsonSerializer(typeof(BasiliskProfiles)).ReadObject(stream);
         }
 
         internal string Serialize()
