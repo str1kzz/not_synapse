@@ -1148,6 +1148,8 @@ namespace BarracudaOverlay
             if (closing || cancellation.IsCancellationRequested)
                 return;
             closing = true;
+            if (settingsDialog != null && settingsDialog.MouseLightingTask != null)
+                await settingsDialog.MouseLightingTask;
             if (settingsDialog != null)
                 settingsDialog.Close();
             if (audioDialog != null)
@@ -1323,6 +1325,8 @@ namespace BarracudaOverlay
 
         private string UpdateRestartBlocker()
         {
+            if (settingsDialog != null && settingsDialog.MouseLightingTask != null)
+                return "Дождитесь проверки подсветки мыши.";
             if (settingsDialog != null && settingsDialog.HasUnsavedChanges)
                 return "Сохраните изменения перед обновлением.";
             if (audioDialog != null || equalizerDialog != null)

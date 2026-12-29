@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace BarracudaOverlay
@@ -21,6 +22,10 @@ namespace BarracudaOverlay
         private MouseUi ui;
         private BatteryStatus status;
         private BasiliskPreview preview;
+        private Panel lightingNote, lightingHint;
+        internal Task LightingTask { get; private set; }
+        private string lightingResult;
+        private bool lightingFailed;
         private BasiliskProfile Profile { get { return data.Current; } }
         internal Action ArrangeContent;
         internal bool HasChanges { get; private set; }
@@ -64,6 +69,12 @@ namespace BarracudaOverlay
 
         private void Edit()
         {
+            if (lightingResult != null)
+            {
+                lightingResult = null;
+                if (lightingNote != null && !lightingNote.IsDisposed) lightingNote.Visible = false;
+                if (lightingHint != null && !lightingHint.IsDisposed) lightingHint.Visible = true;
+            }
             HasChanges = saved != data.Serialize();
             changed();
         }
@@ -481,8 +492,60 @@ namespace BarracudaOverlay
             Heading(card,"Яркость зоны",y);
             y += 20+gap;
             Range(card,"Яркость",0,100,1,p.Brightness[zone],y,v => { p.Brightness[zone]=v; preview.Relight(); },"%");
-            y += 22+gap;
-            Finish(card,y+ui.Note(card,"Посмотрите результат на мыши вверху. Все сегменты контура меняют цвет вместе.",inset,y,Inner));
+            y = Rule(card,y+22+gap);
+            bool busy = LightingTask != null;
+            bool supported = Connected && Link == "2,4 ГГц";
+            string hint = Link == "USB" ? "Для записи подсветки отключите кабель и используйте приёмник 2,4 ГГц." :
+                "Обе кнопки запишут эффект и яркость трёх зон в активный слот мыши. «Сохранить» обновит только профиль на ПК.";
+            lightingHint = ui.Put(card,new Panel { BackColor=MouseUi.Card },inset,y,Inner,1);
+            int noteHeight = ui.Note(lightingHint,hint,0,0,Inner);
+            lightingHint.Height = ui.S(noteHeight);
+            if (lightingResult != null)
+            {
+                lightingHint.Visible = false;
+                lightingNote = ui.Put(card,new Panel { BackColor=MouseUi.Card },inset,y,Inner,1);
+                int lines = ui.Note(lightingNote,lightingResult,0,0,Inner,lightingFailed ? MouseUi.C(0xffcf80) : MouseUi.Green);
+                noteHeight = Math.Max(noteHeight,lines);
+                lightingNote.Height = ui.S(noteHeight);
+            }
+            y += noteHeight+gap;
+            int button = Math.Min(190,(Inner-10)/2);
+            ui.Button(card,busy ? "Проверка…" : "Применить цвета",inset,y,button,36,
+                () => SendLights(false),MouseStyle.Primary).Enabled = supported && !busy;
+            ui.Button(card,"Включить спектр",inset+button+10,y,button,36,
+                () => SendLights(true),MouseStyle.Secondary).Enabled = supported && !busy;
+            Finish(card,y+36);
+        }
+
+        private async void SendLights(bool spectrum)
+        {
+            if (LightingTask != null || !Connected || Link != "2,4 ГГц") return;
+            var colors = (int[])Profile.Colors.Clone();
+            var levels = (int[])Profile.Brightness.Clone();
+            lightingResult = null;
+            content.Enabled = false;
+            LightingTask = WriteLights(colors,levels,spectrum);
+            Rebuild();
+            await LightingTask;
+            LightingTask = null;
+            if (IsDisposed || Disposing) return;
+            content.Enabled = true;
+            Rebuild();
+        }
+
+        private async Task WriteLights(int[] colors,int[] levels,bool spectrum)
+        {
+            try
+            {
+                byte slot = await Task.Run(() => BasiliskCharge.ApplyLighting(colors,levels,spectrum));
+                lightingFailed = false;
+                lightingResult = "Слот " + slot + (spectrum ? " · Спектр" : " · Статичный цвет") + ". Все три зоны проверены.";
+            }
+            catch (Exception error)
+            {
+                lightingFailed = true;
+                lightingResult = error.Message;
+            }
         }
 
         private void Power()

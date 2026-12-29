@@ -279,6 +279,11 @@ namespace BarracudaOverlay
             mousePage = new NocturneMousePage(ScaleLength, UpdateStatus) { Bounds = InitialPageBounds, Visible = false };
             Controls.Add(mousePage);
             mousePage.ArrangeContent = BindResponsiveLayout(mousePage, mousePage.Arrange);
+            FormClosing += delegate(object sender, FormClosingEventArgs e)
+            {
+                if (e.CloseReason == CloseReason.UserClosing && MouseLightingTask != null && !MouseLightingTask.IsCompleted)
+                    e.Cancel = true;
+            };
             if (lighting != null)
             {
                 lightingPage = new NocturneLightingPage(lighting) { Bounds = InitialPageBounds, Visible = false };
@@ -1121,6 +1126,8 @@ namespace BarracudaOverlay
             return false;
         }
 
+        internal System.Threading.Tasks.Task MouseLightingTask { get { return mousePage.LightingTask; } }
+
         internal bool HasUnsavedChanges
         {
             get { return HasOverlayChanges || HasStartupChanges || (lightingPage != null && lightingPage.HasChanges)
@@ -1159,7 +1166,7 @@ namespace BarracudaOverlay
             save.Enabled = changed || !String.IsNullOrEmpty(shortcutWarning);
             status.ForeColor = changed ? NocturneTheme.Muted : NocturneTheme.Danger;
             status.Text = changed ? (mousePage != null && mousePage.HasChanges
-                ? "Настройки мыши сохраняются только на ПК" : "Есть несохранённые изменения") : shortcutWarning ?? "";
+                ? "«Сохранить» обновит профиль на ПК" : "Есть несохранённые изменения") : shortcutWarning ?? "";
         }
 
         protected override void Dispose(bool disposing)

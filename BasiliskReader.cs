@@ -19,6 +19,8 @@ namespace BarracudaOverlay
         internal int[] Brightness = { -1, -1, -1 };
         internal bool? FreeSpin, Acceleration, Smart;
         internal int Rate, Minutes, Threshold;
+        internal bool ThresholdSkipped;
+        internal int SpectrumZones;
 
         internal string[] Summary()
         {
@@ -31,10 +33,11 @@ namespace BarracudaOverlay
                 FreeSpin == null && Smart == null && Acceleration == null ? null :
                     "Колесо  ·  " + (FreeSpin == null ? "режим неизвестен" : FreeSpin.Value ? "свободное" : "с отсечками")
                     + (Smart == true ? "  ·  Smart-Reel" : "") + (Acceleration == true ? "  ·  ускорение" : ""),
-                lights + levels == 0 ? null : "Подсветка  ·  цвет " + lights + "/3, яркость " + levels + "/3",
+                lights + levels == 0 ? null : "Подсветка  ·  " + (SpectrumZones == 3 ? "спектр, только яркость " :
+                    "цвет " + lights + "/3, яркость ") + levels + "/3",
                 Rate == 0 ? null : "Частота опроса  ·  " + Rate + " Гц",
                 Minutes == 0 && Threshold == 0 ? null : "Питание" + (Minutes > 0 ? "  ·  сон " + Minutes + " мин" : "")
-                    + (Threshold > 0 ? "  ·  порог " + Threshold + "%" : "")
+                    + (Threshold > 0 ? "  ·  порог " + Threshold + "%" : ThresholdSkipped ? "  ·  порог пропущен" : "")
             };
         }
 
@@ -97,14 +100,22 @@ namespace BarracudaOverlay
         private static void CheckAccess(CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            if (Battery.SynapseRunning()) throw new IOException("Закройте Synapse перед чтением памяти мыши.");
+            if (Battery.SynapseRunning()) throw new IOException("Закройте Synapse для доступа к мыши.");
         }
 
-        // All commands here are GETs. SetFeature submits the query, GetFeature fetches its answer.
+        // The import path accepts GETs only. Lighting writes have a separate entry point.
         private static byte[] ReadSetting(SafeFileHandle device, CancellationToken token, byte type,
             byte command, int size, byte[] args)
         {
             if (command < 0x80 || size > 80 || args.Length > size) throw new ArgumentException();
+            return ExchangeSetting(device, token, type, command, size, args);
+        }
+
+        private static byte[] ExchangeSetting(SafeFileHandle device, CancellationToken token, byte type,
+            byte command, int size, byte[] args)
+        {
+            if (command < 0x80 && (type != 15 || size != args.Length || !ValidLightingWrite(command, args)))
+                throw new ArgumentException("Недопустимая команда подсветки.");
             byte[] request = new byte[FeatureLength], response = new byte[FeatureLength];
             request[2] = Transaction;
             request[6] = (byte)size;
@@ -135,7 +146,7 @@ namespace BarracudaOverlay
         internal delegate byte[] QuerySetting(byte type, byte command, int size, params byte[] args);
 
         // See docs/BASILISK_SETTINGS.md for the profile bank addressing and source traces.
-        internal static BasiliskSnapshot ReadSnapshot(byte selected, QuerySetting get)
+        private static BasiliskSnapshot ReadInventory(QuerySetting get)
         {
             byte[] count = get(5, 0x80, 0), list = get(5, 0x81, 0), active = get(5, 0x84, 0);
             if (count == null || list == null || count[0] < 1 || count[0] > 5 || list.Length <= count[0])
@@ -145,6 +156,13 @@ namespace BarracudaOverlay
                 throw new IOException("Мышь вернула неверный список профилей.");
             var result = new BasiliskSnapshot { Slots = slots };
             if (active != null && slots.Contains(active[0])) result.Active = active[0];
+            return result;
+        }
+
+        internal static BasiliskSnapshot ReadSnapshot(byte selected, QuerySetting get)
+        {
+            var result = ReadInventory(get);
+            byte[] slots = result.Slots;
             byte id = selected != 0 ? selected : result.Active != 0 ? result.Active : slots[0];
             if (!slots.Contains(id)) throw new IOException("Слот больше не назначен. Обновите список.");
             result.Slot = id;
@@ -161,13 +179,15 @@ namespace BarracudaOverlay
             result.FreeSpin = Flag(id, get(2, 0x94, 2, id));
             result.Acceleration = Flag(id, get(2, 0x96, 2, id));
             result.Smart = Flag(id, get(2, 0x97, 2, id));
-            byte[] leds = { 1, 4, 10 };
+            byte[] leds = LightingZones;
             for (int i = 0; i < leds.Length; i++)
             {
                 byte[] b = get(15, 0x84, 3, id, leds[i]);
                 if (b != null && b[0] == id && b[1] == leds[i])
                     result.Brightness[i] = (b[2] * 100 + 127) / 255;
                 byte[] c = get(15, 0x82, 12, id, leds[i]);
+                if (c != null && (c[0] == 0 || c[0] == id) && c[1] == leds[i] && c[2] == 3)
+                    result.SpectrumZones++;
                 // Static effects echo zero even for stored banks on 00AB.
                 if (c != null && (c[0] == 0 || c[0] == id) && c[1] == leds[i] &&
                     c[2] == 1 && c[3] == 0 && c[4] == 0 && c[5] == 1)
@@ -179,6 +199,7 @@ namespace BarracudaOverlay
             int seconds = sleep == null ? 0 : Word(sleep, 0);
             if (seconds >= 60 && seconds <= 900 && seconds % 60 == 0) result.Minutes = seconds / 60;
             if (low != null && low[0] >= 12 && low[0] <= 63) result.Threshold = (low[0] * 100 + 127) / 255;
+            result.ThresholdSkipped = low != null && result.Threshold == 0;
             return result;
         }
 
@@ -217,11 +238,14 @@ namespace BarracudaOverlay
                 case "01-01-01-00-00-00-00": return 0;
                 case "01-01-02-00-00-00-00": return 1;
                 case "01-01-03-00-00-00-00": return 2;
+                case "0E-01-68-00-14-00-00":
                 case "0E-03-68-00-14-00-00": return 3;
+                case "0E-01-69-00-14-00-00":
                 case "0E-03-69-00-14-00-00": return 4;
                 case "06-01-06-00-00-00-00": return 6;
                 case "01-01-05-00-00-00-00": return 7;
                 case "01-01-04-00-00-00-00": return 8;
+                case "06-01-05-01-90-01-90":
                 case "06-05-05-01-90-01-90": return 9;
                 case "12-01-01-00-00-00-00": return 10;
                 case "02-02-01-06-00-00-00": return 11;
