@@ -736,7 +736,7 @@ namespace BarracudaOverlay
             return checksum == reply[62];
         }
 
-        internal static bool WaitForIo(Task operation, SafeFileHandle handle, int timeoutMilliseconds,
+        private static bool WaitForIo(Task operation, SafeFileHandle handle, int timeoutMilliseconds,
             CancellationToken cancellation = default(CancellationToken))
         {
             if (Task.WhenAny(operation, Task.Delay(timeoutMilliseconds, cancellation)).GetAwaiter().GetResult() == operation)

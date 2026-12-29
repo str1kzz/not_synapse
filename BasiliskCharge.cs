@@ -24,8 +24,7 @@ namespace BarracudaOverlay
 
         internal static string Diagnostics { get { return diagnostics; } }
 
-        // Null releases the mouse slot to Bloody. A status with no percentage keeps
-        // the Basilisk name and a dash, never the other mouse's last reading.
+        // A null reading means no usable Basilisk interface was found.
         internal static void Watch(IProgress<BatteryStatus> progress, CancellationToken token)
         {
             while (!token.IsCancellationRequested)

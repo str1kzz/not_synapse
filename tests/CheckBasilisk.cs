@@ -31,12 +31,12 @@ internal static class CheckBasilisk
     static void DeviceFilter()
     {
         string[] paths = { "hid#vid_1532&pid_00ab&mi_00", "hid#vid_1532&pid_0574",
-            "hid#vid_09da&pid_503e", "HID#VID_1532&PID_00AA&MI_00" };
+            "hid#vid_ffff&pid_00ab", "HID#VID_1532&PID_00AA&MI_00" };
         var chosen = (string[])Reader("CandidatePaths", (object)paths);
         Check(chosen.Length == 2 && chosen[0] == paths[3] && chosen[1] == paths[0], "Prefer USB");
         foreach (int[] sample in new[] {
             new[] {0x1532, 0xaa, 1, 2, 91, 1}, new[] {0x1532, 0xab, 1, 2, 91, 1},
-            new[] {0x1532, 0x574, 1, 2, 91, 0}, new[] {0x09da, 0xab, 1, 2, 91, 0},
+            new[] {0x1532, 0x574, 1, 2, 91, 0}, new[] {0xffff, 0xab, 1, 2, 91, 0},
             new[] {0x1532, 0xab, 1, 2, 0, 0}, new[] {0x1532, 0xaa, 1, 6, 91, 0},
             new[] {0x1532, 0xab, 0x59, 1, 51, 0}, new[] {0x1532, 0xcd, 1, 2, 91, 0} })
         {
@@ -121,12 +121,8 @@ internal static class CheckBasilisk
             var combined = (NotifyIcon)Field(window, "sharedTray");
             Check(combined.Visible == shared && mt.Visible != shared && ht.Visible != shared, "Tray mode");
             Call(window, "SetReading", headset, other);
-            Call(window, "SetMouseReading", false, good);
-            Check(mt.Text.Contains("Bloody") && mt.Text.Contains("100%") && ht.Text.Contains("50%"), "Bloody + headset");
-            Call(window, "SetMouseReading", true, good);
-            Check(mt.Text.Contains("Basilisk") && mt.Text.Contains("100%"), "Same percent, new name");
-            Call(window, "SetMouseReading", false, other);
-            Check(mt.Text.Contains("100%") && ht.Text.Contains("50%"), "No overwrite by Bloody");
+            Call(window, "SetMouseReading", good);
+            Check(mt.Text.Contains("Basilisk") && mt.Text.Contains("100%") && ht.Text.Contains("50%"), "Basilisk + headset");
             if (!shared)
                 Check((int)Field(mouse, "iconPercent") == 100 && (int)Field(headset, "iconPercent") == 50, "Numeric icons");
             var menu = combined.ContextMenuStrip;
@@ -134,12 +130,18 @@ internal static class CheckBasilisk
             var item = (ToolStripMenuItem)Field(mouse, "menuItem");
             Check(item.Text.Contains("Basilisk") && item.Text.Contains("100%") &&
                 ((ToolStripMenuItem)Field(headset, "menuItem")).Text.Contains("50%"), "Menu readings");
-            Call(window, "SetMouseReading", true, paused);
+            Call(window, "SetMouseReading", paused);
             Application.DoEvents();
             Check(menu.Width == 400 && item.Bounds.Left == 8 && menu.Width - item.Bounds.Right == 8, "Open menu width and margins");
             Check(item.Text.Contains("Synapse") && !item.Text.Contains("%"), "No stale percent");
-            Call(window, "SetMouseReading", true, null);
-            Check(item.Text.Contains("Bloody") && item.Text.Contains("50%"), "Unplug");
+            Call(window, "SetMouseReading", good);
+            Call(window, "SetMouseReading", (object)null);
+            Check(item.Text.Contains("Basilisk") && item.Text.Contains("Нет связи") && !item.Text.Contains("%") &&
+                !mt.Text.Contains("%") && ht.Text.Contains("50%"), "Unplug clears only the mouse");
+            if (!shared)
+                Check(Field(mouse, "iconPercent") == null, "No stale numeric icon");
+            Call(window, "SetMouseReading", other);
+            Check(item.Text.Contains("Basilisk") && item.Text.Contains("50%") && mt.Text.Contains("50%"), "Reconnect");
             menu.Close();
             Call(Field(window, "settings"), "Save", path);
         }
@@ -173,7 +175,7 @@ internal static class CheckBasilisk
             {
                 File.WriteAllLines(path, new[] {"TrayMode=" + mode, "OverlayTopMost=True", "ModeHotkey=0"});
                 for (int i = 0; i < 2; ++i) Overlay(path, mode == "Shared", full, half, paused);
-                Console.WriteLine("OK: " + mode + ", reload, menu, switching, topmost, hit test");
+                Console.WriteLine("OK: " + mode + ", reload, menu, unplug/reconnect, topmost, hit test");
             }
         }
         finally { File.Delete(path); }
