@@ -4,9 +4,13 @@
 
 [Запуск](#запуск) · [Поддерживаемые устройства](#поддерживаемые-приёмники) · [Настройки мыши](docs/BASILISK_SETTINGS.md) · [Диагностика](#диагностика)
 
-**0.24.0 · 29.12.2026** — поддержка A4Tech Bloody удалена. Если вам нужен заряд Bloody, оставайтесь на [v0.23.0](https://github.com/str1kzz/not_synapse/releases/tag/v0.23.0). При отключении кабеля и приёмника Basilisk оверлей показывает прочерк. Диагностика мыши в трее использует последнее показание Basilisk без дополнительного опроса USB.
+**Стабильная версия 0.24.0 · 29.12.2026** поддерживает только Barracuda X Chroma и Basilisk V3 Pro 30K. Профили Basilisk из 0.23.0 можно использовать без повторного переноса.
 
-[Скачать стабильный EXE](https://github.com/str1kzz/not_synapse/releases/latest/download/PeripheralBatteryOverlay.exe) · [Как применить изменения](docs/BASILISK_SETTINGS.md#запись-в-мышь) · [Релиз v0.24.0](https://github.com/str1kzz/not_synapse/releases/tag/v0.24.0) · [Проверки](docs/RELEASING.md#выпуск-v0240)
+> **Если вы пользуетесь A4Tech Bloody**, оставайтесь на [v0.23.0](https://github.com/str1kzz/not_synapse/releases/tag/v0.23.0). Это последняя версия, которая показывает заряд этих мышей. [Скачать EXE версии 0.23.0](https://github.com/str1kzz/not_synapse/releases/download/v0.23.0/PeripheralBatteryOverlay.exe).
+
+Если отключить и кабель, и приёмник Basilisk, вместо процента появится прочерк. Показания гарнитуры сохранятся. После подключения мыши процент вернётся при первом успешном опросе.
+
+[Скачать стабильный EXE](https://github.com/str1kzz/not_synapse/releases/latest/download/PeripheralBatteryOverlay.exe) · [Как записать настройки в мышь](docs/BASILISK_SETTINGS.md#запись-в-мышь) · [Релиз v0.24.0](https://github.com/str1kzz/not_synapse/releases/tag/v0.24.0) · [Проверки и SHA-256](docs/RELEASING.md#выпуск-v0240)
 
 <details>
 <summary>Предыдущие версии</summary>
@@ -80,6 +84,8 @@
 | Автозагрузка Windows | [Интерактивный HTML-макет](mockups/nocturne-windows-startup.html) |
 | Интерактивный макет библиотеки подсветки | [HTML-макет v0.20.15](mockups/nocturne-lighting-library-all-widths.html) |
 | Интерактивный макет вкладки «Обновления» из 0.18.2 | [HTML-макет](mockups/nocturne-updates-redesign.html) |
+
+Для ручной установки скачайте только **PeripheralBatteryOverlay.exe**. Файл `update.json` использует встроенный обновлятор. Чтобы обновить уже установленную версию, откройте [«Настройки → Обновления»](#обновления).
 
 В рабочей папке проекта основной EXE находится в `dist/PeripheralBatteryOverlay.exe`. Перед переходом на другую копию закройте запущенную командой «Выход» в трее. При первом запуске общая панель появляется справа вверху, а в трее видны синий значок с зарядом наушников и зелёный с зарядом мыши. Левый клик по значку скрывает или показывает панель, правый открывает общее меню.
 
