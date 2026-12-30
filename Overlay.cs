@@ -55,7 +55,9 @@ namespace BarracudaOverlay
     {
         private const int CompactWidth = 103;
         private const int RuntimeMinWidth = 132;
-        private const int OverlayHeight = 68;
+        private int OverlayHeight { get { return settings.ShowDpi ? 84 : 68; } }
+        private volatile bool pollDpi;
+        private string mouseDpi;
         private const float ReadingRightInset = 8.5f;
         private const float RuntimeGap = 5f;
         private const int ChargingAnimationMs = 2400;
@@ -175,6 +177,7 @@ namespace BarracudaOverlay
             NocturneMenuRenderer.Apply(menu);
             menu.Items.Add(new NocturneCaptionItem());
             headset = new DeviceIndicator("Barracuda X Chroma", NocturneIcon.Headset, TrayIcons.HeadsetNumberColor, menu, Toggle);
+            VisibleChanged += delegate { UpdateDpiPolling(); };
             mouse = new DeviceIndicator("Razer Basilisk V3 Pro", NocturneIcon.Mouse, TrayIcons.MouseNumberColor, menu, Toggle);
             UpdateOverlaySize();
             PlaceOverlay();
@@ -401,7 +404,10 @@ namespace BarracudaOverlay
 
             Color accent = device.DisplayColor;
             GraphicsPath icon = glyph == DeviceGlyph.Headset ? headsetGlyph : mouseGlyph;
-            g.TranslateTransform(0, y);
+            bool withDpi = glyph == DeviceGlyph.Mouse && settings.ShowDpi;
+            bool split = withDpi && mouseDpi != null && mouseDpi.Contains("×");
+            int iconOffset = !withDpi ? 0 : split ? 1 : 7;
+            g.TranslateTransform(0, y + iconOffset);
             if (reading.Charging && chargingProgress.HasValue)
                 DrawChargingGlyph(g, icon, glyph == DeviceGlyph.Headset ? 6f : 4f, accent, chargingProgress.Value);
             else
@@ -426,6 +432,7 @@ namespace BarracudaOverlay
             if (glyph == DeviceGlyph.Headset && microphone.Muted == true)
                 DrawMutedMicrophoneBadge(g);
 
+            if (withDpi) g.TranslateTransform(0, -iconOffset - 2);
             string value = PercentText(reading);
             using (var brush = new SolidBrush(reading.Percent.HasValue && !reading.IsLastKnown ? Ink : Muted))
             using (var align = settings.ShowRuntime ? StringFormat.GenericTypographic : new StringFormat())
@@ -448,6 +455,25 @@ namespace BarracudaOverlay
                             g.DrawString(runtime, runtimeDigits, timeBrush, new RectangleF(0, yOffset, timeRight, 34), align);
                     }
                 }
+            }
+            if (withDpi)
+            {
+                g.TranslateTransform(0, 2);
+                string label = mouseDpi ?? "— DPI";
+                float right = overlayWidth - 10;
+                float width = MeasureReading(g, label, runtimeDigits);
+                // Keep both axes legible in the original compact width.
+                GraphicsState state = g.Save();
+                g.TranslateTransform(right, split ? 38 : 35);
+                if (width > right - 8) g.ScaleTransform((right - 8) / width, 1);
+                using (var brush = new SolidBrush(mouseDpi == null ? Muted : TrayIcons.MouseNumberColor))
+                using (var format = StringFormat.GenericTypographic)
+                {
+                    format.Alignment = StringAlignment.Far;
+                    format.LineAlignment = StringAlignment.Center;
+                    g.DrawString(label, runtimeDigits, brush, PointF.Empty, format);
+                }
+                g.Restore(state);
             }
             g.TranslateTransform(0, -y);
         }
@@ -731,11 +757,29 @@ namespace BarracudaOverlay
             CancellationToken token = cancellation.Token;
             displayNotification = LightingSensors.RegisterDisplay(Handle);
             headsetWatch = Task.Run(() => Battery.Watch(headsetProgress, equalizer, autoOff, microphone, token, lighting));
-            mouseWatch = Task.Run(() => BasiliskCharge.Watch(mouseProgress, token));
+            var dpiProgress = new Progress<string>(SetMouseDpi);
+            mouseWatch = Task.Run(() => BasiliskCharge.Watch(mouseProgress, token, () => pollDpi, dpiProgress));
+        }
+
+        private void UpdateDpiPolling()
+        {
+            pollDpi = Visible && settings.ShowDpi;
+            if (!pollDpi) SetMouseDpi(null);
+        }
+
+        private void SetMouseDpi(string value)
+        {
+            if (IsDisposed || Disposing || cancellation.IsCancellationRequested) return;
+            if (!pollDpi || !mouse.Status.Percent.HasValue) value = null;
+            if (mouseDpi == value) return;
+            mouseDpi = value;
+            UpdateAccessibleDescription();
+            Invalidate();
         }
 
         private void SetMouseReading(BatteryStatus reading)
         {
+            if (reading == null || !reading.Percent.HasValue) SetMouseDpi(null);
             SetReading(mouse, reading ?? new BatteryStatus(null, false, "Нет связи"));
         }
 
@@ -781,7 +825,8 @@ namespace BarracudaOverlay
         {
             string muted = headset.Status.Link != HeadsetLink.Disconnected && microphone.Muted == true
                 ? ". Микрофон на гарнитуре отключён" : "";
-            AccessibleDescription = headset.Description + muted + ". " + mouse.Description;
+            AccessibleDescription = headset.Description + muted + ". " + mouse.Description +
+                (mouseDpi == null ? "" : ", " + mouseDpi);
         }
 
         private void BuildEqualizerMenu()
@@ -1394,6 +1439,10 @@ namespace BarracudaOverlay
             }
 
             settings = updated;
+            UpdateDpiPolling();
+            UpdateOverlaySize();
+            UpdateAccessibleDescription();
+            Invalidate();
             ApplyTrayMode();
             TopMost = moveMode || settings.OverlayTopMost;
             ApplyOverlayAlpha(settings.OverlayAlpha);

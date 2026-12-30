@@ -1,6 +1,8 @@
 using System;
 using System.ComponentModel;
 using System.Linq;
+using System.IO;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -25,16 +27,18 @@ namespace BarracudaOverlay
         internal static string Diagnostics { get { return diagnostics; } }
 
         // A null reading means no usable Basilisk interface was found.
-        internal static void Watch(IProgress<BatteryStatus> progress, CancellationToken token)
+        internal static void Watch(IProgress<BatteryStatus> progress, CancellationToken token,
+            Func<bool> showDpi, IProgress<string> dpiProgress)
         {
             while (!token.IsCancellationRequested)
             {
                 BatteryStatus reading = null;
+                string path = null;
                 var trace = new StringBuilder();
                 try
                 {
                     lock (Channel)
-                        reading = Poll(trace, token);
+                        reading = Poll(trace, token, out path);
                 }
                 catch (Win32Exception error)
                 {
@@ -45,8 +49,57 @@ namespace BarracudaOverlay
                 diagnostics = trace.Length == 0 ? "Basilisk V3 Pro: USB и приёмник не обнаружены" : trace.ToString();
                 latest = reading;
                 progress.Report(reading);
-                token.WaitHandle.WaitOne(reading != null && reading.Percent.HasValue ? 10000 : 4000);
+                if (reading == null || !reading.Percent.HasValue)
+                {
+                    token.WaitHandle.WaitOne(4000);
+                    continue;
+                }
+
+                // Reuse the selected device between battery polls. No USB enumeration per DPI sample.
+                var clock = Stopwatch.StartNew();
+                while (!token.IsCancellationRequested && clock.ElapsedMilliseconds < 10000)
+                {
+                    if (showDpi())
+                    {
+                        string dpi = null;
+                        try
+                        {
+                            lock (Channel)
+                            {
+                                if (showDpi() && !token.IsCancellationRequested)
+                                    dpi = ReadDpi(path, token);
+                            }
+                        }
+                        catch (IOException) { }
+                        catch (Win32Exception) { }
+                        catch (OperationCanceledException) { return; }
+                        dpiProgress.Report(dpi);
+                    }
+                    int remaining = 10000 - (int)clock.ElapsedMilliseconds;
+                    if (remaining > 0) token.WaitHandle.WaitOne(Math.Min(1000, remaining));
+                }
             }
+        }
+
+        private static string ReadDpi(string path, CancellationToken token)
+        {
+            CheckAccess(token);
+            using (SafeFileHandle handle = Battery.OpenHid(path))
+            {
+                Battery.HidAttributes attributes;
+                if (handle.IsInvalid || !Battery.ReadAttributes(handle, out attributes) ||
+                    !Matches(attributes, Battery.ReadCaps(handle))) return null;
+                // 04:85, bank 0 is the effective X/Y pair, independent of stored profiles.
+                return FormatDpi(ReadSetting(handle, token, 4, 0x85, 7, new byte[] { 0 }));
+            }
+        }
+
+        internal static string FormatDpi(byte[] value)
+        {
+            if (value == null || value.Length != 7 || value[0] != 0 || Word(value, 5) != 0) return null;
+            int x = Word(value, 1), y = Word(value, 3);
+            if (!BasiliskProfile.ValidDpi(x) || !BasiliskProfile.ValidDpi(y)) return null;
+            return (x == y ? x.ToString() : x + "×" + y) + " DPI";
         }
 
         // Prefer a cable even when the receiver is still plugged in.
@@ -58,8 +111,9 @@ namespace BarracudaOverlay
                 .OrderBy(path => path.IndexOf("pid_00aa", StringComparison.OrdinalIgnoreCase) < 0).ToArray();
         }
 
-        private static BatteryStatus Poll(StringBuilder trace, CancellationToken token)
+        private static BatteryStatus Poll(StringBuilder trace, CancellationToken token, out string selectedPath)
         {
+            selectedPath = null;
             var paths = CandidatePaths(Battery.PresentHidPaths());
             BatteryStatus result = null;
             foreach (string path in paths)
@@ -82,6 +136,7 @@ namespace BarracudaOverlay
                     if (result != null || !Matches(attributes, caps))
                         continue;
                     string link = attributes.ProductId == Wired ? "USB" : "2,4 ГГц";
+                    selectedPath = path;
                     result = Read(link, token, Battery.SynapseRunning,
                         request => HidD_SetFeature(handle, request, request.Length),
                         reply => HidD_GetFeature(handle, reply, reply.Length), trace);

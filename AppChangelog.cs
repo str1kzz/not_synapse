@@ -30,10 +30,17 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.24.0";
-        internal const string CurrentDate = "29.12.2026";
+        internal const string CurrentVersion = "0.25.0";
+        internal const string CurrentDate = "30.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Только устройства Razer",
+            new AppRelease(CurrentVersion, CurrentDate, "Текущий DPI мыши в оверлее",
+                "Под зарядом Basilisk V3 Pro 30K появилась строка с текущей чувствительностью. Ширина панели осталась прежней.",
+                new[] {
+                    "Показание обновляется примерно раз в секунду. При разных значениях по осям сначала показан X, затем Y.",
+                    "В настройках оверлея можно отключить «Показывать DPI мыши» и вернуть прежнюю высоту панели.",
+                    "При открытом Synapse или отсутствии данных вместо значения появляется прочерк."
+                }, new string[0]),
+            new AppRelease("0.24.0", "29.12.2026", "Только устройства Razer",
                 "Поддерживаются только Barracuda X Chroma и Basilisk V3 Pro 30K. Если вы следите за зарядом другой мыши, останьтесь на версии 0.23.0.",
                 new[] {
                     "Оверлей и трей показывают заряд только одной модели мыши — Razer Basilisk V3 Pro 30K.",

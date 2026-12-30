@@ -32,6 +32,7 @@ namespace BarracudaOverlay
         public readonly TrayIconMode TrayMode;
         public readonly TrayDesign TrayAppearance;
         public readonly bool ShowRuntime;
+        public readonly bool ShowDpi;
         public readonly bool OverlayHidden;
         public readonly int MonitorLevel;
         public readonly bool OverlayTopMost;
@@ -46,7 +47,8 @@ namespace BarracudaOverlay
         internal OverlaySettings(OverlayCorner corner, Keys hotkey, Keys moveHotkey, Keys modeHotkey, Point? customPosition,
             DisconnectAnimation headsetDisconnectAnimation, RestoreAnimation headsetRestoreAnimation, TrayIconMode trayMode,
             bool showRuntime, bool overlayHidden, int monitorLevel, Keys microphoneHotkey = Keys.None,
-            bool overlayTopMost = false, int overlayTransparency = 0, TrayDesign trayAppearance = TrayDesign.Classic)
+            bool overlayTopMost = false, int overlayTransparency = 0, TrayDesign trayAppearance = TrayDesign.Classic,
+            bool showDpi = true)
         {
             Corner = corner;
             Hotkey = hotkey;
@@ -59,6 +61,7 @@ namespace BarracudaOverlay
             TrayMode = trayMode;
             TrayAppearance = trayAppearance;
             ShowRuntime = showRuntime;
+            ShowDpi = showDpi;
             OverlayHidden = overlayHidden;
             MonitorLevel = monitorLevel;
             OverlayTopMost = overlayTopMost;
@@ -79,6 +82,7 @@ namespace BarracudaOverlay
             TrayIconMode trayMode = TrayIconMode.Separate;
             TrayDesign trayAppearance = TrayDesign.Classic;
             bool showRuntime = false;
+            bool showDpi = true;
             bool overlayHidden = false;
             bool overlayTopMost = false;
             int overlayTransparency = 0;
@@ -118,6 +122,8 @@ namespace BarracudaOverlay
                     if (entry[0] == "TrayDesign" && Enum.TryParse(entry[1], out savedTrayAppearance) &&
                         Enum.IsDefined(typeof(TrayDesign), savedTrayAppearance))
                         trayAppearance = savedTrayAppearance;
+                    if (entry[0] == "ShowDpi" && Boolean.TryParse(entry[1], out savedFlag))
+                        showDpi = savedFlag;
                     if (entry[0] == "ShowRuntime" && Boolean.TryParse(entry[1], out savedFlag))
                         showRuntime = savedFlag;
                     if (entry[0] == "OverlayHidden" && Boolean.TryParse(entry[1], out savedFlag))
@@ -162,7 +168,7 @@ namespace BarracudaOverlay
                 microphoneHotkey = Keys.None;
             return new OverlaySettings(corner, hotkey, moveHotkey, modeHotkey, customPosition, disconnectAnimation,
                 restoreAnimation, trayMode, showRuntime, overlayHidden, monitorLevel, microphoneHotkey,
-                overlayTopMost, overlayTransparency, trayAppearance);
+                overlayTopMost, overlayTransparency, trayAppearance, showDpi);
         }
 
         internal void Save(string path)
@@ -181,6 +187,7 @@ namespace BarracudaOverlay
                 "TrayMode=" + TrayMode,
                 "TrayDesign=" + TrayAppearance,
                 "ShowRuntime=" + ShowRuntime,
+                "ShowDpi=" + ShowDpi,
                 "OverlayHidden=" + OverlayHidden,
                 "OverlayTopMost=" + OverlayTopMost,
                 "OverlayTransparency=" + OverlayTransparency.ToString(CultureInfo.InvariantCulture),
@@ -198,14 +205,14 @@ namespace BarracudaOverlay
         {
             return new OverlaySettings(Corner, Hotkey, MoveHotkey, ModeHotkey, position, HeadsetDisconnectAnimation,
                 HeadsetRestoreAnimation, TrayMode, ShowRuntime, OverlayHidden, MonitorLevel, MicrophoneHotkey,
-                OverlayTopMost, OverlayTransparency, TrayAppearance);
+                OverlayTopMost, OverlayTransparency, TrayAppearance, ShowDpi);
         }
 
         internal OverlaySettings WithPreferences(bool? showRuntime = null, bool? overlayHidden = null, int? monitorLevel = null)
         {
             return new OverlaySettings(Corner, Hotkey, MoveHotkey, ModeHotkey, CustomPosition, HeadsetDisconnectAnimation,
                 HeadsetRestoreAnimation, TrayMode, showRuntime ?? ShowRuntime, overlayHidden ?? OverlayHidden,
-                monitorLevel ?? MonitorLevel, MicrophoneHotkey, OverlayTopMost, OverlayTransparency, TrayAppearance);
+                monitorLevel ?? MonitorLevel, MicrophoneHotkey, OverlayTopMost, OverlayTransparency, TrayAppearance, ShowDpi);
         }
 
         public Point Locate(Rectangle workArea, Size size)

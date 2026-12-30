@@ -122,6 +122,20 @@ internal static class CheckBasilisk
             Check(combined.Visible == shared && mt.Visible != shared && ht.Visible != shared, "Tray mode");
             Call(window, "SetReading", headset, other);
             Call(window, "SetMouseReading", good);
+            bool showDpi = (bool)Field(Field(window, "settings"), "ShowDpi");
+            float scale = (float)Field(window, "overlayScale");
+            Check(window.ClientSize.Height == (int)Math.Round((showDpi ? 84 : 68) * scale), "DPI height");
+            Call(window, "SetMouseDpi", "1600 DPI");
+            Check(window.AccessibleDescription.Contains("1600 DPI") == showDpi, "DPI visibility");
+            if (showDpi)
+            {
+                Call(window, "SetMouseDpi", "30000×29999 DPI");
+                Check(window.AccessibleDescription.Contains("30000×29999 DPI"), "DPI change without battery change");
+                window.Hide();
+                Check(Field(window, "mouseDpi") == null && !(bool)Field(window, "pollDpi"), "Pause while hidden");
+                window.Show();
+                Call(window, "SetMouseDpi", "800 DPI");
+            }
             Check(mt.Text.Contains("Basilisk") && mt.Text.Contains("100%") && ht.Text.Contains("50%"), "Basilisk + headset");
             if (!shared)
                 Check((int)Field(mouse, "iconPercent") == 100 && (int)Field(headset, "iconPercent") == 50, "Numeric icons");
@@ -131,11 +145,14 @@ internal static class CheckBasilisk
             Check(item.Text.Contains("Basilisk") && item.Text.Contains("100%") &&
                 ((ToolStripMenuItem)Field(headset, "menuItem")).Text.Contains("50%"), "Menu readings");
             Call(window, "SetMouseReading", paused);
+            Check(Field(window, "mouseDpi") == null, "Synapse clears DPI");
             Application.DoEvents();
             Check(menu.Width == 400 && item.Bounds.Left == 8 && menu.Width - item.Bounds.Right == 8, "Open menu width and margins");
             Check(item.Text.Contains("Synapse") && !item.Text.Contains("%"), "No stale percent");
             Call(window, "SetMouseReading", good);
+            Call(window, "SetMouseDpi", "800 DPI");
             Call(window, "SetMouseReading", (object)null);
+            Check(Field(window, "mouseDpi") == null, "Unplug clears DPI");
             Check(item.Text.Contains("Basilisk") && item.Text.Contains("Нет связи") && !item.Text.Contains("%") &&
                 !mt.Text.Contains("%") && ht.Text.Contains("50%"), "Unplug clears only the mouse");
             if (!shared)
@@ -158,6 +175,11 @@ internal static class CheckBasilisk
     {
         Application.EnableVisualStyles();
         DeviceFilter();
+        Check((string)Reader("FormatDpi", new byte[] {0,6,64,6,64,0,0}) == "1600 DPI", "Live bank");
+        Check((string)Reader("FormatDpi", new byte[] {0,0,100,117,48,0,0}) == "100×30000 DPI", "Split axes");
+        foreach (byte[] b in new byte[][] {null, new byte[6], new byte[] {1,6,64,6,64,0,0},
+            new byte[] {0,0,99,6,64,0,0}, new byte[] {0,0,100,117,49,0,0}, new byte[] {0,6,64,6,64,0,1}})
+            Check(Reader("FormatDpi", (object)b) == null, "Reject unknown DPI");
         var full = Sample(255, 1);
         var half = Sample(128, 0);
         var paused = Sample(128, 0, -1, 0);
@@ -174,7 +196,14 @@ internal static class CheckBasilisk
             foreach (string mode in new[] {"Separate", "Shared"})
             {
                 File.WriteAllLines(path, new[] {"TrayMode=" + mode, "OverlayTopMost=True", "ModeHotkey=0"});
-                for (int i = 0; i < 2; ++i) Overlay(path, mode == "Shared", full, half, paused);
+                for (int i = 0; i < 2; ++i)
+                {
+                    Overlay(path, mode == "Shared", full, half, paused);
+                    Check(Array.IndexOf(File.ReadAllLines(path), "ShowDpi=True") >= 0, "Default DPI for existing settings");
+                }
+                File.AppendAllText(path, "ShowDpi=False" + Environment.NewLine);
+                Overlay(path, mode == "Shared", full, half, paused);
+                Check(Array.IndexOf(File.ReadAllLines(path), "ShowDpi=False") >= 0, "DPI opt-out persists");
                 Console.WriteLine("OK: " + mode + ", reload, menu, unplug/reconnect, topmost, hit test");
             }
         }

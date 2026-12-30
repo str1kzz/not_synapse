@@ -159,6 +159,7 @@ namespace BarracudaOverlay
         private readonly NocturneSettingsComboBox disconnectAnimation = new NocturneSettingsComboBox { AccessibleName = "Анимация потери связи" };
         private readonly NocturneSettingsComboBox restoreAnimation = new NocturneSettingsComboBox { AccessibleName = "Анимация восстановления связи" };
         private readonly NocturneSettingsPreview preview = new NocturneSettingsPreview();
+        private readonly NocturneSettingsCheckBox showDpi = new NocturneSettingsCheckBox();
         private readonly NocturneSettingsCheckBox overlayTopMost = new NocturneSettingsCheckBox();
         private readonly NocturneAudioSlider overlayTransparency = new NocturneAudioSlider(
             "Прозрачность оверлея", OverlaySettings.MaximumTransparency, NocturneTheme.Accent, rawPercent: true);
@@ -482,6 +483,12 @@ namespace BarracudaOverlay
             overlayTopMost.Bounds = new Rectangle(25, 79, 470, 30);
             overlayTopMost.CheckedChanged += delegate { UpdateStatus(); };
             overlayBehaviorCard.Controls.Add(overlayTopMost);
+            showDpi.Text = "Показывать DPI мыши";
+            showDpi.Font = BodyFont;
+            showDpi.Checked = current.ShowDpi;
+            preview.ShowDpi = current.ShowDpi;
+            showDpi.CheckedChanged += delegate { preview.ShowDpi = showDpi.Checked; UpdateStatus(); };
+            overlayBehaviorCard.Controls.Add(showDpi);
 
             preview.Bounds = new Rectangle(25, 116, 470, 158);
             preview.Corner = selectedCorner;
@@ -632,7 +639,8 @@ namespace BarracudaOverlay
             }
             overlayPlacementCard.SetBounds(right, rightTop, rightWidth, (manual ? manualCard.Bottom : cornerPanel.Bottom) + gap);
             overlayTopMost.SetBounds(gap, ScaleLength(8), inner, ScaleLength(32));
-            overlayBehaviorCard.SetBounds(right, overlayPlacementCard.Bottom + gap, rightWidth, ScaleLength(48));
+            showDpi.SetBounds(gap, overlayTopMost.Bottom, inner, ScaleLength(32));
+            overlayBehaviorCard.SetBounds(right, overlayPlacementCard.Bottom + gap, rightWidth, ScaleLength(80));
             startupCard.SetBounds(right, overlayBehaviorCard.Bottom + gap, rightWidth, startupCard.Height);
             ArrangeStartupCard();
             return Math.Max(overlayPreviewCard.Bottom, startupCard.Bottom);
@@ -1099,7 +1107,7 @@ namespace BarracudaOverlay
                 (RestoreAnimation)restoreAnimation.SelectedIndex,
                 sharedTrayOption.Checked ? TrayIconMode.Shared : TrayIconMode.Separate,
                 current.ShowRuntime, current.OverlayHidden, current.MonitorLevel, microphoneHotkey.Hotkey,
-                overlayTopMost.Checked, overlayTransparency.Value, trayAppearance);
+                overlayTopMost.Checked, overlayTransparency.Value, trayAppearance, showDpi.Checked);
         }
 
         private bool ApplyCurrent(bool includeLighting = false)
@@ -1148,7 +1156,7 @@ namespace BarracudaOverlay
                     draft.Hotkey != current.Hotkey || draft.MoveHotkey != current.MoveHotkey ||
                     draft.ModeHotkey != current.ModeHotkey || draft.MicrophoneHotkey != current.MicrophoneHotkey ||
                     draft.TrayMode != current.TrayMode || draft.TrayAppearance != current.TrayAppearance ||
-                    draft.OverlayTopMost != current.OverlayTopMost ||
+                    draft.OverlayTopMost != current.OverlayTopMost || draft.ShowDpi != current.ShowDpi ||
                     draft.OverlayTransparency != current.OverlayTransparency ||
                     draft.HeadsetDisconnectAnimation != current.HeadsetDisconnectAnimation ||
                     draft.HeadsetRestoreAnimation != current.HeadsetRestoreAnimation;
@@ -2070,6 +2078,11 @@ namespace BarracudaOverlay
         private static readonly Font PercentFont = new Font("Segoe UI Semibold", 17, FontStyle.Regular, GraphicsUnit.Pixel);
         private OverlayCorner corner;
         private int transparency;
+        private bool showDpi;
+        internal bool ShowDpi
+        {
+            set { showDpi = value; Invalidate(); }
+        }
         internal OverlayCorner Corner
         {
             get { return corner; }
@@ -2111,7 +2124,7 @@ namespace BarracudaOverlay
             using (var brush = new SolidBrush(NocturneTheme.Accent))
                 e.Graphics.FillEllipse(brush, 13 * sx, 15 * sy, 5 * sx, 5 * sy);
             float overlayWidth = 132 * sx;
-            float overlayHeight = 68 * sy;
+            float overlayHeight = (showDpi ? 84 : 68) * sy;
             bool left = corner == OverlayCorner.TopLeft || corner == OverlayCorner.BottomLeft;
             bool bottom = corner == OverlayCorner.BottomLeft || corner == OverlayCorner.BottomRight;
             int panelX = (int)(left ? 19 * sx : Width - 19 * sx - overlayWidth);
@@ -2129,11 +2142,11 @@ namespace BarracudaOverlay
             }
         }
 
-        private static void DrawPanel(Graphics graphics)
+        private void DrawPanel(Graphics graphics)
         {
             const float sx = 1, sy = 1, overlayWidth = 132;
             const float x = 1, y = 1;
-            var overlay = new RectangleF(x, y, overlayWidth, 68);
+            var overlay = new RectangleF(x, y, overlayWidth, showDpi ? 84 : 68);
             using (var brush = new SolidBrush(Color.FromArgb(15, 19, 26)))
                 NocturneTheme.FillRounded(graphics, brush, overlay, 9 * sx);
             using (var pen = new Pen(Color.FromArgb(62, 72, 85)))
@@ -2141,13 +2154,17 @@ namespace BarracudaOverlay
             using (var pen = new Pen(Color.FromArgb(52, 60, 71)))
                 graphics.DrawLine(pen, x + 1, y + 33 * sy, x + overlayWidth - 1, y + 33 * sy);
             NocturneIcons.Draw(graphics, NocturneIcon.Headset, new RectangleF(x + 10 * sx, y + 7 * sy, 19 * sx, 19 * sy), Color.FromArgb(129, 203, 255));
-            NocturneIcons.Draw(graphics, NocturneIcon.Mouse, new RectangleF(x + 12 * sx, y + 40 * sy, 17 * sx, 19 * sy), Color.FromArgb(117, 230, 169));
+            NocturneIcons.Draw(graphics, NocturneIcon.Mouse, new RectangleF(x + 12 * sx, y + (showDpi ? 47 : 40) * sy, 17 * sx, 19 * sy), Color.FromArgb(117, 230, 169));
             NocturneSettingsText.DrawText(graphics, "≈19 ч", PreviewFont,
                 new Rectangle((int)(x + 44 * sx), (int)(y + 2 * sy), (int)(43 * sx), (int)(30 * sy)), Color.FromArgb(168, 218, 250),
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
             NocturneSettingsText.DrawText(graphics, "57%", DeviceFont,
                 new Rectangle((int)(x + 89 * sx), (int)(y + 2 * sy), (int)(34 * sx), (int)(30 * sy)), NocturneTheme.Ink,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+            if (showDpi)
+                NocturneSettingsText.DrawText(graphics, "1600 DPI", DeviceFont,
+                    new Rectangle(42, 60, 82, 18), TrayIcons.MouseNumberColor,
+                    TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
             NocturneSettingsText.DrawText(graphics, "76%", PercentFont,
                 new Rectangle((int)(x + 80 * sx), (int)(y + 35 * sy), (int)(43 * sx), (int)(30 * sy)), NocturneTheme.Ink,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
