@@ -304,6 +304,19 @@
 
 **Публикация.** Обновляторы 0.26.0 и 0.27.0 приняли подпись манифеста и проверили размер и SHA-256 EXE. Хеши обеих загрузок из черновика и обоих публичных файлов совпали с локальным пакетом. Проверены тег, GitHub API, перенаправление `/releases/latest` и публичный `latest/download/update.json`. Обновлятор 0.26.0 через `Fetch` и `Download` получил тот же манифест и EXE. Установку через интерфейс и перезапуск не выполняли.
 
+### Выпуск v0.28.0
+
+[Стабильный выпуск v0.28.0](https://github.com/str1kzz/not_synapse/releases/tag/v0.28.0) опубликован 30.12.2026 как Latest. Тег и подписанный пакет соответствуют коммиту [`b181c2adfe503f144c483edd1c1156a204183b79`](https://github.com/str1kzz/not_synapse/commit/b181c2adfe503f144c483edd1c1156a204183b79) из `main`.
+
+| Файл | Байт | SHA-256 |
+|---|---:|---|
+| [PeripheralBatteryOverlay.exe](https://github.com/str1kzz/not_synapse/releases/download/v0.28.0/PeripheralBatteryOverlay.exe) | 857600 | `fee21c5a73d7e4cae1a45689e46f9afab84115dc1c81b3bdb46921e398a7bf87` |
+| [update.json](https://github.com/str1kzz/not_synapse/releases/download/v0.28.0/update.json) | 1057 | `70a47247c1cac63c1a7aebb6549a6536d0275f721a3973d24323352aef90567b` |
+
+[Выбор цвета Nocturne](LIGHTING.md#выбор-цвета) работает для зон Basilisk, цветовых параметров эффектов и сегментов Barracuda. Формат профилей сохранён. [CheckColorDialog](../tests/CheckColorDialog.cs) проверил HEX, RGB, градиенты, быстрые цвета, возврат к исходному цвету и управление с клавиатуры при тестовых масштабах 100%, 125% и 150%. На черновиках проверены вызовы из обоих редакторов, выбор и отмена. Записи в устройства не было.
+
+Прошли CheckBasilisk, CheckBasiliskSettings и CheckBasiliskWriter на имитации. На релизном EXE повторно прошёл CheckBasilisk. Обновляторы 0.27.0 и 0.28.0 приняли подпись и проверили EXE. SHA-256 обоих вложений из черновика и публичного выпуска совпали с локальным пакетом. Сверены тег, GitHub API, перенаправление `/releases/latest` и публичный манифест. Обновлятор 0.27.0 получил тот же манифест и скачал EXE. Установку через интерфейс и перезапуск не выполняли.
+
 ## Подготовка и публикация
 
 ### Порядок выпуска

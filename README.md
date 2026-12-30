@@ -4,9 +4,9 @@
 
 [Запуск](#запуск) · [DPI мыши](#dpi-мыши-в-оверлее) · [Поддерживаемые устройства](#поддерживаемые-приёмники) · [Настройки мыши](docs/BASILISK_SETTINGS.md) · [Диагностика](#диагностика)
 
-**Стабильная версия 0.27.0 · 30.12.2026**. В разделе [Мышь → Подсветка](docs/BASILISK_SETTINGS.md#подсветка-на-мыши) можно включить и выключить три зоны Basilisk без Synapse. Если из оверлея пропадает DPI, приложение сразу перепроверяет заряд мыши.
+**Стабильная версия 0.28.0 · 30.12.2026**. В новом [окне выбора цвета Nocturne](docs/LIGHTING.md#выбор-цвета) можно настроить подсветку мыши и гарнитуры по палитре, HEX или RGB и сравнить результат с исходным цветом.
 
-[Скачать стабильный EXE](https://github.com/str1kzz/not_synapse/releases/latest/download/PeripheralBatteryOverlay.exe) · [Как записать настройки в мышь](docs/BASILISK_SETTINGS.md#запись-в-мышь) · [Релиз v0.27.0](https://github.com/str1kzz/not_synapse/releases/tag/v0.27.0) · [Проверки и SHA-256](docs/RELEASING.md#выпуск-v0270)
+[Скачать стабильный EXE](https://github.com/str1kzz/not_synapse/releases/latest/download/PeripheralBatteryOverlay.exe) · [Как записать настройки в мышь](docs/BASILISK_SETTINGS.md#запись-в-мышь) · [Релиз v0.28.0](https://github.com/str1kzz/not_synapse/releases/tag/v0.28.0) · [Проверки и SHA-256](docs/RELEASING.md#выпуск-v0280)
 
 > **Если вы пользуетесь A4Tech Bloody**, оставайтесь на [v0.23.0](https://github.com/str1kzz/not_synapse/releases/tag/v0.23.0). Это последняя версия, которая показывает заряд этих мышей. [Скачать EXE версии 0.23.0](https://github.com/str1kzz/not_synapse/releases/download/v0.23.0/PeripheralBatteryOverlay.exe).
 
@@ -18,6 +18,8 @@
 
 <details>
 <summary>Предыдущие версии</summary>
+
+**0.27.0 · 30.12.2026** — в разделе [Мышь → Подсветка](docs/BASILISK_SETTINGS.md#подсветка-на-мыши) можно включить и выключить три зоны Basilisk без Synapse. Если из оверлея пропадает DPI, приложение сразу перепроверяет заряд мыши. [Проверки и SHA-256](docs/RELEASING.md#выпуск-v0270)
 
 **0.26.0 · 30.12.2026** — значки обоих устройств меняют цвет по одинаковым порогам заряда. При потере и восстановлении связи с Basilisk в строке мыши появляется [двухсекундная анимация](#показания-заряда). [Проверки и SHA-256](docs/RELEASING.md#выпуск-v0260)
 
