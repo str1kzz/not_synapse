@@ -317,6 +317,19 @@
 
 Прошли CheckBasilisk, CheckBasiliskSettings и CheckBasiliskWriter на имитации. На релизном EXE повторно прошёл CheckBasilisk. Обновляторы 0.27.0 и 0.28.0 приняли подпись и проверили EXE. SHA-256 обоих вложений из черновика и публичного выпуска совпали с локальным пакетом. Сверены тег, GitHub API, перенаправление `/releases/latest` и публичный манифест. Обновлятор 0.27.0 получил тот же манифест и скачал EXE. Установку через интерфейс и перезапуск не выполняли.
 
+### Выпуск v0.28.1
+
+[Стабильный выпуск v0.28.1](https://github.com/str1kzz/not_synapse/releases/tag/v0.28.1) опубликован 30.12.2026 как Latest. Тег соответствует коммиту сборки [`a1556d9c42f9bca6547ccc3047fdace4978c0dcc`](https://github.com/str1kzz/not_synapse/commit/a1556d9c42f9bca6547ccc3047fdace4978c0dcc) из `main`.
+
+Окно настроек использует фирменный значок батареи на панели задач Windows. На релизном EXE проверены большой и малый значки, которые Windows запрашивает у окна, в том числе при повторном открытии.
+
+| Вложение | Размер, байт | SHA-256 |
+|---|---:|---|
+| [PeripheralBatteryOverlay.exe](https://github.com/str1kzz/not_synapse/releases/download/v0.28.1/PeripheralBatteryOverlay.exe) | 858112 | `c9a86efa3e7b0e1f8b0dac6f1f3cd2fe3b2e5e7430f022ee1fe023d2afeb728e` |
+| [update.json](https://github.com/str1kzz/not_synapse/releases/download/v0.28.1/update.json) | 949 | `b8dec9cafff0fc66ed875a3c31b23694d22a1e87356dae649a7e512a930814a0` |
+
+SHA-256 обоих вложений совпали в черновике и после публикации. Проверены публичный тег, GitHub API и перенаправление `/releases/latest`. Обновляторы 0.28.0 и 0.28.1 приняли подпись локального пакета и проверили EXE. Обновлятор 0.28.0 также получил манифест из Latest и скачал EXE с проверкой SHA-256. Установку через интерфейс не выполняли.
+
 ## Подготовка и публикация
 
 ### Порядок выпуска
