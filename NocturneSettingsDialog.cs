@@ -126,6 +126,7 @@ namespace BarracudaOverlay
             internal int Left, Top, Right, Bottom;
         }
 
+        private static readonly Icon SettingsIcon = Icon.ExtractAssociatedIcon(typeof(SettingsDialog).Assembly.Location);
         private static readonly Color PageBack = Color.FromArgb(23, 27, 33);
         private static readonly Color SidebarBack = Color.FromArgb(19, 23, 28);
         private static readonly Font HeadingFont = new Font("Segoe UI Semibold", 22, FontStyle.Regular, GraphicsUnit.Pixel);
@@ -265,6 +266,7 @@ namespace BarracudaOverlay
             AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.None;
+            Icon = SettingsIcon;
             ShowInTaskbar = true;
             BackColor = Color.FromArgb(20, 23, 29);
             Size = new Size(DesignWidth, DesignHeight);

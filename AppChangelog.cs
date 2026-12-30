@@ -30,10 +30,15 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.28.0";
+        internal const string CurrentVersion = "0.28.1";
         internal const string CurrentDate = "30.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Выбор цвета в стиле Nocturne",
+            new AppRelease(CurrentVersion, CurrentDate, "Значок окна настроек",
+                "Окно настроек теперь отображается с фирменным значком батареи на панели задач Windows.",
+                new string[0], new[] {
+                    "Окно настроек использует тот же значок, что и файл приложения."
+                }),
+            new AppRelease("0.28.0", "30.12.2026", "Выбор цвета в стиле Nocturne",
                 "У мыши Basilisk и гарнитуры Barracuda теперь общее окно выбора цвета. Настройте оттенок на палитре или введите точное значение HEX или RGB.",
                 new[] {
                     "Новое окно открывается для зон мыши, цветов эффектов и отдельных сегментов подсветки гарнитуры.",
