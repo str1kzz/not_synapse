@@ -80,7 +80,7 @@ internal static class CheckBasiliskSettings
             state[z] = new byte[] {3,z,3,1,40,1,0,255,0,0,255,0};
             state[z+16] = new byte[] {3,z,85};
         }
-        bool badEffect = false, rejectLive = false;
+        bool badEffect = false, rejectLive = false, brightnessOnly = false;
         BasiliskCharge.QuerySetting get = (type,cmd,size,args) => {
             if (type == 2 && cmd == 0x8c)
             {
@@ -92,6 +92,7 @@ internal static class CheckBasiliskSettings
             if (type == 7 && cmd == 0x83) return new byte[] {1,44};
             if (type != 15) return Query(type,cmd,size,args);
             Check(cmd == 0x82 || cmd == 0x84, "LED query");
+            Check(!brightnessOnly || cmd == 0x84, "Power buttons must not query effects");
             var value = new byte[size];
             state[args[1] + (cmd == 0x84 ? 16 : 0)].CopyTo(value,0);
             value[0] = cmd == 0x82 ? (byte)0 : args[0];
@@ -106,12 +107,13 @@ internal static class CheckBasiliskSettings
         Check(snapshot.Minutes == 5 && !snapshot.ThresholdSkipped && snapshot.Threshold == 30, "Factory threshold 0x4D");
         int writes = 0, failAt = 3;
         Action<byte[]> write = b => {
+            Check(!brightnessOnly || b.Length == 3, "Power buttons must not write effects");
             Check(b[0] == 3 && (b.Length == 3 || b.Length == 9 || b.Length == 12), "Assigned bank");
             state[b[1]+(b.Length == 3 ? 16 : 0)] = b;
             if (++writes == failAt) throw new IOException("ACK lost");
         };
         int[] rgb = {0xff609c,0x41efc3,0x58b7ff}, levels = {75,50,0};
-        Action apply = () => BasiliskCharge.SetLighting(rgb,levels,false,get,write);
+        Action apply = () => BasiliskCharge.SetLighting(rgb,levels,MouseLightAction.Colors,get,write);
         badEffect = true;
         try { apply(); throw new Exception("Unknown effect accepted"); } catch (IOException) { }
         Check(writes == 0, "No writes on unknown initial state");
@@ -129,8 +131,33 @@ internal static class CheckBasiliskSettings
         apply();
         Check(writes == total && state[1][6]==255 && state[4][7]==239 && state[10][8]==255 &&
             state[17][2]==191 && state[20][2]==128 && state[26][2]==0, "RGB, brightness and no redundant writes");
-        BasiliskCharge.SetLighting(rgb,levels,true,get,write);
+        BasiliskCharge.SetLighting(rgb,levels,MouseLightAction.Spectrum,get,write);
         Check(writes == total+3 && state[10][2]==3, "Spectrum");
+        brightnessOnly = badEffect = true;
+        state[26][2] = 1;
+        Action off = () => BasiliskCharge.SetLighting(rgb,levels,MouseLightAction.Off,get,write);
+        failAt = writes + 2;
+        try { off(); throw new Exception("Brightness failure ignored"); }
+        catch (IOException error) { Check(error.Message.Contains("восстановлена"), "Brightness rollback"); }
+        Check(state[17][2]==191 && state[20][2]==128 && state[26][2]==1, "Restore exact brightness");
+        off();
+        total = writes;
+        off();
+        Check(writes == total && state[17][2]+state[20][2]+state[26][2]==0, "Off even at raw 1, no repeats");
+        BasiliskCharge.SetLighting(rgb,levels,MouseLightAction.On,get,write);
+        Check(state[17][2]==191 && state[20][2]==128 && state[26][2]==0, "On keeps individual zero zones");
+        off();
+        BasiliskCharge.SetLighting(rgb,new int[3],MouseLightAction.On,get,write);
+        Check(state[17][2]==84 && state[20][2]==84 && state[26][2]==84, "On with empty profile");
+        off();
+        brightnessOnly = badEffect = false;
+        foreach (byte z in new byte[] {1,4,10}) state[z] = new byte[] {3,z,3,0,0,0,0,0,0,0,0,0};
+        failAt = writes + 3;
+        try { apply(); throw new Exception("Expected effect rollback"); }
+        catch (IOException error) { Check(error.Message.Contains("восстановлена"), "Zero parameter rollback"); }
+        Check(state[1][2]==3 && state[1].Skip(3).All(n => n==0) && state[17][2]==0, "Restore observed spectrum");
+        apply();
+        Check(state[1][2]==1 && state[17][2]==191, "Apply colors over zero parameter spectrum");
     }
 
     [STAThread]
@@ -169,6 +196,8 @@ internal static class CheckBasiliskSettings
                 {
                     var buttons = content.Controls.OfType<Panel>().SelectMany(c => c.Controls.OfType<Button>());
                     Check(buttons.Single(c => c.Text=="Применить цвета").Enabled &&
+                        buttons.Single(c => c.Text=="Включить").Enabled &&
+                        buttons.Single(c => c.Text=="Выключить").Enabled &&
                         buttons.Single(c => c.Text=="Включить спектр").Enabled, "Wireless controls");
                 }
                 else
@@ -191,8 +220,9 @@ internal static class CheckBasiliskSettings
             Check(page.Arrange(432,false)+16 >= content.Bottom, "Offline button list fits scroll range");
             typeof(NocturneMousePage).GetField("tab",flags).SetValue(page,3);
             typeof(NocturneMousePage).GetMethod("Build",flags).Invoke(page,null);
-            Check(!content.Controls.OfType<Panel>().SelectMany(c => c.Controls.OfType<Button>())
-                .Single(c => c.Text=="Применить цвета").Enabled, "Offline controls");
+            var offline = content.Controls.OfType<Panel>().SelectMany(c => c.Controls.OfType<Button>());
+            foreach (string text in new[] {"Применить цвета","Включить спектр","Включить","Выключить"})
+                Check(!offline.Single(c => c.Text==text).Enabled, "Offline " + text);
         }
         Console.WriteLine("PASS: HID fixtures, lighting and rollback, selective import, JSON, five pages and draft editing");
     }

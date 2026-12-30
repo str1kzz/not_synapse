@@ -30,6 +30,7 @@ namespace BarracudaOverlay
         internal static void Watch(IProgress<BatteryStatus> progress, CancellationToken token,
             Func<bool> showDpi, IProgress<string> dpiProgress)
         {
+            bool hadDpi = false;
             while (!token.IsCancellationRequested)
             {
                 BatteryStatus reading = null;
@@ -51,33 +52,45 @@ namespace BarracudaOverlay
                 progress.Report(reading);
                 if (reading == null || !reading.Percent.HasValue)
                 {
+                    hadDpi = false;
                     token.WaitHandle.WaitOne(4000);
                     continue;
                 }
 
                 // Reuse the selected device between battery polls. No USB enumeration per DPI sample.
-                var clock = Stopwatch.StartNew();
-                while (!token.IsCancellationRequested && clock.ElapsedMilliseconds < 10000)
+                WaitForBatteryPoll(token, showDpi, () => ReadDpi(path, token), dpiProgress, ref hadDpi);
+            }
+        }
+
+        private static void WaitForBatteryPoll(CancellationToken token, Func<bool> showDpi,
+            Func<string> readDpi, IProgress<string> dpiProgress, ref bool hadDpi)
+        {
+            var clock = Stopwatch.StartNew();
+            while (!token.IsCancellationRequested && clock.ElapsedMilliseconds < 10000)
+            {
+                if (showDpi())
                 {
-                    if (showDpi())
+                    string dpi = null;
+                    try
                     {
-                        string dpi = null;
-                        try
+                        lock (Channel)
                         {
-                            lock (Channel)
-                            {
-                                if (showDpi() && !token.IsCancellationRequested)
-                                    dpi = ReadDpi(path, token);
-                            }
+                            if (!showDpi() || token.IsCancellationRequested) continue;
+                            dpi = readDpi();
                         }
-                        catch (IOException) { }
-                        catch (Win32Exception) { }
-                        catch (OperationCanceledException) { return; }
-                        dpiProgress.Report(dpi);
                     }
-                    int remaining = 10000 - (int)clock.ElapsedMilliseconds;
-                    if (remaining > 0) token.WaitHandle.WaitOne(Math.Min(1000, remaining));
+                    catch (IOException) { }
+                    catch (Win32Exception) { }
+                    catch (OperationCanceledException) { return; }
+                    dpiProgress.Report(dpi);
+
+                    // Confirm a lost DPI signal once. Only the battery poll decides link state.
+                    bool lostDpi = hadDpi && dpi == null;
+                    hadDpi = dpi != null;
+                    if (lostDpi) return;
                 }
+                int remaining = 10000 - (int)clock.ElapsedMilliseconds;
+                if (remaining > 0) token.WaitHandle.WaitOne(Math.Min(1000, remaining));
             }
         }
 

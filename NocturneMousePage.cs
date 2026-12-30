@@ -166,7 +166,7 @@ namespace BarracudaOverlay
                 status = BasiliskCharge.Latest;
                 ui.Label(content,"Мышь",2,0,120,31,22,true);
                 int linkWidth = 142;
-                ui.Button(content,"Перенос из Synapse",width-linkWidth-2,2,linkWidth,27,BeginTransfer,MouseStyle.Import).Enabled = loadError == null;
+                ui.Button(content,"Из памяти мыши",width-linkWidth-2,2,linkWidth,27,BeginTransfer,MouseStyle.Import).Enabled = loadError == null;
                 Device();
                 TabRow();
                 if (loadError != null)
@@ -460,8 +460,17 @@ namespace BarracudaOverlay
         {
             var p = Profile;
             var card = Card();
-            Heading(card,"Статичный цвет",pad);
-            ui.Button(card,"Для всех зон",RightEdge-112,pad,112,20,delegate
+            bool busy = WriteTask != null;
+            bool enabled = Connected && Link == "2,4 ГГц" && !busy;
+            int powerWidth = Math.Min(130,(Inner-110)/2);
+            ui.Label(card,"Подсветка",inset,pad,100,34,14,true);
+            ui.Button(card,"Включить",RightEdge-2*powerWidth-8,pad,powerWidth,34,
+                () => SendSection(MouseLightAction.On),MouseStyle.Secondary).Enabled = enabled;
+            ui.Button(card,"Выключить",RightEdge-powerWidth,pad,powerWidth,34,
+                () => SendSection(MouseLightAction.Off),MouseStyle.Secondary).Enabled = enabled;
+            int y = Rule(card,pad+34+gap);
+            Heading(card,"Статичный цвет",y);
+            ui.Button(card,"Для всех зон",RightEdge-112,y,112,20,delegate
             {
                 for (int i=0;i<3;i++)
                 {
@@ -470,7 +479,7 @@ namespace BarracudaOverlay
                 }
                 Edit(); Rebuild();
             });
-            int y = pad+20+gap;
+            y += 20+gap;
             Segments(card,BasiliskProfile.Zones,zone,y,i => { zone=i; Rebuild(); });
             y += 42+gap;
             int[] palette = { 0x9bfa42,0x41efc3,0x58b7ff,0xb188ff,0xff609c,0xff7047,0xffcf59,0xffffff };
@@ -502,17 +511,16 @@ namespace BarracudaOverlay
             y += 20+gap;
             Range(card,"Яркость",0,100,1,p.Brightness[zone],y,v => { p.Brightness[zone]=v; preview.Relight(); },"%");
             y = Rule(card,y+22+gap);
-            bool busy = WriteTask != null;
-            bool supported = Connected && Link == "2,4 ГГц";
             string hint = Link == "USB" ? "Для записи подсветки отключите кабель и используйте приёмник 2,4 ГГц." :
-                "Обе кнопки запишут эффект и яркость трёх зон в активный слот мыши. «Сохранить» обновит только профиль на ПК.";
+                busy ? "Проверяем подсветку трёх зон…" :
+                "«Включить» применит яркость из профиля, «Выключить» погасит все зоны. Эффект на мыши сохранится.";
             int noteHeight = MessageArea(card,hint,y,Inner);
             y += noteHeight+gap;
             int button = Math.Min(190,(Inner-10)/2);
-            ui.Button(card,busy ? "Проверка…" : "Применить цвета",inset,y,button,36,
-                () => SendSection(false),MouseStyle.Primary).Enabled = supported && !busy;
+            ui.Button(card,"Применить цвета",inset,y,button,36,
+                () => SendSection(MouseLightAction.Colors),MouseStyle.Primary).Enabled = enabled;
             ui.Button(card,"Включить спектр",inset+button+10,y,button,36,
-                () => SendSection(true),MouseStyle.Secondary).Enabled = supported && !busy;
+                () => SendSection(MouseLightAction.Spectrum),MouseStyle.Secondary).Enabled = enabled;
             Finish(card,y+36);
         }
 
@@ -554,19 +562,19 @@ namespace BarracudaOverlay
                 if (writeResult != null) writeNote.Top = writeHint.Top;
             }
             ui.Button(card,busy ? "Проверка…" : "Применить к мыши",RightEdge-button,10+(h-36)/2,button,36,
-                () => SendSection(false),MouseStyle.Primary).Enabled = Connected && Link=="2,4 ГГц" && !locked && !busy;
+                () => SendSection(),MouseStyle.Primary).Enabled = Connected && Link=="2,4 ГГц" && !locked && !busy;
             card.Height = ui.S(h+20);
             bottom += h+20+CardGap;
         }
 
-        private async void SendSection(bool spectrum)
+        private async void SendSection(MouseLightAction action = MouseLightAction.Colors)
         {
             if (WriteTask != null || !Connected || Link != "2,4 ГГц" || loadError != null) return;
             var section = (MouseSection)tab;
             var draft = data.Copy();
             ClearResult();
             content.Enabled = false;
-            WriteTask = WriteToMouse(draft,section,key,spectrum);
+            WriteTask = WriteToMouse(draft,section,key,action);
             Rebuild();
             await WriteTask;
             WriteTask = null;
@@ -575,16 +583,16 @@ namespace BarracudaOverlay
             Rebuild();
         }
 
-        private async Task WriteToMouse(BasiliskProfiles draft,MouseSection section,int button,bool spectrum)
+        private async Task WriteToMouse(BasiliskProfiles draft,MouseSection section,int button,MouseLightAction action)
         {
             try
             {
                 bool light = section == MouseSection.Lighting;
                 byte slot = await Task.Run(() => light ?
-                    BasiliskCharge.ApplyLighting(draft.Current.Colors,draft.Current.Brightness,spectrum) :
+                    BasiliskCharge.ApplyLighting(draft.Current.Colors,draft.Current.Brightness,action) :
                     BasiliskCharge.ApplyControls(draft,section,button));
                 writeFailed = false;
-                string detail = light ? (spectrum ? "Спектр" : "Статичный цвет") + ". Все три зоны проверены." :
+                string detail = light ? LightingResult(action,draft.Current.Brightness) :
                     section == MouseSection.Buttons ? "Кнопка №" + (button+1) + " проверена" :
                     section == MouseSection.Sensor ? "DPI и частота проверены" :
                     section == MouseSection.Power ? "Питание проверено" : "Колесо проверено";
@@ -595,6 +603,17 @@ namespace BarracudaOverlay
                 writeFailed = true;
                 writeResult = error.Message;
             }
+        }
+
+        private static string LightingResult(MouseLightAction action, int[] brightness)
+        {
+            if (action == MouseLightAction.Off) return "Подсветка выключена во всех зонах.";
+            bool dark = brightness.All(n => n == 0);
+            if (action == MouseLightAction.On)
+                return dark ? "Подсветка включена на 33%. В профиле все зоны на нуле." :
+                    "Яркость зон установлена на " + String.Join(" / ",brightness.Select(n => n+"%")) + ". Эффект сохранён.";
+            string effect = action == MouseLightAction.Spectrum ? "Спектр" : "Статичный цвет";
+            return effect + (dark ? ". Яркость всех зон 0%. Нажмите «Включить»." : ". Все три зоны проверены.");
         }
 
         private void Power()

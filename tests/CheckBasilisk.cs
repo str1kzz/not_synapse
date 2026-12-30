@@ -28,6 +28,38 @@ internal static class CheckBasilisk
     }
     static void Check(bool ok, string detail) { if (!ok) throw new Exception(detail); }
 
+    sealed class DpiSamples : IProgress<string>
+    {
+        internal int Count;
+        internal string Last;
+        public void Report(string value) { Count++; Last = value; }
+    }
+
+    static void CheckDpiLoss()
+    {
+        var samples = new DpiSamples();
+        using (var stop = new CancellationTokenSource(5000))
+        {
+            Func<bool> visible = () => true;
+            Func<string> read = () =>
+            {
+                if (samples.Count == 0) return "800 DPI";
+                if (samples.Count == 1) throw new IOException();
+                if (samples.Count == 2) return null;
+                if (samples.Count == 3) return "1600 DPI";
+                return null;
+            };
+            object[] args = { stop.Token, visible, read, samples, false };
+            Reader("WaitForBatteryPoll", args);
+            Check(!stop.IsCancellationRequested && samples.Count == 2 && samples.Last == null && !(bool)args[4],
+                "Loss of a live DPI reading must prompt an early battery poll");
+            // Battery still available. A repeated failure must not cause another immediate poll.
+            Reader("WaitForBatteryPoll", args);
+            Check(!stop.IsCancellationRequested && samples.Count == 5 && samples.Last == null && !(bool)args[4],
+                "Poll early again only after DPI recovers");
+        }
+    }
+
     static void DeviceFilter()
     {
         string[] paths = { "hid#vid_1532&pid_00ab&mi_00", "hid#vid_1532&pid_0574",
@@ -154,6 +186,10 @@ internal static class CheckBasilisk
             {
                 Call(window, "SetMouseDpi", "30000×29999 DPI");
                 Check(window.AccessibleDescription.Contains("30000×29999 DPI"), "DPI change without battery change");
+                Call(window, "SetMouseDpi", (object)null);
+                Call(window, "SetMouseReading", good);
+                Check(mt.Text.Contains("100%") && !Animating(mouse), "DPI failure alone keeps confirmed charge");
+                Call(window, "SetMouseDpi", "1600 DPI");
                 window.Hide();
                 Check(Field(window, "mouseDpi") == null && !(bool)Field(window, "pollDpi"), "Pause while hidden");
                 window.Show();
@@ -217,6 +253,8 @@ internal static class CheckBasilisk
     {
         Application.EnableVisualStyles();
         DeviceFilter();
+        CheckDpiLoss();
+        Console.WriteLine("OK: early battery check on DPI loss, persistent failure and recovery");
         Check((string)Reader("FormatDpi", new byte[] {0,6,64,6,64,0,0}) == "1600 DPI", "Live bank");
         Check((string)Reader("FormatDpi", new byte[] {0,0,100,117,48,0,0}) == "100×30000 DPI", "Split axes");
         foreach (byte[] b in new byte[][] {null, new byte[6], new byte[] {1,6,64,6,64,0,0},

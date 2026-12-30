@@ -23,7 +23,7 @@ namespace BarracudaOverlay
         {
             this.target = target;
             ui = new MouseUi(scale);
-            Text = "Перенос из Synapse";
+            Text = "Из памяти мыши";
             AutoScaleMode = AutoScaleMode.None;
             StartPosition = FormStartPosition.Manual;
             FormBorderStyle = FormBorderStyle.None;
@@ -95,8 +95,8 @@ namespace BarracudaOverlay
                 ui.Label(panel,Text,21,y,inner-40,32,19,true);
                 ui.Button(panel,"×",w-53,y,32,32,Close,MouseStyle.Close,false,20).AccessibleName = "Закрыть";
                 y += 32+gap;
-                y += ui.Note(panel,"В Synapse сохраните профиль во встроенную память мыши и закройте Synapse. " +
-                    "Выберите слот и отметьте, что перенести в профиль «"+BasiliskProfiles.Names[target.Selected]+"».",21,y,inner)+gap;
+                y += ui.Note(panel,"Выберите слот в памяти мыши и отметьте, что перенести в профиль «"+
+                    BasiliskProfiles.Names[target.Selected]+"» на ПК.",21,y,inner)+gap;
                 if (source == null)
                 {
                     y += ui.Note(panel,error ?? "Чтение памяти Basilisk V3 Pro…",21,y,inner,
@@ -131,7 +131,7 @@ namespace BarracudaOverlay
                 }
                 ui.Put(panel,new Panel { BackColor=MouseUi.Line },21,y,inner,1);
                 y += compact ? 10 : 13;
-                y += ui.Note(panel,"Импорт из файла Synapse 4 не поддерживается.",21,y,inner);
+                y += ui.Note(panel,"При переносе настройки самой мыши не меняются.",21,y,inner);
                 int height = ui.S(y+21);
                 int limit = Height-ui.S(16);
                 panel.SetBounds((Width-ui.S(w))/2,(Height-Math.Min(limit,height))/2,ui.S(w),Math.Min(limit,height));
