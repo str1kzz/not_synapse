@@ -29,7 +29,7 @@ namespace BarracudaOverlay
             return new[] {
                 X == null ? null : "DPI  ·  " + String.Join(" / ", X.Select((x, i) => x == Y[i] ?
                     x.ToString() : x + "×" + Y[i])),
-                keys == 0 ? null : "Кнопки  ·  " + keys + " из 10 назначений",
+                keys == 0 ? null : "Кнопки  ·  " + keys + " из " + (Actions.Length-1) + " назначений",
                 FreeSpin == null && Smart == null && Acceleration == null ? null :
                     "Колесо  ·  " + (FreeSpin == null ? "режим неизвестен" : FreeSpin.Value ? "свободное" : "с отсечками")
                     + (Smart == true ? "  ·  Smart-Reel" : "") + (Acceleration == true ? "  ·  ускорение" : ""),
@@ -173,7 +173,7 @@ namespace BarracudaOverlay
             {
                 if (buttons[i] == 0) continue;
                 byte[] b = get(2, 0x8c, 10, id, buttons[i], 0);
-                if (b != null && b[0] == id && b[1] == buttons[i] && b[2] == 0)
+                if (b != null && b.Length == 10 && b[0] == id && b[1] == buttons[i] && b[2] == 0)
                     result.Actions[i] = DecodeAction(b);
             }
             result.FreeSpin = Flag(id, get(2, 0x94, 2, id));
@@ -239,6 +239,10 @@ namespace BarracudaOverlay
             // Factory bindings can report length 1 even with extended action data.
             if (action[1] == 1 && action[0] == 14) action[1] = 3;
             if (action[1] == 1 && action[0] == 6 && action[2] == 5) action[1] = 5;
+            if (action[0] == 2 && action[1] == 2 && action.Skip(4).All(v => v == 0))
+                return BasiliskActions.Keyboard(action[2], action[3]);
+            if (action[0] == 6 && action[1] == 5 && action[2] == 5 && Word(action,3) == Word(action,5))
+                return BasiliskActions.Clutch(Word(action,3));
             return Array.FindIndex(ActionBlocks, a => a.SequenceEqual(action));
         }
     }

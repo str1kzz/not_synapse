@@ -225,13 +225,18 @@ namespace BarracudaOverlay
         }
     }
 
-    internal enum MouseStyle { Link, Import, Tab, Step, Segment, Mapping, Swatch, Picker, Nudge, Secondary, Primary, Close }
+    internal enum MouseStyle { Link, Import, Tab, Step, Segment, Assignment, Mapping, Swatch, Picker, Nudge, Secondary, Primary, Close }
 
     internal sealed class MouseButton : Button
     {
         private readonly MouseUi ui;
         private readonly MouseStyle style;
-        private readonly bool selected;
+        private bool selected;
+        internal void SetSelected(bool value)
+        {
+            selected = value;
+            Invalidate();
+        }
         internal int Value { get; set; }
         private bool Hot, Down;
         internal MouseButton(MouseUi ui, MouseStyle style, bool selected)
@@ -301,6 +306,11 @@ namespace BarracudaOverlay
                 case MouseStyle.Segment:
                     if (selected || hover) MouseUi.Box(g,r,ui.S(7),selected ? MouseUi.C(0x333840) : over,clear);
                     ink = selected ? Color.White : MouseUi.C(0xb8c5d5);
+                    break;
+                case MouseStyle.Assignment:
+                    MouseUi.Box(g,r,ui.S(8),selected ? MouseUi.C(0x293720) : hover ? over : MouseUi.Card,
+                        selected ? MouseUi.C(0x6a9241) : hover ? MouseUi.C(0x59616b) : MouseUi.Line);
+                    ink = selected ? green : MouseUi.Ink;
                     break;
                 case MouseStyle.Mapping:
                     if (selected) MouseUi.Box(g,r,ui.S(6),MouseUi.C(0x293720),clear);

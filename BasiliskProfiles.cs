@@ -12,18 +12,34 @@ namespace BarracudaOverlay
     {
         internal static readonly string[] Buttons = { "Левая кнопка", "Правая кнопка", "Нажатие колеса",
             "Наклон влево", "Наклон вправо", "Режим колеса", "Кнопка DPI", "Боковая передняя",
-            "Боковая задняя", "Боковой рычаг", "Профиль на дне" };
+            "Боковая задняя", "Боковой рычаг", "Профиль на дне", "Прокрутка вверх", "Прокрутка вниз" };
         internal static readonly string[] Actions = { "Левый клик", "Правый клик", "Средний клик",
-            "Прокрутка влево", "Прокрутка вправо", "Смена режима колеса", "Смена DPI", "Вперёд",
+            "Прокрутка влево", "Прокрутка вправо", "Смена режима колеса", "DPI по кругу вверх", "Вперёд",
             "Назад", "Удержание 400 DPI", "Смена профиля", "Копировать", "Вставить", "Без действия",
-            "Удержание 800 DPI" };
+            "Удержание 800 DPI", "Прокрутка вверх", "Прокрутка вниз", "Двойной клик",
+            "DPI на шаг выше", "DPI на шаг ниже", "DPI по кругу вниз",
+            "Громче", "Тише", "Вкл./выкл. звук", "Пуск / пауза", "Следующий трек", "Предыдущий трек", "Стоп" };
         internal static readonly string[] Zones = { "Колесо", "Логотип", "Контур" };
 
         [DataMember] internal int[] X = { 400, 800, 1600, 3200, 6400 };
         [DataMember] internal int[] Y = { 400, 800, 1600, 3200, 6400 };
         [DataMember] internal int Stage = 2;
         [DataMember] internal bool Split;
-        [DataMember] internal int[] Bindings = Enumerable.Range(0, Buttons.Length).ToArray();
+        internal static int[] DefaultBindings()
+        {
+            return new[] { 0,1,2,3,4,5,6,7,8,9,10,15,16 };
+        }
+
+        internal int[] Bindings = DefaultBindings();
+
+        // Keep the original eleven entries on disk when the two rotation inputs are untouched.
+        [DataMember(Name = "Bindings")]
+        private int[] StoredBindings
+        {
+            get { return Bindings != null && Bindings.Length == 13 && Bindings[11] == 15 && Bindings[12] == 16
+                ? Bindings.Take(11).ToArray() : Bindings; }
+            set { Bindings = value != null && value.Length == 11 ? value.Concat(new[] {15,16}).ToArray() : value; }
+        }
         [DataMember] internal bool FreeSpin;
         [DataMember] internal bool Smart = true;
         [DataMember] internal bool Acceleration;
@@ -36,7 +52,7 @@ namespace BarracudaOverlay
             return X != null && Y != null && X.Length == Y.Length && X.Length >= 1 && X.Length <= 5 &&
                 Stage >= 0 && Stage < X.Length && X.All(ValidDpi) && Y.All(ValidDpi) && (Split || X.SequenceEqual(Y)) &&
                 Bindings != null && Bindings.Length == Buttons.Length && Bindings[0] == 0 &&
-                Bindings.All(v => v >= 0 && v < Actions.Length) &&
+                Bindings.All(BasiliskActions.Valid) &&
                 Colors != null && Colors.Length == 3 && Colors.All(v => v >= 0 && v <= 0xffffff) &&
                 Brightness != null && Brightness.Length == 3 && Brightness.All(v => v >= 0 && v <= 100);
         }

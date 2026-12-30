@@ -24,6 +24,7 @@ namespace BarracudaOverlay
             this.target = target;
             ui = new MouseUi(scale);
             Text = "Из памяти мыши";
+            NocturneHelp.Install(this);
             AutoScaleMode = AutoScaleMode.None;
             StartPosition = FormStartPosition.Manual;
             FormBorderStyle = FormBorderStyle.None;
@@ -92,7 +93,7 @@ namespace BarracudaOverlay
                 int w = Math.Min(456,(int)(Width/ui.Scale)-20), inner = w-42;
                 var panel = ui.Put(this,new MousePanel(ui.S(16),MouseUi.Page,MouseUi.C(0x404750)),0,0,w,1);
                 int y = 21;
-                ui.Label(panel,Text,21,y,inner-40,32,19,true);
+                NocturneHelp.Mark(ui.Label(panel,Text,21,y,inner-40,32,19,true));
                 ui.Button(panel,"×",w-53,y,32,32,Close,MouseStyle.Close,false,20).AccessibleName = "Закрыть";
                 y += 32+gap;
                 y += ui.Note(panel,"Выберите слот в памяти мыши и отметьте, что перенести в профиль «"+
@@ -103,7 +104,7 @@ namespace BarracudaOverlay
                         error == null ? MouseUi.Muted : MouseUi.C(0xffcf80))+gap;
                     if (error != null)
                     {
-                        ui.Button(panel,"Прочитать снова",21,y,inner,36,Retry,MouseStyle.Secondary,false,14);
+                        ui.Button(panel,"Прочитать снова",21,y,inner,36,Retry,MouseStyle.Secondary,false,14).AccessibleName = "Прочитать память заново";
                         y += 36+gap;
                     }
                 }
@@ -126,6 +127,9 @@ namespace BarracudaOverlay
                     ui.Button(panel,"Прочитать",21,y,82,36,Retry).AccessibleName = "Прочитать память заново";
                     ui.Button(panel,"Отмена",w-225,y,84,36,Close,MouseStyle.Secondary,false,14);
                     copy = ui.Button(panel,"В черновик",w-131,y,110,36,Copy,MouseStyle.Primary,false,14);
+                    NocturneHelp.Bind(copy,() => copy.Enabled ? HelpTopics.Get("Из памяти мыши") :
+                        HelpTopics.Locked("В черновик","Нет выбранных параметров для копирования.",
+                            "Дождитесь чтения и отметьте нужные группы настроек."));
                     UpdateCopy();
                     y += 36+gap;
                 }

@@ -27,7 +27,6 @@ namespace BarracudaOverlay
         private readonly Func<int, string> saveMonitorLevel;
         private readonly Timer refreshTimer = new Timer { Interval = 600 };
         private readonly Timer meterTimer = new Timer { Interval = 45 };
-        private readonly ToolTip physicalHint = new ToolTip();
         private readonly Dictionary<string, NocturneAudioSlider> sessionRows = new Dictionary<string, NocturneAudioSlider>();
         private readonly NocturneAudioButton microphoneTab = new NocturneAudioButton("Микрофон");
         private readonly NocturneAudioButton volumeTab = new NocturneAudioButton("Громкость");
@@ -67,6 +66,7 @@ namespace BarracudaOverlay
             DoubleBuffered = true;
             KeyPreview = true;
             AutoScaleDimensions = new SizeF(96, 96);
+            NocturneHelp.Install(this);
             AutoScaleMode = AutoScaleMode.Dpi;
             ClientSize = new Size(444, 471);
             CancelButton = null;
@@ -106,6 +106,12 @@ namespace BarracudaOverlay
         {
             Place(this, inputCard, 12, 121, 420, 305);
             Place(inputCard, physicalLabel, 12, 10, 248, 25);
+            Func<HelpTopic> physicalHelp = () => String.IsNullOrEmpty(physicalStatus.AccessibleDescription)
+                ? HelpTopics.Get("Физическая кнопка")
+                : HelpTopics.Locked("Физическая кнопка",physicalStatus.AccessibleDescription,
+                    "Проверьте подключение и состояние кнопки на гарнитуре.");
+            NocturneHelp.Bind(physicalLabel,physicalHelp);
+            NocturneHelp.Bind(physicalStatus,physicalHelp);
             physicalStatus.TextAlign = ContentAlignment.MiddleRight;
             Place(inputCard, physicalStatus, 264, 10, 144, 25);
             Place(inputCard, mute, 12, 37, 396, 32);
@@ -117,6 +123,13 @@ namespace BarracudaOverlay
             Place(inputCard, test, 12, 132, 396, 161);
             Place(test, MakeLabel("Проверка микрофона", HeadingFont, NocturneTheme.Ink), 10, 9, 204, 34);
             Place(test, testButton, 223, 9, 162, 34);
+            NocturneHelp.Bind(testButton,() => testButton.Enabled ? HelpTopics.Get("Проверка микрофона") :
+                HelpTopics.Locked("Проверка микрофона","Вход гарнитуры недоступен.",
+                    "Проверьте подключение гарнитуры и устройство ввода в Windows."));
+            NocturneHelp.Bind(voiceLevel,() => voiceLevel.Enabled ? HelpTopics.Get("Громкость своего голоса в наушниках") :
+                HelpTopics.Locked("Громкость своего голоса",synapse ? "Razer Synapse управляет гарнитурой." :
+                    "Для прослушивания нужна связь с гарнитурой.",
+                    synapse ? "Закройте Synapse и повторите проверку." : "Подключите гарнитуру по 2,4 ГГц."));
             Place(test, MakeLabel("Входной сигнал", NoteFont, NocturneTheme.Muted), 10, 48, 375, 17);
             Place(test, meter, 11, 69, 373, 7);
             Place(test, testNote, 10, 80, 376, 30);
@@ -167,7 +180,6 @@ namespace BarracudaOverlay
                 StopTest();
                 refreshTimer.Dispose();
                 meterTimer.Dispose();
-                physicalHint.Dispose();
                 if (audio != null)
                     audio.Dispose();
             }
@@ -313,8 +325,6 @@ namespace BarracudaOverlay
             if (physicalStatus.AccessibleDescription != hint)
             {
                 physicalStatus.AccessibleDescription = hint;
-                physicalHint.SetToolTip(physicalLabel, hint);
-                physicalHint.SetToolTip(physicalStatus, hint);
             }
             UpdateTest();
         }
@@ -428,6 +438,7 @@ namespace BarracudaOverlay
             var card = parent as NocturneSettingsCard;
             child.BackColor = card == null ? parent.BackColor : card.Dark ? DarkSurface : CardSurface;
             child.Bounds = new Rectangle(x, y, width, height);
+            if (child is Label && child.Height >= 22) NocturneHelp.Mark(child);
             parent.Controls.Add(child);
         }
 

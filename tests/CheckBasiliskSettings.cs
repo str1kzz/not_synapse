@@ -65,6 +65,14 @@ internal static class CheckBasiliskSettings
             saved.Selected = 2;
             Check(saved.Save(path) == null, "Replace profile");
             Check(BasiliskProfiles.Load(path, out error).Serialize() == saved.Serialize() && error == null, "Load");
+            saved.Current.Bindings[7]=BasiliskActions.Keyboard(3,22);
+            saved.Current.Bindings[9]=BasiliskActions.Clutch(1250);
+            saved.Current.Bindings[11]=21;
+            saved.Current.Bindings[12]=22;
+            Check(saved.Save(path)==null,"Save extended bindings");
+            var loaded=BasiliskProfiles.Load(path,out error);
+            Check(error==null && loaded.Current.Bindings.SequenceEqual(saved.Current.Bindings)
+                && loaded.Profiles[0].Bindings[7]==11, "Load extended bindings and preserve other profiles");
             File.WriteAllText(path, "{}");
             BasiliskProfiles.Load(path, out error);
             Check(error != null && File.ReadAllText(path) == "{}", "Keep invalid file");
@@ -167,11 +175,83 @@ internal static class CheckBasiliskSettings
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
     }
 
+    static void Actions()
+    {
+        Check(BasiliskActions.Usage(Keys.F12)==69 && BasiliskActions.Usage(Keys.D0)==39 &&
+            BasiliskActions.Usage(Keys.PageDown)==78 && BasiliskActions.Usage(Keys.NumPad0)==98 &&
+            BasiliskActions.Usage(Keys.S)==22 && BasiliskActions.Usage(Keys.ControlKey)==-1,"Keyboard usages");
+        // Send only test messages to the in-process form. Do not generate system input.
+        using (var dialog=new BasiliskActionDialog(7,11,1f))
+        {
+            dialog.StartPosition=FormStartPosition.Manual;
+            dialog.Location=new Point(-16000,-16000);
+            dialog.Show();
+            var body=dialog.Controls.OfType<Panel>().Single();
+            var capture=body.Controls.OfType<Button>().Single(c=>c.Text=="Записать сочетание");
+            var ok=dialog.Controls.OfType<Button>().Single(c=>c.Text=="В черновик");
+            var method=typeof(BasiliskActionDialog).GetMethod("ProcessCmdKey",BindingFlags.Instance|BindingFlags.NonPublic);
+            Func<Keys,bool> send=k=>(bool)method.Invoke(dialog,new object[]{new Message(),k});
+            capture.PerformClick();
+            Check(!ok.Enabled && send(Keys.Escape) && ok.Enabled && dialog.Selection==11,"Cancel recording");
+            capture.PerformClick();
+            Check(send(Keys.Control|Keys.Shift|Keys.S) && ok.Enabled && dialog.Selection==BasiliskActions.Keyboard(3,22),"Capture shortcut");
+            dialog.Controls.OfType<Button>().Single(b=>b.Text=="Мультимедиа").PerformClick();
+            body.Controls.OfType<Button>().Single(b=>b.Text=="Стоп").PerformClick();
+            Check(dialog.Selection==27,"Media selection");
+            dialog.Controls.OfType<Button>().Single(b=>b.Text=="Клавиатура").PerformClick();
+            Check(dialog.Selection==BasiliskActions.Keyboard(3,22),"Keep combination");
+            dialog.Controls.OfType<Button>().Single(b=>b.Text=="Отмена").PerformClick();
+            Check(dialog.DialogResult!=DialogResult.OK,"Cancel draft");
+        }
+        foreach(float scale in new[]{1f,1.25f,1.5f})
+        foreach(int action in new[]{17,BasiliskActions.Keyboard(3,22),BasiliskActions.Clutch(1250),24})
+        using(var dialog=new BasiliskActionDialog(9,action,scale))
+        {
+            dialog.TopLevel=false;
+            dialog.Show();
+            Check(dialog.Selection==action,"Opening changed selection");
+            int group=BasiliskActions.Group(action);
+            using(var bitmap=new Bitmap(dialog.Width,dialog.Height))
+            {
+                dialog.DrawToBitmap(bitmap,dialog.ClientRectangle);
+                if (scale==1.25f)
+                    bitmap.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"button-dialog-"+group+".png"));
+            }
+            var body=dialog.Controls.OfType<Panel>().Single();
+            foreach(Control child in body.Controls)
+                Check(body.ClientRectangle.Contains(child.Bounds),"Body bounds "+group+" "+scale+" "+child.Text+" "+child.Bounds+" "+body.ClientRectangle);
+            if(group==1)
+            {
+                var boxes=body.Controls.OfType<MouseSelect>().ToArray();
+                var categories=boxes.Single(c=>c.AccessibleName=="Группа клавиш");
+                var keys=boxes.Single(c=>c.AccessibleName=="Клавиша");
+                for(int i=0;i<categories.Items.Count;i++)
+                {
+                    categories.SelectedIndex=i;
+                    for(int j=0;j<keys.Items.Count;j++)
+                    {
+                        keys.SelectedIndex=j;
+                        Check(BasiliskActions.Name(dialog.Selection)=="Ctrl+Shift+"+keys.Items[j], "Manual selection");
+                    }
+                }
+                body.Controls.OfType<MouseSwitch>().Single(c=>c.Text=="Win").Checked=true;
+                Check(BasiliskActions.Name(dialog.Selection)=="Ctrl+Shift+Win+Меню","Modifier switch");
+            }
+            if(group==2)
+            {
+                var number=body.Controls.OfType<Panel>().Single().Controls.OfType<Panel>().Single().Controls.OfType<MouseNumber>().Single();
+                number.Value=2200;
+                Check(dialog.Selection==BasiliskActions.Clutch(2200),"Clutch selection");
+            }
+        }
+    }
+
     static void Run()
     {
         Transfer();
         Lighting();
         Application.EnableVisualStyles();
+        Actions();
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var latest = typeof(BasiliskCharge).GetField("latest", BindingFlags.Static | BindingFlags.NonPublic);
         latest.SetValue(null,new BatteryStatus(70,false,"2,4 ГГц · Зарядка не идёт"));
@@ -224,6 +304,6 @@ internal static class CheckBasiliskSettings
             foreach (string text in new[] {"Применить цвета","Включить спектр","Включить","Выключить"})
                 Check(!offline.Single(c => c.Text==text).Enabled, "Offline " + text);
         }
-        Console.WriteLine("PASS: HID fixtures, lighting and rollback, selective import, JSON, five pages and draft editing");
+        Console.WriteLine("PASS: HID fixtures, lighting and rollback, selective import, JSON, five pages, shortcut capture, cancel and action editor at 100/125/150%");
     }
 }

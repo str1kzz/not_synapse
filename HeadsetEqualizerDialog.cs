@@ -93,6 +93,7 @@ namespace BarracudaOverlay
             profileNameBox.Text = presetName;
             Text = "Эквалайзер Razer · " + profileTitle;
             AccessibleName = "Эквалайзер Razer";
+            NocturneHelp.Install(this);
             AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.None;
@@ -105,6 +106,10 @@ namespace BarracudaOverlay
             DoubleBuffered = true;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
 
+            var help = new HelpBadge { Bounds = new Rectangle(172, 177, 21, 21), AccessibleName = "Подсказка. Полосы эквалайзера" };
+            NocturneHelp.Bind(help,"Полосы эквалайзера");
+            Controls.Add(help);
+            NocturneHelp.Bind(profileNameBox,"Создать пресет");
             for (int i = 0; i < bands.Length; i++)
             {
                 var band = new NocturneEqualizerBand(Frequencies[i]) {
@@ -122,6 +127,11 @@ namespace BarracudaOverlay
             Controls.Add(reset);
             Controls.Add(close);
             Controls.Add(apply);
+            NocturneHelp.Bind(close,() => HelpTopics.Get(readOnly ? "Закрыть" : "Сохранить пресет"));
+            NocturneHelp.Bind(reset,"Сбросить полосы");
+            NocturneHelp.Bind(apply,() => readOnly ? HelpTopics.Get("Создать копию") :
+                lastUnavailable != null ? HelpTopics.Locked("Применить",lastUnavailable,
+                    "Проверьте связь по 2,4 ГГц и закройте Synapse.") : HelpTopics.Get("Применить"));
             Controls.Add(delete);
             Controls.Add(captionClose);
             Controls.Add(closeSynapseButton);

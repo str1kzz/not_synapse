@@ -12,7 +12,7 @@ namespace BarracudaOverlay
     internal static partial class BasiliskCharge
     {
         // Indexed by BasiliskProfile.Buttons and .Actions. Zero is never a writable button ID.
-        private static readonly byte[] ButtonIds = { 0, 2, 3, 0x34, 0x35, 0x0e, 0x60, 5, 4, 0x0f, 0x6a };
+        private static readonly byte[] ButtonIds = { 0, 2, 3, 0x34, 0x35, 0x0e, 0x60, 5, 4, 0x0f, 0x6a, 0x09, 0x0a };
         private static readonly byte[][] ActionBlocks = {
             new byte[] {1,1,1,0,0,0,0}, new byte[] {1,1,2,0,0,0,0}, new byte[] {1,1,3,0,0,0,0},
             new byte[] {14,3,0x68,0,20,0,0}, new byte[] {14,3,0x69,0,20,0,0},
@@ -20,8 +20,27 @@ namespace BarracudaOverlay
             new byte[] {1,1,5,0,0,0,0}, new byte[] {1,1,4,0,0,0,0},
             new byte[] {6,5,5,1,144,1,144}, new byte[] {18,1,1,0,0,0,0},
             new byte[] {2,2,1,6,0,0,0}, new byte[] {2,2,1,25,0,0,0},
-            new byte[7], new byte[] {6,5,5,3,32,3,32}
+            new byte[7], new byte[] {6,5,5,3,32,3,32},
+            new byte[] {1,1,9,0,0,0,0}, new byte[] {1,1,10,0,0,0,0}, new byte[] {11,1,1,0,0,0,0},
+            new byte[] {6,1,1,0,0,0,0}, new byte[] {6,1,2,0,0,0,0}, new byte[] {6,1,7,0,0,0,0},
+            Media(0xe9), Media(0xea), Media(0xe2), Media(0xcd), Media(0xb5), Media(0xb6), Media(0xb7)
         };
+
+        private static byte[] Media(byte usage) { return new byte[] {10,2,0,usage,0,0,0}; }
+
+        private static byte[] EncodeAction(int action)
+        {
+            if (BasiliskActions.IsKeyboard(action))
+                return new byte[] {2,2,(byte)((action >> 8) & 15),(byte)(action & 255),0,0,0};
+            if (BasiliskActions.IsClutch(action))
+            {
+                byte[] block = {6,5,5,0,0,0,0};
+                PutWord(block,3,action & 0xffff);
+                PutWord(block,5,action & 0xffff);
+                return block;
+            }
+            return ActionBlocks[action];
+        }
 
         private static byte WithReceiver(Func<QuerySetting, Action<byte,byte,byte[]>, byte> apply)
         {
@@ -205,7 +224,7 @@ namespace BarracudaOverlay
                     break;
                 case MouseSection.Buttons:
                     if (key <= 0 || key >= ButtonIds.Length) throw new ArgumentException("Выберите кнопку, кроме левой.");
-                    var button = add(2,12,new byte[] {slot,ButtonIds[key],0}.Concat(ActionBlocks[p.Bindings[key]]).ToArray());
+                    var button = add(2,12,new byte[] {slot,ButtonIds[key],0}.Concat(EncodeAction(p.Bindings[key])).ToArray());
                     if (DecodeAction(button.Before) == p.Bindings[key]) button.Target = button.Before;
                     break;
                 case MouseSection.Wheel:

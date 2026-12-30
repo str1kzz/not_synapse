@@ -62,6 +62,7 @@ internal static class CheckBasiliskWriter
     static void Run()
     {
         TestButtonSlots();
+        TestExtendedActions();
         var d = new BasiliskProfiles { Rate=500, Minutes=12, Threshold=5 };
         var p = d.Current;
         p.Split=true; p.X[2]=1300; p.Y[2]=1500; p.Acceleration=true;
@@ -128,6 +129,69 @@ internal static class CheckBasiliskWriter
             !BasiliskCharge.ValidControlWrite(7,1,new byte[]{78}) &&
             !BasiliskCharge.ValidControlWrite(4,6,new byte[38]),"Reject unsupported reports");
         Console.WriteLine("PASS: button actions, stage IDs, axes, rate, power, wheel, missing ACK, stale state and rollback");
+    }
+
+    static void TestExtendedActions()
+    {
+        var draft=new BasiliskProfiles();
+        Check(draft.Current.Bindings.Length==13 && draft.Serialize().Contains("\"Bindings\":[0,1,2,3,4,5,6,7,8,9,10]"),"Legacy shape");
+        Check(draft.Copy().Current.Bindings.SequenceEqual(BasiliskProfile.DefaultBindings()),"Legacy defaults");
+        var ids=BasiliskActions.Groups.SelectMany(group=>group).OrderBy(n=>n);
+        Check(ids.SequenceEqual(Enumerable.Range(0,BasiliskProfile.Actions.Length)), "All fixed choices");
+        Check(BasiliskActions.Keyboard(1,6)==11 && BasiliskActions.Keyboard(1,25)==12 &&
+            BasiliskActions.Clutch(400)==9 && BasiliskActions.Clutch(800)==14, "Original IDs");
+        Check(!BasiliskActions.Valid(0x10000) && !BasiliskActions.Valid(0x11004) &&
+            !BasiliskActions.Valid(0x20190) && !BasiliskActions.Valid(0x30190) &&
+            !BasiliskActions.Valid(-1) && BasiliskActions.Clutch(30001)==-1, "Invalid IDs");
+        Check(BasiliskActions.KeyNames.Length==98, "Keyboard range");
+
+        // Explicit expectations for the standard layer, independent from the encoder.
+        int[] values={15,16,17,18,19,20,21,22,23,24,25,26,27,
+            BasiliskActions.Keyboard(3,22),BasiliskActions.Keyboard(0,69),
+            BasiliskActions.Clutch(100),BasiliskActions.Clutch(1250),BasiliskActions.Clutch(30000)};
+        string[] expected={
+            "01010900000000","01010A00000000","0B010100000000",
+            "06010100000000","06010200000000","06010700000000",
+            "0A0200E9000000","0A0200EA000000","0A0200E2000000","0A0200CD000000",
+            "0A0200B5000000","0A0200B6000000","0A0200B7000000",
+            "02020316000000","02020045000000","06050500640064","06050504E204E2","06050575307530"};
+        for(int i=0;i<values.Length;i++)
+        {
+            draft.Current.Bindings[9]=values[i];
+            var mouse=new Mouse();
+            mouse.Apply(draft,MouseSection.Buttons);
+            var report=mouse.Fields[0x20c];
+            Check(BitConverter.ToString(report).Replace("-","")=="010F00"+expected[i],"Encoding "+i);
+            mouse.Apply(draft,MouseSection.Buttons);
+            Check(mouse.Writes==1,"Duplicate "+i);
+            var snap=BasiliskCharge.ReadSnapshot(0,(type,cmd,size,args) => {
+                if(type==15 || type==2 && cmd==140 && args[1]!=15) return null;
+                return mouse.Get(type,cmd,size,args);
+            });
+            var imported=new BasiliskProfiles();
+            snap.Merge(imported,new[]{false,true,false,false,false,false});
+            Check(imported.Copy().Current.Bindings[9]==values[i],"Import "+i);
+            var fail=new Mouse {LoseAck=1};
+            string before=fail.State();
+            try { fail.Apply(draft,MouseSection.Buttons); throw new Exception("Missing ACK accepted"); }
+            catch(IOException) { Check(fail.State()==before,"Restore "+i); }
+        }
+        foreach(int key in new[]{11,12})
+        {
+            byte id=(byte)(key-2);
+            var mouse=new Mouse();
+            mouse.Fields[0x20c]=new byte[]{1,id,0,1,1,id,0,0,0,0};
+            draft.Current.Bindings[key]=BasiliskActions.Keyboard(5,4);
+            BasiliskCharge.SetControls(draft.Copy(),MouseSection.Buttons,key,mouse.Get,mouse.Set);
+            Check(mouse.Fields[0x20c].SequenceEqual(new byte[]{1,id,0,2,2,5,4,0,0,0}),"Rotation input "+key);
+        }
+        foreach(var b in new byte[][] {
+            new byte[]{1,9,1,2,2,0,4,0,0,0},new byte[]{1,9,0,2,2,16,4,0,0,0},
+            new byte[]{1,9,0,2,2,0,4,0,0,1},new byte[]{1,9,0,10,2,0,255,0,0,0},
+            new byte[]{1,9,0,6,5,5,1,0,2,0},new byte[]{1,9,0,6,5,5,0,99,0,99},
+            new byte[]{1,9,0,6,5,5,255,255,255,255},new byte[]{1,9,0,2,2,0,0,0,0,0}})
+            Check(!BasiliskCharge.ValidControlWrite(2,12,b),"Unsafe action "+BitConverter.ToString(b));
+        Console.WriteLine("PASS: extended reports, legacy profiles, import, wheel inputs and rollback");
     }
 
     static void TestButtonSlots()

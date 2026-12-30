@@ -27,6 +27,7 @@ namespace BarracudaOverlay
             : base("Автоотключение Razer", NocturneIcon.Timer)
         {
             this.autoOff = autoOff;
+            NocturneHelp.Menu(DropDown);
             this.currentLink = currentLink;
             this.closeSynapse = closeSynapse;
             this.cancellation = cancellation;

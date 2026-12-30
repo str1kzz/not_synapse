@@ -30,10 +30,17 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.28.1";
+        internal const string CurrentVersion = "0.29.0";
         internal const string CurrentDate = "30.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Значок окна настроек",
+            new AppRelease(CurrentVersion, CurrentDate, "Назначения Basilisk и подсказки Nocturne",
+                "В настройках Basilisk появились расширенные назначения кнопок, включая клавиши, сочетания и DPI при удержании. Подсказки Nocturne объясняют параметры настроек, редакторов и меню трея.",
+                new[] {
+                    "Выберите одно из 28 готовых действий или задайте клавишу и модификаторы. Вращение колеса вверх и вниз настраивается отдельно.",
+                    "Наведите указатель на параметр или ⓘ рядом с заголовком. Щелчок по ⓘ закрепляет карточку, Esc закрывает её.",
+                    "Для заблокированных функций подсказка объясняет, почему действие недоступно и как открыть к нему доступ."
+                }, new string[0]),
+            new AppRelease("0.28.1", "30.12.2026", "Значок окна настроек",
                 "Окно настроек теперь отображается с фирменным значком батареи на панели задач Windows.",
                 new string[0], new[] {
                     "Окно настроек использует тот же значок, что и файл приложения."
@@ -521,6 +528,7 @@ namespace BarracudaOverlay
         {
             Text = "История изменений · " + AppChangelog.CurrentVersion;
             AccessibleName = "История изменений Peripheral Battery Overlay";
+            NocturneHelp.Install(this);
             AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.None;

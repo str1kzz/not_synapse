@@ -45,7 +45,8 @@ namespace BarracudaOverlay
         internal BasiliskPreview(BasiliskProfile profile, int active = -1, Action<int> pick = null)
         {
             this.profile = profile;
-            this.active = focus = active;
+            this.active = active;
+            focus = active >= Pins.Length ? 2 : active;
             this.pick = pick;
             DoubleBuffered = true;
             SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.ResizeRedraw, true);

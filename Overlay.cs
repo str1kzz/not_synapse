@@ -203,6 +203,8 @@ namespace BarracudaOverlay
             BuildEqualizerMenu();
             equalizerItem.DropDownOpening += async delegate { await UpdateEqualizer(null); };
             NocturneMenuRenderer.StyleDropDown(equalizerItem.DropDown, 220);
+            NocturneHelp.Menu(menu);
+            NocturneHelp.Menu(equalizerItem.DropDown);
             menu.Closed += delegate { RestoreMenuAutoClose(); ResetSynapseMenu(); };
             equalizerItem.DropDownClosed += delegate { RestoreMenuAutoClose(); };
             menu.Items.Add(equalizerItem);
@@ -214,6 +216,7 @@ namespace BarracudaOverlay
             headsetLightingItem.DropDownItems.Add("Включить", null, delegate { SetHeadsetLighting(true); });
             headsetLightingItem.DropDownItems.Add("Выключить", null, delegate { SetHeadsetLighting(false); });
             NocturneMenuRenderer.StyleDropDown(headsetLightingItem.DropDown, 160);
+            NocturneHelp.Menu(headsetLightingItem.DropDown);
             menu.Items.Add(headsetLightingItem);
 #endif
             moveItem = new NocturneActionItem("Переместить оверлей", NocturneIcon.Move, delegate { SetMoveMode(!moveMode); });

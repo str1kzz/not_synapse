@@ -41,6 +41,7 @@ namespace BarracudaOverlay
         internal NocturneColorDialog(int rgb, float scale)
         {
             ui = new MouseUi(scale);
+            NocturneHelp.Install(this);
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -50,7 +51,7 @@ namespace BarracudaOverlay
             Text = AccessibleName = "Выбор цвета";
             ClientSize = new Size(ui.S(410), ui.S(480));
             using (var path = NocturneTheme.Rounded(ClientRectangle, ui.S(16))) Region = new Region(path);
-            ui.Label(this,Text,22,14,290,32,20,true);
+            NocturneHelp.Mark(ui.Label(this,Text,22,14,290,32,20,true));
             var close = ui.Button(this,"×",364,14,32,32,Close,MouseStyle.Close,false,21);
             close.AccessibleName = "Закрыть";
             close.TabStop = false;

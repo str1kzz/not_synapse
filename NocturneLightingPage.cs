@@ -99,6 +99,7 @@ namespace BarracudaOverlay
             };
             level.Controls.Add(brightness);
             reset = ButtonAt(level, "Сбросить", new Rectangle(12, 121, 157, 28), ResetDraft);
+            NocturneHelp.Bind(reset,"Сбросить подсветку");
 
             effectCard = AddCard(24, 270, 444, 324);
             sceneTitle = LabelAt(effectCard, "", new Rectangle(12, 9, 420, 25), Title);
@@ -159,6 +160,10 @@ namespace BarracudaOverlay
 
             layerHeading = LabelAt(profiles, "Слои профиля", new Rectangle(0, 326, 170, 24), Title);
             layerHint = LabelAt(profiles, "Нажмите на слой, чтобы настроить его", new Rectangle(0, 350, 270, 20), Body, true);
+            foreach (var action in new[]{paintZones,darkenZones})
+                NocturneHelp.Bind(action,() => selectedPaintZones != 0 ? HelpTopics.Get("Цвет по сегментам") :
+                    HelpTopics.Locked("Цвет по сегментам","Нет выбранных участков кольца.",
+                        "Выберите сегменты на схеме или нажмите «Выбрать все»."));
             addLayer = ButtonAt(profiles, "+ Добавить слой", new Rectangle(278, 327, 142, 32), AddLayer);
             layerList.Bounds = new Rectangle(0, 377, 420, 0);
             profiles.Controls.Add(layerList);
@@ -184,6 +189,7 @@ namespace BarracudaOverlay
             };
             LabelAt(layerEditor, "Зоны на кольце · обе чашки", new Rectangle(12, 105, 280, 22), Body);
             allZones = ButtonAt(layerEditor, "Выбрать все", new Rectangle(296, 103, 112, 27), ToggleAllZones);
+            NocturneHelp.Bind(allZones,"Зоны на кольце · обе чашки");
             for (int i = 0; i < zones.Length; i++)
             {
                 int zone = i;
@@ -482,6 +488,8 @@ namespace BarracudaOverlay
                         int index = i;
                         if (index == QuickEffectCount) AddSceneHeading("Профили Chroma");
                         var button = ButtonAt(sceneList, names[i], Rectangle.Empty, () => SelectScene(index));
+                        NocturneHelp.Bind(button,index >= QuickEffectCount ? "Профиль подсветки" :
+                            index == (int)LightingEffect.Wheel ? "Цветовое колесо" : names[i]);
                         button.Tag = index;
                     }
                 }
@@ -728,6 +736,7 @@ namespace BarracudaOverlay
             {
                 var boost = new NocturneAudioSlider("Усиление цвета", 100, NocturneTheme.Accent)
                     { Bounds = new Rectangle(5, 1, 310, 45), BackColor = Card };
+                NocturneHelp.Bind(boost,"Усиление цвета аудиометра");
                 boost.SetReading(active.Boost);
                 boost.UserChanged += value => { active.Boost = value; Edit(false); };
                 parameters.Controls.Add(boost);
@@ -783,6 +792,7 @@ namespace BarracudaOverlay
                 Edit(true);
             });
             button.AccessibleName = label;
+            NocturneHelp.Bind(button,"Выбор цвета");
             var mark = new Panel { Bounds = new Rectangle(x, y + 5, 18, 17), BackColor = Color.FromArgb(unchecked((int)0xFF000000) | value) };
             parameters.Controls.Add(mark);
         }
@@ -837,6 +847,7 @@ namespace BarracudaOverlay
                 BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, AutoEllipsis = true
             };
             parent.Controls.Add(label);
+            if (font == Title || text == "Предпросмотр" || text == "Зоны на кольце · обе чашки") NocturneHelp.Mark(label);
             return label;
         }
 

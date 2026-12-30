@@ -206,6 +206,7 @@ namespace BarracudaOverlay
             int profile = line + 19 + space + 3;
             int h = profile + 34 + y - (small ? 1 : 0);
             hero = ui.Put(content,new MousePanel(ui.S(13),MouseUi.C(0x1c2229),MouseUi.C(0x303740)) { Hero = true },0,top,width,h);
+            NocturneHelp.Bind(hero,"Подключение");
             hero.Paint += delegate(object sender, PaintEventArgs e)
             {
                 MouseUi.TextAt(e.Graphics,"Razer Basilisk V3 Pro",ui.Face(small ? 17 : 18,true),
@@ -261,8 +262,9 @@ namespace BarracudaOverlay
             for (int i=0;i<Tabs.Length;i++)
             {
                 int index = i;
-                ui.Button(content,Tabs[i],(int)Math.Round(x),y,sizes[i],h,
+                var button = ui.Button(content,Tabs[i],(int)Math.Round(x),y,sizes[i],h,
                     delegate { ClearResult(); tab = index; Rebuild(true); },MouseStyle.Tab,i==tab,small ? 13 : 14);
+                if (i == (int)MouseSection.Lighting) NocturneHelp.Bind(button,"Статичный цвет");
                 x += sizes[i]+space;
             }
             Divider(content,0,y+h,width);
@@ -292,13 +294,16 @@ namespace BarracudaOverlay
         }
         private void Heading(Control parent,string text,int y)
         {
-            ui.Label(parent,text,inset,y,Math.Min(Inner-85,210),20,14,true);
+            var title = ui.Label(parent,text,inset,y,Math.Min(Inner-85,210),20,14,true);
+            if (text == "Smart-Reel") NocturneHelp.Bind(title,() => HelpTopics.Smart(Profile.FreeSpin));
+            NocturneHelp.Mark(title);
         }
         private void Toggle(Control parent,string text,string name,int y,bool value,Action<bool> update,bool enabled = true)
         {
             int w = text.Length == 0 ? 31 : 150;
             var toggle = new MouseSwitch(ui) { Text=text,AccessibleName=name,Checked=value,
                 Font=ui.Face(small ? 12 : 13),Enabled=enabled };
+            if (name == "Smart-Reel") NocturneHelp.Bind(toggle,() => HelpTopics.Smart(Profile.FreeSpin));
             toggle.CheckedChanged += delegate { update(toggle.Checked); Edit(); };
             ui.Put(parent,toggle,RightEdge-w,y,w,20);
         }
@@ -309,7 +314,8 @@ namespace BarracudaOverlay
             {
                 int index = i;
                 int left = (Inner-5)*i/items.Length, right = (Inner-5)*(i+1)/items.Length;
-                ui.Button(row,items[i],4+left,4,right-left-3,34,() => change(index),MouseStyle.Segment,selected==i,14);
+                var item = ui.Button(row,items[i],4+left,4,right-left-3,34,() => change(index),MouseStyle.Segment,selected==i,14);
+                if (items == BasiliskProfile.Zones) NocturneHelp.Bind(item,"Статичный цвет");
             }
         }
 
@@ -334,6 +340,7 @@ namespace BarracudaOverlay
             {
                 var output = ui.Label(parent,value+unit,right,y,55,22,14,false,MouseUi.Ink,true);
                 ui.Put(parent,number,right,y,55,22);
+                NocturneHelp.Bind(output,name);
                 output.Cursor = Cursors.IBeam;
                 output.Click += delegate { number.Show(); number.BringToFront(); number.Focus(); number.Select(0,number.Text.Length); };
                 number.Leave += delegate { number.Hide(); };
@@ -379,7 +386,7 @@ namespace BarracudaOverlay
                 Range(card,"Y",100,30000,50,p.Y[p.Stage],y,v => p.Y[p.Stage]=v);
             }
             y = Rule(card,y+35+gap);
-            ui.Label(card,"Ступени DPI",inset,y,150,36);
+            NocturneHelp.Mark(ui.Label(card,"Ступени DPI",inset,y,150,36));
             ui.Select(card,"Число ступеней",new[]{"1 из 5","2 из 5","3 из 5","4 из 5","5 из 5"},
                 p.X.Length-1,RightEdge-82,y,82,i => { p.ResizeStages(i+1); Edit(); Rebuild(); });
             Finish(card,y+36);
@@ -401,27 +408,46 @@ namespace BarracudaOverlay
             var p = Profile;
             var card = Card();
             Heading(card,"Назначения кнопок",pad);
-            ui.Button(card,"Сбросить",RightEdge-90,pad,90,20,delegate
+            var reset = ui.Button(card,"Сбросить",RightEdge-90,pad,90,20,delegate
             {
-                p.Bindings = Enumerable.Range(0,p.Bindings.Length).ToArray();
+                p.Bindings = BasiliskProfile.DefaultBindings();
                 Edit(); Rebuild();
             });
+            NocturneHelp.Bind(reset,"Сбросить назначения");
             int y = pad+20+gap;
-            ui.Label(card,(key+1)+". "+BasiliskProfile.Buttons[key],inset,y,Inner-192,36);
-            ui.Select(card,"Действие кнопки",BasiliskProfile.Actions,p.Bindings[key],RightEdge-188,y,188,
-                i => { p.Bindings[key] = i; Edit(); }).Enabled = key != 0;
+            int actionWidth = Math.Min(240,Inner-151);
+            string title = (key+1)+". "+BasiliskProfile.Buttons[key];
+            ui.Label(card,title,inset,y,Inner-actionWidth-6,36,small ? 13 : 14);
+            string name = BasiliskActions.Name(p.Bindings[key]);
+            var edit = ui.Button(card,name+(key==0 ? "" : "…"),RightEdge-actionWidth,y,actionWidth,36,delegate
+            {
+                using (var dialog = new BasiliskActionDialog(key,p.Bindings[key],ui.Scale))
+                {
+                    if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+                    p.Bindings[key] = dialog.Selection;
+                    Edit();
+                    Rebuild();
+                }
+            },MouseStyle.Secondary,false,MouseUi.Measure(name+"…",ui.Face(13,true)) > ui.S(actionWidth-10) ? 11 : 13);
+            edit.AccessibleName = "Действие кнопки " + title + ". " + name;
+            edit.Enabled = key != 0;
+            if (key == 0) NocturneHelp.Bind(edit,LockedClick);
             y = Rule(card,y+36+12);
             int art = (int)Math.Round(Inner*.39);
             ui.Put(card,new BasiliskPreview(p,key,Pick),inset,y+14,art,282);
             for (int i=0;i<p.Bindings.Length;i++)
             {
                 int index = i;
-                int top = (int)Math.Round(i*28.2);
-                ui.Button(card,BasiliskProfile.Buttons[i],inset+art+12,y+top,Inner-art-12,28,
-                    () => Pick(index),MouseStyle.Mapping,key==i).Value = i+1;
+                int top = i*24;
+                var row = ui.Button(card,BasiliskProfile.Buttons[i],inset+art+12,y+top,Inner-art-12,24,
+                    () => Pick(index),MouseStyle.Mapping,key==i);
+                row.Value = i+1;
+                NocturneHelp.Bind(row,() => index == 0 ? LockedClick() :
+                    new HelpTopic(BasiliskProfile.Buttons[index],"В черновике назначено действие «" +
+                        BasiliskActions.Name(p.Bindings[index]) + "».","Выберите эту кнопку и нажмите на её действие вверху.",NocturneIcon.Mouse));
             }
-            y += 310+gap;
-            Finish(card,y+ui.Note(card,"Левый клик закреплён за основной кнопкой. Неизвестные назначения при переносе пропускаются.",inset,y,Inner));
+            y += 312+gap;
+            Finish(card,y+ui.Note(card,"Нажмите на действие, чтобы изменить его. Левый клик закреплён. Неизвестные назначения пропускаются.",inset,y,Inner));
         }
 
         private void Wheel()
@@ -463,7 +489,9 @@ namespace BarracudaOverlay
             bool busy = WriteTask != null;
             bool enabled = Connected && Link == "2,4 ГГц" && !busy;
             int powerWidth = Math.Min(130,(Inner-110)/2);
-            ui.Label(card,"Подсветка",inset,pad,100,34,14,true);
+            var title = ui.Label(card,"Подсветка",inset,pad,105,34,14,true);
+            NocturneHelp.Bind(title,"Статичный цвет");
+            NocturneHelp.Mark(title);
             ui.Button(card,"Включить",RightEdge-2*powerWidth-8,pad,powerWidth,34,
                 () => SendSection(MouseLightAction.On),MouseStyle.Secondary).Enabled = enabled;
             ui.Button(card,"Выключить",RightEdge-powerWidth,pad,powerWidth,34,
@@ -519,6 +547,8 @@ namespace BarracudaOverlay
                 () => SendSection(MouseLightAction.Colors),MouseStyle.Primary).Enabled = enabled;
             ui.Button(card,"Включить спектр",inset+button+10,y,button,36,
                 () => SendSection(MouseLightAction.Spectrum),MouseStyle.Secondary).Enabled = enabled;
+            foreach (var action in card.Controls.OfType<MouseButton>())
+                if (!action.Enabled) NocturneHelp.Bind(action,() => WriteHelp(action.Text,false));
             Finish(card,y+36);
         }
 
@@ -536,6 +566,26 @@ namespace BarracudaOverlay
                 writeNote.Height = ui.S(noteHeight);
             }
             return noteHeight;
+        }
+
+        private static HelpTopic LockedClick()
+        {
+            return HelpTopics.Locked("Левый клик","Основная кнопка закреплена, чтобы мышью всегда можно было управлять.",
+                "Для переназначения выберите другую кнопку.");
+        }
+
+        private HelpTopic WriteHelp(string action, bool locked)
+        {
+            if (locked) return LockedClick();
+            if (WriteTask != null) return new HelpTopic("Проверка записи","Программа сверяет параметры с ответом мыши.",
+                "Дождитесь окончания проверки.",NocturneIcon.Clock);
+            if (Paused) return HelpTopics.Locked(action,"Пока запущен Razer Synapse, управление мышью приостановлено.",
+                "Закройте Synapse и дождитесь появления заряда мыши.");
+            if (!Connected) return HelpTopics.Locked(action,"Нет связи с мышью. Изменения можно сохранить в локальном профиле.",
+                "Включите мышь и подключите её через приёмник 2,4 ГГц.");
+            if (Link != "2,4 ГГц") return HelpTopics.Locked(action,"По кабелю USB доступно только чтение настроек.",
+                "Отключите кабель и подключите мышь через приёмник 2,4 ГГц.");
+            return HelpTopics.Get(action);
         }
 
         private void ApplyBar()
@@ -559,8 +609,10 @@ namespace BarracudaOverlay
                 writeHint.Top = ui.S(10+(h-lines)/2);
                 if (writeResult != null) writeNote.Top = writeHint.Top;
             }
-            ui.Button(card,busy ? "Проверка…" : "Применить к мыши",RightEdge-button,10+(h-36)/2,button,36,
-                () => SendSection(),MouseStyle.Primary).Enabled = Connected && Link=="2,4 ГГц" && !locked && !busy;
+            var apply = ui.Button(card,busy ? "Проверка…" : "Применить к мыши",RightEdge-button,10+(h-36)/2,button,36,
+                () => SendSection(),MouseStyle.Primary);
+            NocturneHelp.Bind(apply,() => WriteHelp("Применить к мыши",locked));
+            apply.Enabled = Connected && Link=="2,4 ГГц" && !locked && !busy;
             card.Height = ui.S(h+20);
             bottom += h+20+CardGap;
         }

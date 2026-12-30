@@ -13,6 +13,7 @@ namespace BarracudaOverlay
         internal NocturneUpdateNotification(Version version, Action openRelease, Action remindLater)
         {
             Text = "Обновление not_synapse";
+            NocturneHelp.Install(this);
             AutoScaleMode = AutoScaleMode.Dpi;
             AutoScaleDimensions = new SizeF(96, 96);
             AutoSize = true;

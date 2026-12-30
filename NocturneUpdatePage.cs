@@ -62,6 +62,7 @@ namespace BarracudaOverlay
             BackColor = PageBack;
             AutoScroll = true;
             Controls.Add(heading);
+            NocturneHelp.Mark(heading);
             Controls.Add(introduction);
             channel.Controls.Add(MakeLabel("GitHub Releases", 8, 1, 113, 26, Small, NocturneTheme.Muted));
             Controls.Add(channel);
@@ -276,6 +277,8 @@ namespace BarracudaOverlay
                 updates.State == UpdateState.Verifying || updates.State == UpdateState.Restarting;
             action.Text = button;
             action.AccessibleName = button;
+            NocturneHelp.Bind(action,() => HelpTopics.Get(action.Text) ??
+                HelpTopics.Get(action.Text.StartsWith("Обновить до ") ? "Установить обновление" : "Обновления"));
             action.Enabled = !updates.Busy;
             assurance.Text = explanation;
             Arrange();

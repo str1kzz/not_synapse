@@ -140,7 +140,6 @@ namespace BarracudaOverlay
         private readonly Point currentLocation;
         private string shortcutWarning;
         private readonly Timer savedTimer = new Timer { Interval = 3000 };
-        private readonly ToolTip captionTooltip = new ToolTip();
         private readonly Func<OverlaySettings, string> apply;
         private readonly Action beginMove;
         private readonly AppUpdates updates;
@@ -172,6 +171,7 @@ namespace BarracudaOverlay
         private readonly NocturneDialogButton cancel = new NocturneDialogButton {
             Text = "Отмена", Bounds = new Rectangle(486, 629, 90, 36), Font = BodyFont, DialogResult = DialogResult.Cancel
         };
+        private readonly Label footerHelp = MakeLabel("Как смотреть подсказки", 22, 630, 225, 32, SmallFont, NocturneTheme.Muted);
         private readonly Label status = new NocturneSettingsLabel {
             AutoSize = false, BackColor = Color.Transparent, ForeColor = NocturneTheme.Muted,
             Font = BodyFont, TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(22, 617, 452, 60),
@@ -205,10 +205,6 @@ namespace BarracudaOverlay
         private readonly NocturneSettingsIconButton versionHistory = new NocturneSettingsIconButton {
             Icon = NocturneIcon.Info, AccessibleName = "Открыть историю изменений, версия " + AppChangelog.CurrentVersion,
             Bounds = new Rectangle(119, 491, 28, 28)
-        };
-        private readonly ToolTip versionTooltip = new ToolTip {
-            ShowAlways = true, AutoPopDelay = 7000, InitialDelay = 350, ReshowDelay = 100,
-            OwnerDraw = true, BackColor = Color.FromArgb(34, 40, 48), ForeColor = NocturneTheme.Ink
         };
         private readonly NocturneTrayOption sharedTrayOption = new NocturneTrayOption(TrayIconMode.Shared);
         private readonly NocturneSettingsOption[] cornerButtons = new NocturneSettingsOption[4];
@@ -263,6 +259,7 @@ namespace BarracudaOverlay
             Text = "Настройки оверлея";
             AccessibleName = "Настройки оверлея";
             AutoScaleDimensions = new SizeF(96, 96);
+            NocturneHelp.Install(this);
             AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.None;
@@ -276,6 +273,15 @@ namespace BarracudaOverlay
             BuildCaption();
             BuildSidebar();
             BuildOverlayPage();
+            NocturneHelp.Mark(overlayTopMost,28);
+            NocturneHelp.Mark(showDpi,28);
+            NocturneHelp.Bind(startupCheckBox,() => startupAvailable ? HelpTopics.Get("Добавить в автозагрузку") :
+                HelpTopics.Locked("Автозагрузка", "Не удалось прочитать параметры запуска.",
+                    "Проверьте раздел «Автозагрузка» в Windows."));
+            NocturneHelp.Mark(startupCheckBox,28);
+            NocturneHelp.Bind(versionHistory,() => new HelpTopic("История изменений",
+                "Peripheral Battery Overlay · " + AppChangelog.CurrentVersion + " · " + AppChangelog.CurrentDate,
+                "Нажмите, чтобы посмотреть изменения по версиям."));
             BuildTrayPage();
             BuildAnimationsPage();
             BuildHotkeysPage();
@@ -301,9 +307,20 @@ namespace BarracudaOverlay
                 UpdateNavigation();
             }
             Controls.Add(status);
-            status.TextChanged += delegate { Invalidate(status.Bounds); };
+            Controls.Add(footerHelp);
+            NocturneHelp.Mark(footerHelp);
+            status.Visible = false;
+            status.TextChanged += delegate
+            {
+                bool empty = String.IsNullOrEmpty(status.Text);
+                status.Visible = !empty;
+                footerHelp.Visible = empty;
+                Invalidate(status.Bounds);
+            };
             Controls.Add(cancel);
             Controls.Add(save);
+            NocturneHelp.Bind(save,() => save.Enabled ? HelpTopics.Get("Сохранить") :
+                HelpTopics.Locked("Сохранить","Все изменения уже сохранены.","Кнопка станет доступна, когда вы измените настройки."));
             AcceptButton = save;
             CancelButton = cancel;
 
@@ -384,7 +401,6 @@ namespace BarracudaOverlay
                 TopMost = !TopMost;
                 pin.Icon = TopMost ? NocturneIcon.Pinned : NocturneIcon.Pin;
                 pin.AccessibleName = TopMost ? "Открепить окно настроек" : "Закрепить окно настроек поверх всех окон";
-                captionTooltip.SetToolTip(pin, pin.AccessibleName);
                 pin.Invalidate();
             });
             minimize = AddCaptionButton(580, NocturneIcon.Minimize, "Свернуть настройки",
@@ -402,7 +418,6 @@ namespace BarracudaOverlay
                 Icon = icon, AccessibleName = label, Bounds = new Rectangle(x, 21, 32, 32)
             };
             button.Click += delegate { click(); };
-            captionTooltip.SetToolTip(button, label);
             Controls.Add(button);
             return button;
         }
@@ -439,37 +454,12 @@ namespace BarracudaOverlay
             foreach (Control control in sidebar.Controls)
                 control.Left -= ResizeBorder;
             versionLabel.Anchor = versionHistory.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
-            versionTooltip.SetToolTip(versionHistory, "Peripheral Battery Overlay\nВерсия " +
-                AppChangelog.CurrentVersion + " · " + AppChangelog.CurrentDate + "\nНажмите, чтобы посмотреть, что изменилось");
-            versionTooltip.Popup += VersionTooltipPopup;
-            versionTooltip.Draw += VersionTooltipDraw;
             versionHistory.Click += delegate
             {
-                versionTooltip.Hide(versionHistory);
                 using (var dialog = new NocturneChangelogDialog())
                     dialog.ShowDialog(this);
             };
             Controls.Add(sidebar);
-        }
-
-        private static void VersionTooltipPopup(object sender, PopupEventArgs e)
-        {
-            e.ToolTipSize = new Size(240, 104);
-        }
-
-        private static void VersionTooltipDraw(object sender, DrawToolTipEventArgs e)
-        {
-            e.DrawBackground();
-            e.DrawBorder();
-            NocturneSettingsText.DrawText(e.Graphics, "Peripheral Battery Overlay", SmallBoldFont,
-                new Rectangle(12, 9, 216, 19), NocturneTheme.Ink,
-                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
-            NocturneSettingsText.DrawText(e.Graphics, "Версия " + AppChangelog.CurrentVersion + " · " + AppChangelog.CurrentDate,
-                SmallFont, new Rectangle(12, 30, 216, 19), NocturneTheme.Muted,
-                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
-            NocturneSettingsText.DrawText(e.Graphics, "Нажмите, чтобы посмотреть, что изменилось", SmallBoldFont,
-                new Rectangle(12, 53, 216, 42), Color.FromArgb(182, 223, 150),
-                TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.VerticalCenter);
         }
 
         private void BuildOverlayPage()
@@ -880,6 +870,9 @@ namespace BarracudaOverlay
         {
             var card = new NocturneSettingsCard { Bounds = new Rectangle(x, y, 437, 228), Radius = 14 };
             var heading = MakeLabel(title, 26, 11, 317, 28, BodyFont, NocturneTheme.Ink);
+            NocturneHelp.Mark(heading);
+            NocturneHelp.Bind(picker,title);
+            NocturneHelp.Bind(animationPreview,title);
             card.Controls.Add(heading);
             var dot = new NocturneSettingsStatusDot {
                 Color = restored ? NocturneTheme.Accent : Color.FromArgb(255, 133, 141), Bounds = new Rectangle(14, 21, 7, 7)
@@ -949,6 +942,7 @@ namespace BarracudaOverlay
             var heading = AddPageHeading(card, title, BodyFont);
             var description = AddPageHeading(card, detail, SmallFont);
             description.ForeColor = NocturneTheme.Muted;
+            NocturneHelp.Bind(box,title);
             card.Controls.Add(box);
             var reset = new NocturneSettingsIconButton {
                 Icon = NocturneIcon.Reset, AccessibleName = "Сбросить сочетание " + resetName,
@@ -989,6 +983,7 @@ namespace BarracudaOverlay
         {
             var label = MakeLabel(text, 0, 0, 0, 0, font ?? HeadingFont, NocturneTheme.Ink);
             parent.Controls.Add(label);
+            if (font == BodyFont) NocturneHelp.Mark(label);
             return label;
         }
 
@@ -1188,8 +1183,6 @@ namespace BarracudaOverlay
                 updatesTab.Dispose();
                 lightingTab.Dispose();
                 savedTimer.Dispose();
-                captionTooltip.Dispose();
-                versionTooltip.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -1255,6 +1248,7 @@ namespace BarracudaOverlay
                 save.Location = new Point(width - ScaleLength(116), footerY);
                 cancel.Location = new Point(width - ScaleLength(218), footerY);
                 status.SetBounds(ScaleLength(22), bottom - ScaleLength(65), width - ScaleLength(252), status.Height);
+                footerHelp.SetBounds(status.Left, status.Top + (status.Height - ScaleLength(32))/2, ScaleLength(225), ScaleLength(32));
                 sidebar.SetBounds(border, top, left - border, height);
                 int row = Math.Min(ScaleLength(48), Math.Max(1, (height - ScaleLength(85)) / 7));
                 int index = 0;
@@ -1319,16 +1313,6 @@ namespace BarracudaOverlay
             }
             if (WindowState == FormWindowState.Normal)
                 DrawResizeGrip(e.Graphics);
-            if (mousePage != null && activePage == mousePage && String.IsNullOrEmpty(status.Text))
-            {
-                int mid = (footerTop + ClientSize.Height) / 2;
-                int iconSize = ScaleLength(16);
-                NocturneIcons.Draw(e.Graphics, NocturneIcon.Info,
-                    new RectangleF(ScaleLength(21), mid - iconSize / 2, iconSize, iconSize), MouseUi.Muted);
-                using (var font = new Font("Segoe UI", 13 * scale, GraphicsUnit.Pixel))
-                    MouseUi.TextAt(e.Graphics, "Профили хранятся на ПК", font,
-                        new Rectangle(ScaleLength(44), footerTop, ScaleLength(300), ClientSize.Height - footerTop), MouseUi.Muted);
-            }
         }
 
         private void DrawResizeGrip(Graphics graphics)
@@ -1453,7 +1437,6 @@ namespace BarracudaOverlay
             {
                 maximize.Icon = maximized ? NocturneIcon.Restore : NocturneIcon.Maximize;
                 maximize.AccessibleName = maximized ? "Восстановить размер" : "Развернуть настройки";
-                captionTooltip.SetToolTip(maximize, maximize.AccessibleName);
                 maximize.Invalidate();
             }
             Region previous = Region;
@@ -1519,6 +1502,7 @@ namespace BarracudaOverlay
         public NocturneTrayOption(TrayIconMode mode)
         {
             this.mode = mode;
+            AccessibleName = mode == TrayIconMode.Shared ? "Один общий без заряда" : "Два значка с зарядом";
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.Opaque, true);
             Cursor = Cursors.Hand;
