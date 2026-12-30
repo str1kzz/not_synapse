@@ -599,11 +599,8 @@ namespace BarracudaOverlay
         {
             int zone = Enumerable.Range(0, paintZoneButtons.Length)
                 .First(index => (selectedPaintZones & (1 << index)) != 0);
-            using (var picker = new ColorDialog { Color = zonePreview.GetZoneColor(zone), FullOpen = true })
-            {
-                if (picker.ShowDialog(this) == DialogResult.OK)
-                    ApplyZoneColor(picker.Color.ToArgb() & 0xFFFFFF);
-            }
+            int? color = NocturneColorDialog.Pick(this, zonePreview.GetZoneColor(zone).ToArgb() & 0xFFFFFF);
+            if (color.HasValue) ApplyZoneColor(color.Value);
         }
 
         private void ApplyZoneColor(int color)
@@ -779,13 +776,11 @@ namespace BarracudaOverlay
             int value = second ? active.Second : active.Color;
             var button = ButtonAt(parameters, label + "  #" + value.ToString("X6"), new Rectangle(x + 24, y, advanced ? 260 : 169, 27), () =>
             {
-                using (var picker = new ColorDialog { Color = Color.FromArgb(unchecked((int)0xFF000000) | value), FullOpen = true })
-                {
-                    if (picker.ShowDialog(this) != DialogResult.OK) return;
-                    if (second) active.Second = picker.Color.ToArgb() & 0xFFFFFF;
-                    else active.Color = picker.Color.ToArgb() & 0xFFFFFF;
-                    Edit(true);
-                }
+                int? color = NocturneColorDialog.Pick(this, value);
+                if (!color.HasValue) return;
+                if (second) active.Second = color.Value;
+                else active.Color = color.Value;
+                Edit(true);
             });
             button.AccessibleName = label;
             var mark = new Panel { Bounds = new Rectangle(x, y + 5, 18, 17), BackColor = Color.FromArgb(unchecked((int)0xFF000000) | value) };

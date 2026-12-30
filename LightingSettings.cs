@@ -245,7 +245,7 @@ namespace BarracudaOverlay
                 ((int)(((color >> 8) & 255) * scale) << 8) | (int)((color & 255) * scale);
         }
 
-        private static int Hue(double degrees)
+        internal static int Hue(double degrees)
         {
             double angle = ((degrees % 360 + 360) % 360) / 60;
             int middle = (int)(255 * (1 - Math.Abs(angle % 2 - 1)));

@@ -482,7 +482,7 @@ namespace BarracudaOverlay
             y += 20+gap;
             Segments(card,BasiliskProfile.Zones,zone,y,i => { zone=i; Rebuild(); });
             y += 42+gap;
-            int[] palette = { 0x9bfa42,0x41efc3,0x58b7ff,0xb188ff,0xff609c,0xff7047,0xffcf59,0xffffff };
+            int[] palette = NocturneColorDialog.Palette;
             int stride = Math.Min(36,(Inner-102)/8);
             for (int i=0;i<palette.Length;i++)
             {
@@ -496,12 +496,10 @@ namespace BarracudaOverlay
             }
             var picker = ui.Button(card,"",inset+stride*8,y,36,30,delegate
             {
-                using (var dialog = new ColorDialog { FullOpen=true,Color=MouseUi.C(p.Colors[zone]) })
-                {
-                    if (dialog.ShowDialog(this)!=DialogResult.OK) return;
-                    p.Colors[zone]=dialog.Color.ToArgb() & 0xffffff;
-                    Edit(); Rebuild();
-                }
+                int? color = NocturneColorDialog.Pick(this,p.Colors[zone]);
+                if (!color.HasValue) return;
+                p.Colors[zone]=color.Value;
+                Edit(); Rebuild();
             },MouseStyle.Picker);
             picker.Value = p.Colors[zone];
             picker.AccessibleName = "Свой цвет";

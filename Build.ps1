@@ -24,7 +24,7 @@ $lightingArgs = @()
 if ($ExperimentalHeadsetLighting) {
     $lightingArgs = @('/define:EXPERIMENTAL_HEADSET_LIGHTING')
 }
-$lightingSources = 'HeadsetLighting.cs', 'LightingSettings.cs', 'LightingControl.cs', 'NocturneLightingPage.cs' |
+$lightingSources = 'HeadsetLighting.cs', 'LightingSettings.cs', 'LightingControl.cs', 'NocturneLightingPage.cs', 'NocturneColorDialog.cs' |
     ForEach-Object { Join-Path $PSScriptRoot $_ }
 $dischargeSource = Join-Path $PSScriptRoot 'HeadsetDischarge.cs'
 $overlaySource = Join-Path $PSScriptRoot 'Overlay.cs'

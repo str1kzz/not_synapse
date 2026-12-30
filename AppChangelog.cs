@@ -30,10 +30,17 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.27.0";
+        internal const string CurrentVersion = "0.28.0";
         internal const string CurrentDate = "30.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Подсветка и отключение Basilisk",
+            new AppRelease(CurrentVersion, CurrentDate, "Выбор цвета в стиле Nocturne",
+                "У мыши Basilisk и гарнитуры Barracuda теперь общее окно выбора цвета. Настройте оттенок на палитре или введите точное значение HEX или RGB.",
+                new[] {
+                    "Новое окно открывается для зон мыши, цветов эффектов и отдельных сегментов подсветки гарнитуры.",
+                    "Сравните образцы «Было» и «Стало». Нажмите «Было», чтобы вернуть исходный цвет.",
+                    "Стрелки перемещают маркер, Shift увеличивает шаг. Enter подтверждает выбор, Escape закрывает окно без изменений."
+                }, new string[0]),
+            new AppRelease("0.27.0", "30.12.2026", "Подсветка и отключение Basilisk",
                 "Подсветку Basilisk можно включать и выключать без Synapse. Когда в оверлее пропадает DPI, приложение сразу перепроверяет заряд мыши.",
                 new[] {
                     "В разделе «Мышь → Подсветка» кнопка «Выключить» гасит три зоны без смены эффекта. «Включить» применяет яркость из редактора. Если все три значения равны нулю, используется 33%.",
