@@ -36,12 +36,12 @@ $startupSource = Join-Path $PSScriptRoot 'WindowsStartupRegistration.cs'
 $nocturneSource = Join-Path $PSScriptRoot 'NocturneMenu.cs'
 $settingsDialogSource = Join-Path $PSScriptRoot 'NocturneSettingsDialog.cs'
 $changelogSource = Join-Path $PSScriptRoot 'AppChangelog.cs'
-$headsetLinkVisualsSource = Join-Path $PSScriptRoot 'HeadsetLinkVisuals.cs'
+$deviceLinkVisualsSource = Join-Path $PSScriptRoot 'DeviceLinkVisuals.cs'
 $synapseCloserSource = Join-Path $PSScriptRoot 'SynapseCloser.cs'
 $updateSources = 'AppUpdates.cs', 'UpdateInstaller.cs', 'NocturneUpdatePage.cs', 'NocturneUpdateNotification.cs' |
     ForEach-Object { Join-Path $PSScriptRoot $_ }
 $icon = Join-Path $PSScriptRoot 'assets\not-synapse.ico'
 $releaseKey = Join-Path $PSScriptRoot 'assets\release-public-key.xml'
-& $compiler /nologo /target:winexe /optimize+ "/out:$executable" "/win32icon:$icon" "/resource:$releaseKey,release-public-key.xml" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll /r:System.Runtime.Serialization.dll $batterySource $historySource $equalizerSource $equalizerDialogSource $presetSource $autoOffSource $autoOffMenuSource $dischargeSource $overlaySource $basiliskSource $settingsSource $startupSource $nocturneSource $settingsDialogSource $changelogSource $headsetLinkVisualsSource $synapseCloserSource @audioSources @updateSources @lightingSources @lightingArgs
+& $compiler /nologo /target:winexe /optimize+ "/out:$executable" "/win32icon:$icon" "/resource:$releaseKey,release-public-key.xml" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll /r:System.Runtime.Serialization.dll $batterySource $historySource $equalizerSource $equalizerDialogSource $presetSource $autoOffSource $autoOffMenuSource $dischargeSource $overlaySource $basiliskSource $settingsSource $startupSource $nocturneSource $settingsDialogSource $changelogSource $deviceLinkVisualsSource $synapseCloserSource @audioSources @updateSources @lightingSources @lightingArgs
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed with exit code $LASTEXITCODE" }
 Get-Item -LiteralPath $executable

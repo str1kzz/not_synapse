@@ -71,6 +71,7 @@ namespace BarracudaOverlay
         private const int Layered = 0x80000;
         private const uint UseLayeredAlpha = 0x02;
         private static readonly Color Ink = Color.FromArgb(240, 244, 249);
+        internal static readonly Color HealthyCharge = Color.FromArgb(117, 230, 169);
         private static readonly Color Muted = Color.FromArgb(164, 176, 191);
         private static readonly Color RuntimeInk = Color.FromArgb(168, 218, 250);
         private static readonly Color MicrophoneMutedInk = Color.FromArgb(255, 158, 149);
@@ -78,8 +79,7 @@ namespace BarracudaOverlay
         private static readonly int[] ChargingGlowOpacity = { 25, 22, 18, 13, 8, 5 };
         private const string SynMusicName = "Музыка Syn";
         private readonly CancellationTokenSource cancellation = new CancellationTokenSource();
-        private readonly System.Windows.Forms.Timer headsetLinkTimer = new System.Windows.Forms.Timer { Interval = 16 };
-        private readonly Stopwatch headsetLinkClock = new Stopwatch();
+        private readonly System.Windows.Forms.Timer linkTimer = new System.Windows.Forms.Timer { Interval = 16 };
         private readonly System.Windows.Forms.Timer chargingTimer = new System.Windows.Forms.Timer { Interval = 33 };
         private readonly Stopwatch chargingClock = new Stopwatch();
         private bool chargingMotionEnabled = ReadClientAreaAnimation();
@@ -145,7 +145,6 @@ namespace BarracudaOverlay
         private Task<SynapseCloseResult> synapseCloseRequest;
         private readonly float overlayScale;
         private int overlayWidth = CompactWidth;
-        private HeadsetLink lastKnownHeadsetLink;
         private readonly AppUpdates updates;
 
         public BatteryOverlay() : this(UpdateState.Idle) { }
@@ -237,10 +236,10 @@ namespace BarracudaOverlay
             trayChargingTimer.Tick += delegate { RefreshTrayIcons(true); };
             ApplyTrayMode();
 
-            headsetLinkTimer.Tick += delegate
+            linkTimer.Tick += delegate
             {
-                if (headsetLinkClock.ElapsedMilliseconds >= HeadsetLinkVisuals.AnimationMs)
-                    headsetLinkTimer.Stop();
+                if (!headset.AnimatingLink && !mouse.AnimatingLink)
+                    linkTimer.Stop();
                 Invalidate();
             };
             chargingTimer.Tick += delegate { Invalidate(); };
@@ -396,15 +395,18 @@ namespace BarracudaOverlay
         private void DrawReading(Graphics g, DeviceIndicator device, DeviceGlyph glyph, int y, float? chargingProgress)
         {
             BatteryStatus reading = device.Status;
-            if (glyph == DeviceGlyph.Headset && (reading.Link == HeadsetLink.Disconnected || headsetLinkTimer.Enabled))
+            GraphicsPath icon = glyph == DeviceGlyph.Headset ? headsetGlyph : mouseGlyph;
+            bool withDpi = glyph == DeviceGlyph.Mouse && settings.ShowDpi;
+            bool disconnected = reading.Link == HeadsetLink.Disconnected;
+            if (device.AnimatingLink || (glyph == DeviceGlyph.Headset && disconnected))
             {
-                DrawHeadsetLink(g, reading.Link == HeadsetLink.Disconnected);
+                var row = new Rectangle(0, y, overlayWidth, withDpi ? OverlayHeight - y : 34);
+                DeviceLinkVisuals.Draw(g, icon, row, disconnected, device.LinkProgress,
+                    settings.HeadsetDisconnectAnimation, settings.HeadsetRestoreAnimation);
                 return;
             }
 
             Color accent = device.DisplayColor;
-            GraphicsPath icon = glyph == DeviceGlyph.Headset ? headsetGlyph : mouseGlyph;
-            bool withDpi = glyph == DeviceGlyph.Mouse && settings.ShowDpi;
             bool split = withDpi && mouseDpi != null && mouseDpi.Contains("×");
             int iconOffset = !withDpi ? 0 : split ? 1 : 7;
             g.TranslateTransform(0, y + iconOffset);
@@ -558,7 +560,7 @@ namespace BarracudaOverlay
             }
         }
 
-        private static GraphicsPath CreateHeadsetGlyph()
+        internal static GraphicsPath CreateHeadsetGlyph()
         {
             var path = new GraphicsPath(FillMode.Winding);
             path.AddLine(14.5f, 18, 14.5f, 16);
@@ -580,7 +582,7 @@ namespace BarracudaOverlay
             return path;
         }
 
-        private static GraphicsPath CreateMouseGlyph()
+        internal static GraphicsPath CreateMouseGlyph()
         {
             GraphicsPath path = RoundedRect(16, 24, 8);
             using (var offset = new Matrix(1, 0, 0, 1, 16.5f, 5))
@@ -627,14 +629,6 @@ namespace BarracudaOverlay
                 chargingTimer.Stop();
                 chargingClock.Stop();
             }
-        }
-
-        private void DrawHeadsetLink(Graphics g, bool disconnected)
-        {
-            float progress = headsetLinkTimer.Enabled
-                ? (float)Math.Min(1, headsetLinkClock.Elapsed.TotalMilliseconds / HeadsetLinkVisuals.AnimationMs) : 1f;
-            HeadsetLinkVisuals.Draw(g, overlayWidth, disconnected, progress,
-                settings.HeadsetDisconnectAnimation, settings.HeadsetRestoreAnimation);
         }
 
         private void DrawMutedMicrophoneBadge(Graphics graphics)
@@ -780,7 +774,7 @@ namespace BarracudaOverlay
         private void SetMouseReading(BatteryStatus reading)
         {
             if (reading == null || !reading.Percent.HasValue) SetMouseDpi(null);
-            SetReading(mouse, reading ?? new BatteryStatus(null, false, "Нет связи"));
+            SetReading(mouse, reading ?? new BatteryStatus(null, false, "Нет связи", HeadsetLink.Disconnected));
         }
 
         private void SetReading(DeviceIndicator device, BatteryStatus reading)
@@ -791,24 +785,13 @@ namespace BarracudaOverlay
             if (!device.Update(reading))
                 return;
 
+            if (device.AnimatingLink)
+                linkTimer.Start();
             if (device == headset)
             {
                 if (audioDialog != null && previous.Link != reading.Link)
                     audioDialog.RefreshHeadset();
                 autoOffMenu.ObserveLink(previous.Link, reading.Link);
-                bool linkChanged = reading.Link != lastKnownHeadsetLink;
-                bool lostLink = linkChanged && reading.Link == HeadsetLink.Disconnected &&
-                    (lastKnownHeadsetLink == HeadsetLink.Connected || previous.Percent.HasValue);
-                bool restoredLink = reading.Link == HeadsetLink.Connected && lastKnownHeadsetLink == HeadsetLink.Disconnected;
-                if (lostLink || restoredLink)
-                {
-                    headsetLinkClock.Restart();
-                    headsetLinkTimer.Start();
-                }
-                else if (linkChanged || reading.Link == HeadsetLink.Unknown)
-                    headsetLinkTimer.Stop();
-                if (reading.Link != HeadsetLink.Unknown)
-                    lastKnownHeadsetLink = reading.Link;
                 if (settings.ShowRuntime)
                     UpdateOverlaySize();
             }
@@ -1708,7 +1691,7 @@ namespace BarracudaOverlay
                 }
                 if (audioDialog != null)
                     audioDialog.Dispose();
-                headsetLinkTimer.Dispose();
+                linkTimer.Dispose();
                 chargingTimer.Dispose();
                 trayChargingTimer.Dispose();
                 headsetGlyph.Dispose();
@@ -1748,6 +1731,8 @@ namespace BarracudaOverlay
         private sealed class DeviceIndicator : IDisposable
         {
             private readonly Color accent;
+            private readonly Stopwatch linkClock = new Stopwatch();
+            private HeadsetLink lastKnownLink;
             private readonly NotifyIcon tray;
             private readonly NocturneDeviceItem menuItem;
             private Icon icon;
@@ -1761,17 +1746,24 @@ namespace BarracudaOverlay
             public BatteryStatus Status { get; private set; }
             public string Description { get; private set; }
             public bool TrayVisible { set { tray.Visible = value; } }
-
-            public Color DisplayColor
+            public bool AnimatingLink
             {
-                get
-                {
-                    if (!Status.Percent.HasValue)
-                        return Muted;
-                    if (Status.Charging || Status.Percent.Value > 30)
-                        return accent;
-                    return Status.Percent.Value <= 15 ? Color.FromArgb(255, 121, 127) : Color.FromArgb(255, 200, 125);
-                }
+                get { return linkClock.IsRunning && linkClock.ElapsedMilliseconds < DeviceLinkVisuals.AnimationMs; }
+            }
+            public float LinkProgress
+            {
+                get { return AnimatingLink ? linkClock.ElapsedMilliseconds / (float)DeviceLinkVisuals.AnimationMs : 1f; }
+            }
+
+            public Color DisplayColor { get { return ChargeColor(HealthyCharge); } }
+
+            private Color ChargeColor(Color normal)
+            {
+                if (!Status.Percent.HasValue)
+                    return Muted;
+                if (Status.Percent.Value > 30)
+                    return normal;
+                return Status.Percent.Value <= 15 ? Color.FromArgb(255, 121, 127) : Color.FromArgb(255, 200, 125);
             }
 
             public DeviceIndicator(string name, NocturneIcon glyph, Color accent, ContextMenuStrip menu, Action toggle)
@@ -1791,6 +1783,16 @@ namespace BarracudaOverlay
                     Status.RemainingMinutes == reading.RemainingMinutes && Status.IsLastKnown == reading.IsLastKnown)
                     return false;
 
+                if (reading.Link == HeadsetLink.Unknown)
+                    linkClock.Reset();
+                else if (reading.Link != lastKnownLink)
+                {
+                    if (lastKnownLink != HeadsetLink.Unknown ||
+                        (reading.Link == HeadsetLink.Disconnected && Status != null && Status.Percent.HasValue))
+                        linkClock.Restart();
+                    lastKnownLink = reading.Link;
+                }
+
                 Status = reading;
                 string detail = reading.Percent.HasValue ? reading.Percent + "% · " + reading.Detail : reading.Detail;
                 Description = menuItem.DeviceName + " · " + detail;
@@ -1802,7 +1804,7 @@ namespace BarracudaOverlay
                         remaining += " " + minutes % 60 + " мин";
                     Description = menuItem.DeviceName + " · " + reading.Percent + "% · ≈" + remaining + " работы";
                 }
-                menuItem.UpdateReading(reading, Description, DisplayColor);
+                menuItem.UpdateReading(reading, Description, reading.Charging ? accent : ChargeColor(accent));
                 RefreshTrayText();
                 return true;
             }

@@ -829,7 +829,7 @@ namespace BarracudaOverlay
         {
             animationsPage = MakePage();
             var title = AddPageHeading(animationsPage, "Анимации");
-            var intro = MakeLabel("Связь Razer Barracuda X Chroma по 2,4 ГГц",
+            var intro = MakeLabel("Общие эффекты для наушников и мыши",
                 25, 54, 437, 24, SecondaryFont, NocturneTheme.Muted);
             animationsPage.Controls.Add(intro);
 
@@ -2153,8 +2153,8 @@ namespace BarracudaOverlay
                 NocturneTheme.DrawRounded(graphics, pen, overlay, 9 * sx);
             using (var pen = new Pen(Color.FromArgb(52, 60, 71)))
                 graphics.DrawLine(pen, x + 1, y + 33 * sy, x + overlayWidth - 1, y + 33 * sy);
-            NocturneIcons.Draw(graphics, NocturneIcon.Headset, new RectangleF(x + 10 * sx, y + 7 * sy, 19 * sx, 19 * sy), Color.FromArgb(129, 203, 255));
-            NocturneIcons.Draw(graphics, NocturneIcon.Mouse, new RectangleF(x + 12 * sx, y + (showDpi ? 47 : 40) * sy, 17 * sx, 19 * sy), Color.FromArgb(117, 230, 169));
+            NocturneIcons.Draw(graphics, NocturneIcon.Headset, new RectangleF(x + 10 * sx, y + 7 * sy, 19 * sx, 19 * sy), BatteryOverlay.HealthyCharge);
+            NocturneIcons.Draw(graphics, NocturneIcon.Mouse, new RectangleF(x + 12 * sx, y + (showDpi ? 47 : 40) * sy, 17 * sx, 19 * sy), BatteryOverlay.HealthyCharge);
             NocturneSettingsText.DrawText(graphics, "≈19 ч", PreviewFont,
                 new Rectangle((int)(x + 44 * sx), (int)(y + 2 * sy), (int)(43 * sx), (int)(30 * sy)), Color.FromArgb(168, 218, 250),
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
@@ -2178,6 +2178,8 @@ namespace BarracudaOverlay
         private static readonly Color Ink = Color.FromArgb(240, 244, 249);
         private static readonly Font Digits = new Font("Segoe UI Semibold", 18, FontStyle.Regular, GraphicsUnit.Pixel);
         private readonly bool restored;
+        private readonly GraphicsPath headset = BatteryOverlay.CreateHeadsetGlyph();
+        private readonly GraphicsPath mouse = BatteryOverlay.CreateMouseGlyph();
         private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 16 };
         private readonly Stopwatch clock = new Stopwatch();
         private DisconnectAnimation disconnect;
@@ -2205,7 +2207,7 @@ namespace BarracudaOverlay
             AccessibleName = restored ? "Оверлей: предпросмотр восстановления связи" : "Оверлей: предпросмотр потери связи";
             timer.Tick += delegate
             {
-                if (clock.ElapsedMilliseconds >= HeadsetLinkVisuals.AnimationMs)
+                if (clock.ElapsedMilliseconds >= DeviceLinkVisuals.AnimationMs)
                 {
                     timer.Stop();
                     clock.Stop();
@@ -2224,7 +2226,11 @@ namespace BarracudaOverlay
         protected override void Dispose(bool disposing)
         {
             if (disposing)
+            {
                 timer.Dispose();
+                headset.Dispose();
+                mouse.Dispose();
+            }
             base.Dispose(disposing);
         }
 
@@ -2237,7 +2243,7 @@ namespace BarracudaOverlay
             using (var brush = new SolidBrush(Color.FromArgb(20, 24, 29)))
                 NocturneTheme.FillRounded(e.Graphics, brush, bounds, 10);
 
-            float progress = clock.IsRunning ? Math.Min(1f, clock.ElapsedMilliseconds / (float)HeadsetLinkVisuals.AnimationMs) : 1f;
+            float progress = clock.IsRunning ? Math.Min(1f, clock.ElapsedMilliseconds / (float)DeviceLinkVisuals.AnimationMs) : 1f;
             GraphicsState state = e.Graphics.Save();
             float scale = Math.Min(DeviceDpi / 96f * 1.6f, Math.Min(Width / 125f, Height / 84f));
             e.Graphics.TranslateTransform((Width - OverlayWidth * scale) / 2f, (Height - OverlayHeight * scale) / 2f);
@@ -2252,37 +2258,23 @@ namespace BarracudaOverlay
             }
 
             if (restored && !clock.IsRunning)
-                DrawHeadsetReading(e.Graphics);
-            else
-                HeadsetLinkVisuals.Draw(e.Graphics, OverlayWidth, !restored, progress, disconnect, restore);
-            DrawMouseReading(e.Graphics);
-            e.Graphics.Restore(state);
-        }
-
-        private static void DrawHeadsetReading(Graphics graphics)
-        {
-            Color accent = Color.FromArgb(129, 203, 255);
-            using (var pen = new Pen(accent, 1.55f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-            using (var fill = new SolidBrush(accent))
-                HeadsetLinkVisuals.DrawHeadset(graphics, pen, fill, 12);
-            DrawPercent(graphics, "57%", 0);
-        }
-
-        private static void DrawMouseReading(Graphics graphics)
-        {
-            GraphicsState state = graphics.Save();
-            graphics.TranslateTransform(0, 34);
-            Color accent = Color.FromArgb(117, 230, 169);
-            using (var pen = new Pen(accent, 1.55f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-            using (GraphicsPath body = NocturneTheme.Rounded(new RectangleF(0, 0, 15, 23), 7.5f))
             {
-                graphics.TranslateTransform(16.5f, 5, MatrixOrder.Prepend);
-                graphics.DrawPath(pen, body);
-                graphics.DrawLine(pen, 7.5f, 4, 7.5f, 8);
-                graphics.TranslateTransform(-16.5f, -5, MatrixOrder.Prepend);
+                using (var fill = new SolidBrush(BatteryOverlay.HealthyCharge))
+                {
+                    e.Graphics.FillPath(fill, headset);
+                    e.Graphics.TranslateTransform(0, 34);
+                    e.Graphics.FillPath(fill, mouse);
+                    e.Graphics.TranslateTransform(0, -34);
+                }
+                DrawPercent(e.Graphics, "57%", 0);
+                DrawPercent(e.Graphics, "76%", 34);
             }
-            DrawPercent(graphics, "76%", 0);
-            graphics.Restore(state);
+            else
+            {
+                DeviceLinkVisuals.Draw(e.Graphics, headset, new Rectangle(0, 0, OverlayWidth, 34), !restored, progress, disconnect, restore);
+                DeviceLinkVisuals.Draw(e.Graphics, mouse, new Rectangle(0, 34, OverlayWidth, 34), !restored, progress, disconnect, restore);
+            }
+            e.Graphics.Restore(state);
         }
 
         private static void DrawPercent(Graphics graphics, string value, float y)

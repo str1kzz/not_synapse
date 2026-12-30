@@ -96,6 +96,28 @@ internal static class CheckBasilisk
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd, int index);
 
+    static bool Animating(object device)
+    {
+        return (bool)device.GetType().GetProperty("AnimatingLink", Instance).GetValue(device, null);
+    }
+
+    static void CheckOverlayColors(Form window, object headset, object mouse)
+    {
+        object connected = Enum.Parse(T("HeadsetLink"), "Connected");
+        foreach (int percent in new[] { 31, 30, 16, 15, 0 })
+        {
+            Color expected = percent > 30 ? Color.FromArgb(117, 230, 169) :
+                percent > 15 ? Color.FromArgb(255, 200, 125) : Color.FromArgb(255, 121, 127);
+            foreach (object device in new[] { headset, mouse })
+            {
+                var reading = Activator.CreateInstance(T("BatteryStatus"), percent, false, "test", connected, null, false);
+                Call(window, "SetReading", device, reading);
+                var color = (Color)device.GetType().GetProperty("DisplayColor", Instance).GetValue(device, null);
+                Check(color == expected && !Animating(device), "Battery threshold " + percent);
+            }
+        }
+    }
+
     static void Overlay(string path, bool shared, object good, object other, object paused)
     {
         object state = Enum.Parse(T("UpdateState"), "Idle");
@@ -120,6 +142,7 @@ internal static class CheckBasilisk
             var ht = (NotifyIcon)Field(headset, "tray");
             var combined = (NotifyIcon)Field(window, "sharedTray");
             Check(combined.Visible == shared && mt.Visible != shared && ht.Visible != shared, "Tray mode");
+            CheckOverlayColors(window, headset, mouse);
             Call(window, "SetReading", headset, other);
             Call(window, "SetMouseReading", good);
             bool showDpi = (bool)Field(Field(window, "settings"), "ShowDpi");
@@ -145,13 +168,16 @@ internal static class CheckBasilisk
             Check(item.Text.Contains("Basilisk") && item.Text.Contains("100%") &&
                 ((ToolStripMenuItem)Field(headset, "menuItem")).Text.Contains("50%"), "Menu readings");
             Call(window, "SetMouseReading", paused);
+            Check(!Animating(mouse), "Synapse is not a disconnect");
             Check(Field(window, "mouseDpi") == null, "Synapse clears DPI");
             Application.DoEvents();
             Check(menu.Width == 400 && item.Bounds.Left == 8 && menu.Width - item.Bounds.Right == 8, "Open menu width and margins");
             Check(item.Text.Contains("Synapse") && !item.Text.Contains("%"), "No stale percent");
             Call(window, "SetMouseReading", good);
+            Check(!Animating(mouse), "Resuming polling is not a reconnect");
             Call(window, "SetMouseDpi", "800 DPI");
             Call(window, "SetMouseReading", (object)null);
+            Check(Animating(mouse) && !Animating(headset), "Only mouse loss animates");
             Check(Field(window, "mouseDpi") == null, "Unplug clears DPI");
             Check(item.Text.Contains("Basilisk") && item.Text.Contains("Нет связи") && !item.Text.Contains("%") &&
                 !mt.Text.Contains("%") && ht.Text.Contains("50%"), "Unplug clears only the mouse");
@@ -159,7 +185,23 @@ internal static class CheckBasilisk
                 Check(Field(mouse, "iconPercent") == null, "No stale numeric icon");
             Call(window, "SetMouseReading", other);
             Check(item.Text.Contains("Basilisk") && item.Text.Contains("50%") && mt.Text.Contains("50%"), "Reconnect");
+            Check(Animating(mouse) && !Animating(headset), "Only mouse recovery animates");
             menu.Close();
+            if (!shared && !showDpi)
+            {
+                object offline = Sample(-1, 0);
+                Call(window, "SetMouseReading", offline);
+                Check(Field(offline, "Link").ToString() == "Disconnected" && Animating(mouse), "Receiver without mouse");
+                Call(window, "SetReading", headset, offline);
+                Call(window, "SetMouseReading", good);
+                Check(Animating(headset) && Animating(mouse), "Simultaneous loss and recovery");
+                Thread.Sleep(2100);
+                Application.DoEvents();
+                Check(!Animating(headset) && !Animating(mouse) &&
+                    !((System.Windows.Forms.Timer)Field(window, "linkTimer")).Enabled, "Animations finish");
+                Call(window, "SetMouseReading", other);
+                Check(!Animating(mouse), "Battery changes do not restart animation");
+            }
             Call(Field(window, "settings"), "Save", path);
         }
     }
@@ -195,7 +237,9 @@ internal static class CheckBasilisk
         {
             foreach (string mode in new[] {"Separate", "Shared"})
             {
-                File.WriteAllLines(path, new[] {"TrayMode=" + mode, "OverlayTopMost=True", "ModeHotkey=0"});
+                File.WriteAllLines(path, new[] {"TrayMode=" + mode, "OverlayTopMost=True", "ModeHotkey=0",
+                    "HeadsetDisconnectAnimation=" + (mode == "Shared" ? "SignalGlitch" : "DoublePulse"),
+                    "HeadsetRestoreAnimation=" + (mode == "Shared" ? "RunningOutline" : "GreenWave")});
                 for (int i = 0; i < 2; ++i)
                 {
                     Overlay(path, mode == "Shared", full, half, paused);

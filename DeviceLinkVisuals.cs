@@ -4,26 +4,27 @@ using System.Drawing.Drawing2D;
 
 namespace BarracudaOverlay
 {
-    internal static class HeadsetLinkVisuals
+    internal static class DeviceLinkVisuals
     {
         internal const int AnimationMs = 2000;
         private const float LinkCenterY = 16.5f;
         private static readonly Color Lost = Color.FromArgb(255, 121, 127);
-        private static readonly Color Restored = Color.FromArgb(117, 230, 169);
+        private static readonly Color Restored = BatteryOverlay.HealthyCharge;
 
-        internal static void Draw(Graphics graphics, int overlayWidth, bool disconnected, float progress,
+        internal static void Draw(Graphics graphics, GraphicsPath icon, Rectangle bounds, bool disconnected, float progress,
             DisconnectAnimation disconnectAnimation, RestoreAnimation restoreAnimation)
         {
             GraphicsState row = graphics.Save();
-            graphics.SetClip(new RectangleF(1, 1, overlayWidth - 2, 33), CombineMode.Intersect);
+            graphics.SetClip(Rectangle.Inflate(bounds, -2, -1), CombineMode.Intersect);
+            graphics.TranslateTransform(bounds.Left, bounds.Top + (bounds.Height - 34) / 2f);
             if (disconnected)
-                DrawLost(graphics, overlayWidth, progress, disconnectAnimation);
+                DrawLost(graphics, icon, bounds.Width, progress, disconnectAnimation);
             else
-                DrawRestored(graphics, overlayWidth, progress, restoreAnimation);
+                DrawRestored(graphics, icon, bounds.Width, progress, restoreAnimation);
             graphics.Restore(row);
         }
 
-        private static void DrawLost(Graphics graphics, int overlayWidth, float progress, DisconnectAnimation animation)
+        private static void DrawLost(Graphics graphics, GraphicsPath icon, int overlayWidth, float progress, DisconnectAnimation animation)
         {
             Color glow = Color.FromArgb(92, 244, 72, 88);
             float center = overlayWidth / 2f;
@@ -51,10 +52,10 @@ namespace BarracudaOverlay
             DrawGlow(graphics, center, glowWidth, glow);
             DrawWave(graphics, center, firstWave, Lost, 150);
             DrawWave(graphics, center, secondWave, Lost, 115);
-            DrawLinkGlyph(graphics, Lost, center + offset);
+            DrawLinkGlyph(graphics, icon, Lost, center + offset);
         }
 
-        private static void DrawRestored(Graphics graphics, int overlayWidth, float progress, RestoreAnimation animation)
+        private static void DrawRestored(Graphics graphics, GraphicsPath icon, int overlayWidth, float progress, RestoreAnimation animation)
         {
             float center = overlayWidth / 2f;
             float fullGlowWidth = overlayWidth + 4f;
@@ -67,14 +68,14 @@ namespace BarracudaOverlay
                 float reveal = Math.Min(1f, progress / 0.58f);
                 if (reveal < 1f)
                 {
-                    DrawLinkGlyph(graphics, Color.FromArgb(51, Restored), center);
+                    DrawLinkGlyph(graphics, icon, Color.FromArgb(51, Restored), center);
                     GraphicsState clip = graphics.Save();
                     graphics.SetClip(new RectangleF(center - 13, 1, 26 * reveal, 33), CombineMode.Intersect);
-                    DrawLinkGlyph(graphics, Restored, center);
+                    DrawLinkGlyph(graphics, icon, Restored, center);
                     graphics.Restore(clip);
                 }
                 else
-                    DrawLinkGlyph(graphics, Restored, center);
+                    DrawLinkGlyph(graphics, icon, Restored, center);
                 return;
             }
 
@@ -92,7 +93,7 @@ namespace BarracudaOverlay
             graphics.TranslateTransform(center, LinkCenterY);
             graphics.ScaleTransform(scale, scale);
             graphics.TranslateTransform(-center, -LinkCenterY);
-            DrawLinkGlyph(graphics, accent, center);
+            DrawLinkGlyph(graphics, icon, accent, center);
             graphics.Restore(glyph);
         }
 
@@ -115,11 +116,14 @@ namespace BarracudaOverlay
             }
         }
 
-        private static void DrawLinkGlyph(Graphics graphics, Color accent, float center)
+        private static void DrawLinkGlyph(Graphics graphics, GraphicsPath icon, Color accent, float center)
         {
-            using (var pen = new Pen(accent, 1.55f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            GraphicsState state = graphics.Save();
+            RectangleF bounds = icon.GetBounds();
+            graphics.TranslateTransform(center - bounds.Left - bounds.Width / 2, LinkCenterY - bounds.Top - bounds.Height / 2);
             using (var fill = new SolidBrush(accent))
-                DrawHeadset(graphics, pen, fill, center - 12);
+                graphics.FillPath(fill, icon);
+            graphics.Restore(state);
         }
 
         private static float WaveStrength(float phase)
@@ -135,15 +139,6 @@ namespace BarracudaOverlay
             float height = 18f + 15f * phase;
             using (var pen = new Pen(Color.FromArgb((int)(peakOpacity * WaveStrength(phase)), accent)))
                 graphics.DrawEllipse(pen, center - width / 2f, LinkCenterY - height / 2f, width, height);
-        }
-
-        internal static void DrawHeadset(Graphics graphics, Pen pen, Brush fill, float x)
-        {
-            graphics.DrawArc(pen, x + 1, 7, 22, 21, 180, 180);
-            graphics.DrawLine(pen, x + 1, 17, x + 1, 23);
-            graphics.DrawLine(pen, x + 23, 17, x + 23, 23);
-            graphics.FillRectangle(fill, x, 16, 5, 11);
-            graphics.FillRectangle(fill, x + 19, 16, 5, 11);
         }
     }
 }

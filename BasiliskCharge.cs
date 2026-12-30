@@ -152,11 +152,6 @@ namespace BarracudaOverlay
                 caps.UsagePage == 1 && caps.Usage == 2 && caps.FeatureLength == FeatureLength;
         }
 
-        private static BatteryStatus Unavailable(string reason)
-        {
-            return new BatteryStatus(null, false, reason);
-        }
-
         internal static BatteryStatus Read(string link, CancellationToken token, Func<bool> synapse,
             Func<byte[], bool> send, Func<byte[], bool> receive, StringBuilder trace)
         {
@@ -167,12 +162,13 @@ namespace BarracudaOverlay
             if (paused)
             {
                 trace.AppendLine("Synapse запущен, прямой опрос приостановлен");
-                return Unavailable("Для чтения закройте Synapse");
+                return new BatteryStatus(null, false, "Для чтения закройте Synapse");
             }
             if (!level.HasValue)
-                return Unavailable(link + " · Нет ответа о заряде");
+                return new BatteryStatus(null, false, link + " · Нет ответа о заряде", HeadsetLink.Disconnected);
             string state = charging == 1 ? "Заряжается" : charging == 0 ? "Зарядка не идёт" : "Зарядка неизвестна";
-            return new BatteryStatus((level.Value * 100 + 127) / 255, charging == 1, link + " · " + state);
+            return new BatteryStatus((level.Value * 100 + 127) / 255, charging == 1, link + " · " + state,
+                HeadsetLink.Connected);
         }
 
         private static byte? Query(byte command, Func<bool> stop, CancellationToken token,
