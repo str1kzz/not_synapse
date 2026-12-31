@@ -206,11 +206,11 @@ namespace BarracudaOverlay
         private readonly SettingsGuidePage guidePage;
         internal void SelectBatteriesPage() { ShowPage(batteriesPage); sidebar.Reveal(batteriesTab); }
         internal void BindBatteries(BatteryForecast headset, BatteryForecast mouse,
-            Func<BatteryStatus> headsetStatus,Func<BatteryStatus> mouseStatus,Func<bool> show,Action toggle,Action<bool,bool> clear)
+            Func<BatteryStatus> headsetStatus,Func<BatteryStatus> mouseStatus,Func<bool> show,Action toggle,Action<bool> forecastReset)
         {
             preview.ReadRuntime=show;
             preview.Invalidate();
-            batteriesPage.Bind(headset,mouse,headsetStatus,mouseStatus,show,toggle,clear);
+            batteriesPage.Bind(headset,mouse,headsetStatus,mouseStatus,show,toggle,forecastReset);
         }
         internal void RefreshRuntimePreview() { preview.Invalidate(); }
         private readonly NocturneSettingsNavButton mouseTab = new NocturneSettingsNavButton {

@@ -15,13 +15,15 @@ namespace BarracudaOverlay
         internal DateTime? LastUtc;
         internal double[] Rates = new double[0];
         internal bool Charging;
+        internal bool UsesOlderIntervals;
+        internal bool HasEstimate { get { return Points>=5 && Rate>0; } }
 
         internal int? Estimate(int percent)
         {
             if(percent<0 || percent>100) return null;
             int remaining=Charging ? 100-percent : percent;
             if(remaining==0) return 0;
-            if(Points<5 || Rate<=0) return null;
+            if(!HasEstimate) return null;
             double minutes=remaining*Rate;
             if(Charging && EarlyRate>0 && LateRate>0)
                 minutes=Math.Max(0,80-percent)*EarlyRate+Math.Min(20,remaining)*LateRate;
@@ -33,6 +35,7 @@ namespace BarracudaOverlay
     internal sealed class BatteryForecast
     {
         private const int Limit=120;
+        private static readonly TimeSpan RecentHistory=TimeSpan.FromDays(30);
         private sealed class Sample
         {
             internal DateTime Time;
@@ -59,7 +62,7 @@ namespace BarracudaOverlay
 
             internal void Trim(DateTime now)
             {
-                Items.RemoveAll(s=>s.Time>now || now-s.Time>TimeSpan.FromDays(30));
+                Items.RemoveAll(s=>s.Time>now);
                 if(Items.Count>Limit) Items.RemoveRange(0,Items.Count-Limit);
             }
 
@@ -89,16 +92,19 @@ namespace BarracudaOverlay
             internal BatteryStatistics Snapshot(DateTime now)
             {
                 Trim(now);
+                var recent=Items.Where(s=>now-s.Time<=RecentHistory).ToArray();
+                bool useOlder=recent.Length<Items.Count && recent.Sum(s=>s.Points)<5;
+                var values=useOlder?Items.ToArray():recent;
                 var result=new BatteryStatistics {
-                    Charging=Charging, Count=Items.Count, Points=Items.Sum(s=>s.Points),
-                    LastUtc=Items.Count==0?(DateTime?)null:Items[Items.Count-1].Time,
-                    Rate=Average(Items.ToArray()), Rates=Items.Select(s=>s.Rate).ToArray()
+                    Charging=Charging, Count=values.Length, Points=values.Sum(s=>s.Points),
+                    LastUtc=values.Length==0?(DateTime?)null:values[values.Length-1].Time,
+                    Rate=Average(values), Rates=values.Select(s=>s.Rate).ToArray(), UsesOlderIntervals=useOlder
                 };
                 if(Charging && result.Points>=6)
                 {
                     // A crossing interval contributes only to the overall rate.
-                    var early=Items.Where(s=>s.End<=80).ToArray();
-                    var late=Items.Where(s=>s.End-s.Points>=80).ToArray();
+                    var early=values.Where(s=>s.End<=80).ToArray();
+                    var late=values.Where(s=>s.End-s.Points>=80).ToArray();
                     if(early.Sum(s=>s.Points)>=3 && late.Sum(s=>s.Points)>=3)
                     {
                         result.EarlyRate=Average(early);
@@ -241,12 +247,26 @@ namespace BarracudaOverlay
             lock(gate) return (charging?charge:discharge).Error;
         }
 
-        // A queued UI notification can arrive after Reset has already cleared its series.
+        // Use the current histories even if a reading arrived without a forecast or was queued before a reset.
         internal BatteryStatus ForDisplay(BatteryStatus reading)
         {
-            if(reading==null || !reading.RemainingMinutes.HasValue) return reading;
-            return reading.WithRemainingMinutes(reading.CanEstimate ?
-                Get(reading.Charging).Estimate(reading.Percent.Value) : null);
+            lock(gate) return WithForecast(reading,utcNow());
+        }
+
+        private BatteryStatus WithForecast(BatteryStatus reading,DateTime now)
+        {
+            if(reading==null || !reading.CanEstimate)
+                return reading==null?null:reading.WithRemainingMinutes(null);
+            int percent=reading.Percent.Value;
+            var active=(reading.Charging?charge:discharge).Snapshot(now);
+            int? minutes=active.Estimate(percent);
+            if(minutes.HasValue)
+                return reading.WithRemainingMinutes(minutes,active.Charging,active.UsesOlderIntervals && minutes.Value>0);
+
+            var previous=(reading.Charging?discharge:charge).Snapshot(now);
+            return previous.HasEstimate
+                ? reading.WithRemainingMinutes(previous.Estimate(percent),previous.Charging,true)
+                : reading.WithRemainingMinutes(null);
         }
 
         internal BatteryStatistics Get(bool charging)
@@ -286,7 +306,7 @@ namespace BarracudaOverlay
             ulong ticks;
             if(QueryUnbiasedInterruptTime(out ticks)) return Observe(reading,source,sparse,TimeSpan.FromTicks((long)ticks));
             Pause();
-            return reading==null?null:reading.WithRemainingMinutes(null);
+            return ForDisplay(reading);
         }
 
         internal BatteryStatus Observe(BatteryStatus reading,string source,bool sparse,TimeSpan uptime)
@@ -296,7 +316,7 @@ namespace BarracudaOverlay
                 if(reading==null || !reading.CanEstimate || String.IsNullOrWhiteSpace(source))
                 {
                     Pause();
-                    return reading==null?null:reading.WithRemainingMinutes(null);
+                    return WithForecast(reading,utcNow());
                 }
                 DateTime now=utcNow();
                 if(legacyFile!=null)
@@ -343,7 +363,7 @@ namespace BarracudaOverlay
                 lastTime=now;
                 lastUptime=uptime;
                 lastPercent=percent;
-                return reading.WithRemainingMinutes(series.Snapshot(now).Estimate(percent));
+                return WithForecast(reading,now);
             }
         }
     }

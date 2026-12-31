@@ -19,6 +19,8 @@ namespace BarracudaOverlay
         public readonly string Detail;
         public readonly HeadsetLink Link;
         public readonly int? RemainingMinutes;
+        internal bool ForecastCharging { get; private set; }
+        internal bool ForecastIsFallback { get; private set; }
         public readonly bool IsLastKnown;
         internal DateTime? LastContactUtc;
         public bool ExternalPower { get; internal set; }
@@ -41,14 +43,18 @@ namespace BarracudaOverlay
             Detail = detail;
             Link = link;
             RemainingMinutes = remainingMinutes;
+            ForecastCharging = charging;
             IsLastKnown = isLastKnown;
         }
 
-        public BatteryStatus WithRemainingMinutes(int? minutes)
+        public BatteryStatus WithRemainingMinutes(int? minutes,bool? forecastCharging=null,bool fallback=false)
         {
-            return minutes==RemainingMinutes ? this : new BatteryStatus(Percent, Charging, Detail, Link, minutes, IsLastKnown) {
+            bool direction=forecastCharging??Charging;
+            return minutes==RemainingMinutes && direction==ForecastCharging && fallback==ForecastIsFallback ? this :
+                new BatteryStatus(Percent, Charging, Detail, Link, minutes, IsLastKnown) {
                 ChargingKnown=this.ChargingKnown, ExternalPower=this.ExternalPower, AmbiguousSource=this.AmbiguousSource,
-                PassiveHeadset=this.PassiveHeadset, ReceiverMissing=this.ReceiverMissing, LastContactUtc=this.LastContactUtc
+                PassiveHeadset=this.PassiveHeadset, ReceiverMissing=this.ReceiverMissing, LastContactUtc=this.LastContactUtc,
+                ForecastCharging=direction, ForecastIsFallback=fallback
             };
         }
     }

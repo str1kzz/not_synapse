@@ -69,7 +69,8 @@ namespace BarracudaOverlay
         {
             if (Full(reading)) return "Заряжено";
             if (!reading.CanEstimate || !reading.RemainingMinutes.HasValue) return reading.Detail;
-            return "≈ " + Text(reading.RemainingMinutes.Value) + (reading.Charging ? " до 100%" : " до разряда");
+            return (reading.ForecastIsFallback ? "По истории ≈ " : "≈ ") + Text(reading.RemainingMinutes.Value) +
+                (reading.ForecastCharging ? " до 100%" : " до разряда");
         }
 
         internal static string Compact(BatteryStatus reading)
@@ -77,7 +78,7 @@ namespace BarracudaOverlay
             if (Full(reading)) return "Полный";
             if (!reading.CanEstimate) return null;
             return reading.RemainingMinutes.HasValue
-                ? (reading.Charging ? "↑ ≈ " : "↓ ≈ ") + Text(reading.RemainingMinutes.Value) : "Замер";
+                ? (reading.ForecastCharging ? "↑ ≈ " : "↓ ≈ ") + Text(reading.RemainingMinutes.Value) : "Замер";
         }
 
         private static string TooltipPart(BatteryStatus reading)
@@ -87,7 +88,7 @@ namespace BarracudaOverlay
             if (reading.IsLastKnown) return value + " ранее";
             if (Full(reading)) return value;
             if (reading.CanEstimate && reading.RemainingMinutes.HasValue)
-                return value + (reading.Charging ? " ↑" : " ↓") + Text(reading.RemainingMinutes.Value);
+                return value + (reading.ForecastCharging ? " ↑" : " ↓") + Text(reading.RemainingMinutes.Value);
             return value + (reading.ChargingKnown && reading.Charging ? " ↑" : "");
         }
 
@@ -598,7 +599,8 @@ namespace BarracudaOverlay
                         float timeRight = right - MeasureReading(g, value, digits) - RuntimeGap;
                         bool hasEstimate = reading.CanEstimate && reading.RemainingMinutes.HasValue;
                         float yOffset = hasEstimate ? 0f : runtimeHintOffset;
-                        using (var timeBrush = new SolidBrush(hasEstimate ? (reading.Charging ? HealthyCharge : RuntimeInk) : Muted))
+                        using (var timeBrush = new SolidBrush(hasEstimate && !reading.ForecastIsFallback
+                            ? (reading.ForecastCharging ? HealthyCharge : RuntimeInk) : Muted))
                             g.DrawString(runtime, runtimeDigits, timeBrush, new RectangleF(0, yOffset, timeRight, 34), align);
                     }
                 }
@@ -954,11 +956,11 @@ namespace BarracudaOverlay
             SetReading(mouse, reading ?? new BatteryStatus(null, false, "Нет связи", HeadsetLink.Disconnected));
         }
 
-        private void ClearForecast(bool mouseDevice, bool charging)
+        private void RefreshForecast(bool mouseDevice)
         {
             DeviceIndicator device = mouseDevice ? mouse : headset;
-            if (device.Status.Charging == charging && device.Status.RemainingMinutes.HasValue)
-                SetReading(device, device.Status.WithRemainingMinutes(null));
+            BatteryForecast forecast = mouseDevice ? mouseForecast : headsetForecast;
+            SetReading(device, forecast.ForDisplay(device.Status));
         }
 
         private void RefreshSharedTooltip()
@@ -1566,7 +1568,7 @@ namespace BarracudaOverlay
                 delegate { SetMoveMode(true); }, updates, lighting) { GetOverlayLocation = delegate { return Location; } };
             dialog.MouseProfilesSaved=ReloadLocalActions;
             dialog.BindBatteries(headsetForecast, mouseForecast, () => headset.Status, () => mouse.Status,
-                () => settings.ShowRuntime, ToggleRuntime, ClearForecast);
+                () => settings.ShowRuntime, ToggleRuntime, RefreshForecast);
             if (settingsPath==null)
             {
                 dialog.MouseLightingAvailable=()=>!closing && !displaySleeping &&
@@ -2054,7 +2056,8 @@ namespace BarracudaOverlay
                     Status.AmbiguousSource == reading.AmbiguousSource &&
                     Status.PassiveHeadset == reading.PassiveHeadset && Status.ReceiverMissing == reading.ReceiverMissing &&
                     Status.Detail == reading.Detail && Status.Link == reading.Link && Status.LastContactUtc == reading.LastContactUtc &&
-                    Status.RemainingMinutes == reading.RemainingMinutes && Status.IsLastKnown == reading.IsLastKnown)
+                    Status.RemainingMinutes == reading.RemainingMinutes && Status.IsLastKnown == reading.IsLastKnown &&
+                    Status.ForecastCharging == reading.ForecastCharging && Status.ForecastIsFallback == reading.ForecastIsFallback)
                     return false;
 
                 if (reading.Link == HeadsetLink.Unknown)

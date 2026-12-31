@@ -30,10 +30,16 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.31.1";
+        internal const string CurrentVersion = "0.31.2";
         internal const string CurrentDate = "31.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Исправление переключателей Basilisk",
+            new AppRelease(CurrentVersion, CurrentDate, "Сохранение прогноза батарей",
+                "Barracuda и Basilisk показывают оценку по сохранённым замерам, пока собираются данные для нового прогноза. Это работает после смены режима и перезапуска приложения.",
+                new string[0], new[] {
+                    "При смене режима зарядки или разряда стрелка показывает направление сохранённой оценки, пока не готов новый прогноз.",
+                    "Когда свежих данных мало, прогноз может использовать замеры старше 30 дней."
+                }),
+            new AppRelease("0.31.1", "31.12.2026", "Исправление переключателей Basilisk",
                 "Устранено наложение текста в настройках Basilisk V3 Pro, в том числе в разделах «Сенсор и DPI» и «Подсветка».",
                 new string[0], new[] {
                     "Переключатели DPI, подсветки и других параметров Basilisk больше не захватывают фрагменты соседних элементов при перерисовке."

@@ -17,7 +17,7 @@ namespace BarracudaOverlay
         private static readonly Color Blue=MouseUi.C(0x86cbff);
         private Func<bool> show;
         private Action toggle;
-        private Action<bool,bool> clear;
+        private Action<bool> forecastReset;
         private MouseUi ui;
         private int device,w,bottom;
         private bool charging,manual,details;
@@ -40,18 +40,18 @@ namespace BarracudaOverlay
         }
 
         internal void Bind(BatteryForecast headset, BatteryForecast mouse,
-            Func<BatteryStatus> headsetStatus,Func<BatteryStatus> mouseStatus,Func<bool> show,Action toggle,Action<bool,bool> clear)
+            Func<BatteryStatus> headsetStatus,Func<BatteryStatus> mouseStatus,Func<bool> show,Action toggle,Action<bool> forecastReset)
         {
             models[0]=headset; models[1]=mouse;
             readings[0]=headsetStatus; readings[1]=mouseStatus;
-            this.show=show; this.toggle=toggle; this.clear=clear;
+            this.show=show; this.toggle=toggle; this.forecastReset=forecastReset;
             RefreshValues();
         }
 
         private string StateKey(BatteryStatus s)
         {
             return s==null?"-":String.Join("/",s.Percent,s.Charging,s.ChargingKnown,s.Link,s.IsLastKnown,
-                s.CanEstimate,s.ExternalPower,s.RemainingMinutes,s.Detail);
+                s.CanEstimate,s.ExternalPower,s.RemainingMinutes,s.ForecastCharging,s.ForecastIsFallback,s.Detail);
         }
 
         private BatteryForecast Model {get{return models[device];}}
@@ -67,7 +67,8 @@ namespace BarracudaOverlay
                 charging=Reading.Charging || Reading.ExternalPower;
             stats=Model==null?new BatteryStatistics {Charging=charging}:Model.Get(charging);
             var key=String.Join("|",device,charging,details,ShowTime,StateKey(states[0]),StateKey(states[1]),
-                stats.LastUtc.HasValue?stats.LastUtc.Value.Ticks:0,stats.Points,stats.Count,Model==null?"":Model.ErrorFor(charging));
+                stats.LastUtc.HasValue?stats.LastUtc.Value.Ticks:0,stats.Points,stats.Count,stats.UsesOlderIntervals,
+                Model==null?"":Model.ErrorFor(charging));
             if(previous==key) return;
             previous=key;
             w=0;
@@ -173,7 +174,7 @@ namespace BarracudaOverlay
             if(details)
             {
                 bottom+=ui.Note(body,"Полный интервал начинается с первого изменения процента. Учитываем изменения на 1–3 процентных пункта. Сон ПК, потеря связи, смена режима или источника прерывают замер.",0,bottom,w)+8;
-                bottom+=ui.Note(body,"Храним на ПК до 120 интервалов за 30 дней для каждой серии. Вес интервала равен числу пунктов, умноженному на 0,96 за каждый более новый интервал. Начиная с пяти интервалов ограничиваем влияние крайних скоростей диапазоном от половины до двух медиан.",0,bottom,w)+8;
+                bottom+=ui.Note(body,"Храним до 120 интервалов для каждого направления. Используем историю за 30 дней, если в ней хватает данных, иначе учитываем более ранние замеры. Вес интервала равен числу пунктов, умноженному на 0,96 за каждый более новый интервал. Начиная с пяти интервалов ограничиваем влияние крайних скоростей диапазоном от половины до двух медиан.",0,bottom,w)+8;
                 bottom+=ui.Note(body,charging?
                     "Зарядка принимается при 0,25–20 мин на пункт. Когда до и после 80% набрано хотя бы по 3 пункта, считаем эти части отдельно. До этого используем общую скорость.":
                     "Разряд принимается при 1–240 мин на пункт. Подсветка, режим использования и беспроводная связь могут изменить фактическое время работы.",0,bottom,w)+8;
@@ -220,7 +221,9 @@ namespace BarracudaOverlay
             if(MouseUi.Measure(formula,ui.Face(size,true))>ui.S(width)) y+=ui.Note(card,formula,18,y,width,Accent)+7;
             else {ui.Label(card,formula,18,y,width,34,size,true,Accent);y+=42;}
             y+=ui.Note(card,explanation,18,y,width)+5;
-            y+=ui.Note(card,"Свежие интервалы влияют сильнее. Сон и скачки уровня прерывают замер.",18,y,width);
+            y+=ui.Note(card,stats.UsesOlderIntervals && stats.HasEstimate
+                ? "В расчёте есть интервалы старше 30 дней. Свежие замеры влияют сильнее."
+                : "Свежие интервалы влияют сильнее. Сон и скачки уровня прерывают замер.",18,y,width);
             card.Height=ui.S(y+16);
             bottom+=y+30;
         }
@@ -286,7 +289,7 @@ namespace BarracudaOverlay
         internal void ResetConfirmed()
         {
             Model.Reset(charging);
-            if(clear!=null) clear(device==1,charging);
+            if(forecastReset!=null) forecastReset(device==1);
             RefreshValues();
         }
 
@@ -338,7 +341,9 @@ namespace BarracudaOverlay
                 else
                 {
                     forecast=s.RemainingMinutes.HasValue?"≈ "+BatteryTime.Text(s.RemainingMinutes.Value):"Собираем данные";
-                    hint=s.Charging?"до полной зарядки":"до разряда";
+                    bool direction=s.RemainingMinutes.HasValue?s.ForecastCharging:s.Charging;
+                    hint=direction?"до 100%":"до разряда";
+                    if(s.ForecastIsFallback) hint+=" по истории";
                 }
                 AccessibleName=name+" · "+percent+" · "+forecast+" · "+hint;
             }
