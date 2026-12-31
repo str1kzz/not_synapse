@@ -70,7 +70,7 @@ namespace BarracudaOverlay
             NocturneHelp.Bind(mode,()=>new HelpTopic("Режим запуска","Повторять от 2 до 100 раз или непрерывно.",
                 "Для уже назначенного макроса из not_synapse можно изменить режим."));
             countCaption=ui.Label(this,"Запусков",372,175,90,36,13,false,MouseUi.Muted);
-            count=ui.Put(this,new NumericUpDown { Minimum=2,Maximum=BasiliskCharge.MacroRepeatLimit,Value=2,AccessibleName="Число запусков",
+            count=ui.Put(this,new MouseStepper { Minimum=2,Maximum=BasiliskCharge.MacroRepeatLimit,Value=2,AccessibleName="Число запусков",
                 Font=ui.Face(16),BackColor=MouseUi.Inset,ForeColor=MouseUi.Ink },468,180,102,28);
             count.ValueChanged+=delegate { UpdatePreview(); };
             details=ui.Put(this,new TextBox { ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,

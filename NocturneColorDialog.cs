@@ -65,7 +65,7 @@ namespace BarracudaOverlay
             {
                 int x = i == 0 ? 22 : 151 + (i-1)*82;
                 int width = i == 0 ? 120 : 73;
-                ui.Label(this,names[i],x+2,286,width-2,18,12,true,MouseUi.Muted);
+                ui.Label(this,names[i],x+2,283,width-2,21,14,true,MouseUi.Muted);
                 var input = new TextBox {
                     AccessibleName=names[i], BorderStyle=BorderStyle.None, BackColor=MouseUi.Inset,
                     ForeColor=MouseUi.Ink, Font=ui.Face(15), TextAlign=HorizontalAlignment.Center,
@@ -96,7 +96,7 @@ namespace BarracudaOverlay
                 swatch.AccessibleName = "#" + value.ToString("X6");
                 swatch.Value = value;
             }
-            error = ui.Label(this,"",22,346,366,18,12,false,NocturneTheme.Danger);
+            error = ui.Label(this,"",22,344,366,19,13,false,NocturneTheme.Danger);
             ui.Put(this,new Panel { BackColor=MouseUi.Line },22,407,366,1);
             original = Sample("Было",22);
             preview = Sample("Стало",91);
@@ -118,7 +118,7 @@ namespace BarracudaOverlay
         private Button Sample(string label, int x)
         {
             var button = new Button { Text=label, FlatStyle=FlatStyle.Flat, Cursor=Cursors.Hand,
-                Font=ui.Face(12,true), UseVisualStyleBackColor=false };
+                Font=ui.Face(13,true), UseVisualStyleBackColor=false };
             button.FlatAppearance.BorderSize = 0;
             ui.Put(this,button,x,424,66,36);
             button.Paint += delegate(object sender, PaintEventArgs e)

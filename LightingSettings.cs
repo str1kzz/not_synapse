@@ -7,7 +7,7 @@ using System.Runtime.Serialization.Json;
 namespace BarracudaOverlay
 {
     internal enum LightingOwner { Overlay, Windows, Chroma }
-    internal enum LightingEffect { Static, Breathing, Spectrum, Wheel, Fire, Starlight, Audio, Ambient, Wave }
+    internal enum LightingEffect { Static, Breathing, Spectrum, Wheel, Fire, Starlight, Audio, Ambient, Wave, AudioPulse }
 
     [DataContract]
     internal sealed class LightingLayer
@@ -21,6 +21,7 @@ namespace BarracudaOverlay
         [DataMember] public int Duration = 2;
         [DataMember] public int Boost = 42;
         [DataMember] public int Region = 4;
+        [DataMember(EmitDefaultValue=false)] public bool Hidden;
 
         internal LightingLayer Copy() { return (LightingLayer)MemberwiseClone(); }
 
@@ -56,7 +57,7 @@ namespace BarracudaOverlay
             bool staticPrefix = true;
             foreach (LightingLayer layer in Layers)
             {
-                staticPrefix &= layer.Effect == LightingEffect.Static;
+                staticPrefix &= !layer.Hidden && layer.Effect == LightingEffect.Static;
                 if (!staticPrefix)
                 {
                     updated.Add(layer);
@@ -76,7 +77,7 @@ namespace BarracudaOverlay
 
             // Merge with the next layer only: moving other masks up can change their priority.
             if (updated.Count > 1 && updated[1].Effect == LightingEffect.Static &&
-                updated[1].Color == color && updated[1].Zones != 0)
+                !updated[1].Hidden && updated[1].Color == color && updated[1].Zones != 0)
             {
                 paint.Zones |= updated[1].Zones;
                 updated.RemoveAt(1);
@@ -95,7 +96,8 @@ namespace BarracudaOverlay
     [DataContract]
     internal sealed class LightingSettings
     {
-        private static readonly string PathOnDisk = Path.Combine(
+        internal const int MaxProfiles = 24;
+        internal static readonly string PathOnDisk = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "PeripheralBatteryOverlay", "razer-lighting.json");
 
@@ -103,6 +105,7 @@ namespace BarracudaOverlay
         [DataMember] public int Brightness = 65;
         [DataMember] public bool ScreenOff;
         [DataMember] public int IdleMinutes;
+        [DataMember(EmitDefaultValue=false)] public int SavedIdleMinutes;
         [DataMember] public LightingOwner Owner;
         [DataMember] public LightingLayer Quick = new LightingLayer { Effect = LightingEffect.Wheel };
         [DataMember] public int Profile = -1;
@@ -149,28 +152,38 @@ namespace BarracudaOverlay
             catch (SerializationException) { return null; }
         }
 
-        internal void Save(string path)
+        internal byte[] Save(string path)
         {
             path = path ?? PathOnDisk;
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            string staged = path + ".tmp";
-            using (var stream = File.Create(staged))
+            byte[] written;
+            using (var stream = new MemoryStream())
+            {
                 new DataContractJsonSerializer(typeof(LightingSettings)).WriteObject(stream, this);
-            if (File.Exists(path))
-                File.Replace(staged, path, null);
-            else
-                File.Move(staged, path);
+                written = stream.ToArray();
+            }
+            string staged = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllBytes(staged,written);
+                if (File.Exists(path)) File.Replace(staged, path, null);
+                else File.Move(staged, path);
+                return written;
+            }
+            finally { if (File.Exists(staged)) File.Delete(staged); }
         }
 
         internal void Normalize()
         {
             Brightness = Clamp(Brightness, 1, 100);
             IdleMinutes = Clamp(IdleMinutes, 0, 60);
+            SavedIdleMinutes = IdleMinutes>0 ? IdleMinutes : Clamp(SavedIdleMinutes,0,60);
             if (!Enum.IsDefined(typeof(LightingOwner), Owner)) Owner = LightingOwner.Overlay;
             Quick = Quick ?? new LightingLayer();
             Quick.Normalize();
             Quick.Zones = 63;
-            Profiles = (Profiles ?? new LightingProfile[0]).Where(profile => profile != null).Take(24).ToArray();
+            Quick.Hidden = false;
+            Profiles = (Profiles ?? new LightingProfile[0]).Where(profile => profile != null).Take(MaxProfiles).ToArray();
             foreach (LightingProfile profile in Profiles)
             {
                 profile.Name = String.IsNullOrWhiteSpace(profile.Name) ? "Мой профиль" : profile.Name.Trim();
@@ -187,7 +200,7 @@ namespace BarracudaOverlay
     internal static class LightingPatterns
     {
         internal static readonly string[] Names = {
-            "Постоянный", "Дыхание", "Спектр", "Колесо", "Огонь", "Звёзды", "Аудиометр", "Цвет экрана", "Волна"
+            "Постоянный", "Дыхание", "Спектр", "Колесо", "Огонь", "Звёзды", "Аудиометр", "Цвет экрана", "Волна", "Пульс звука"
         };
         internal static readonly string[] Regions = {
             "Слева вверху", "Сверху", "Справа вверху", "Слева", "Центр", "Справа",
@@ -201,7 +214,7 @@ namespace BarracudaOverlay
                 frame[zone] = 0;
                 foreach (LightingLayer layer in layers)
                 {
-                    if ((layer.Zones & (1 << zone)) == 0) continue;
+                    if (layer.Hidden || (layer.Zones & (1 << zone)) == 0) continue;
                     frame[zone] = RenderLayer(layer, zone, seconds, audio, screen);
                     break;
                 }
@@ -214,6 +227,8 @@ namespace BarracudaOverlay
             switch (layer.Effect)
             {
                 case LightingEffect.Ambient: return screen(layer.Region);
+                case LightingEffect.AudioPulse:
+                    return Scale(layer.Color, Math.Min(1, Math.Max(0,audio) * (1 + layer.Boost / 20.0)));
                 case LightingEffect.Audio:
                     return zone < Math.Ceiling(audio * (4 + layer.Boost / 30.0))
                         ? Hue(174 + zone * 30 + layer.Boost / 2.0) : 0;

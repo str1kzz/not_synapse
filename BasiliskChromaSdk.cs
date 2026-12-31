@@ -21,6 +21,9 @@ namespace BarracudaOverlay
         private const string Root="http://localhost:54235/razer/chromasdk";
         private const string App="{\"title\":\"not_synapse Basilisk\",\"description\":\"Basilisk V3 Pro lighting\","+
             "\"author\":{\"name\":\"not_synapse\",\"contact\":\"local\"},\"device_supported\":[\"mouse\"],\"category\":\"application\"}";
+        private const string HeadsetApp="{\"title\":\"not_synapse Barracuda\",\"description\":\"Barracuda X Chroma lighting\","+
+            "\"author\":{\"name\":\"not_synapse\",\"contact\":\"local\"},\"device_supported\":[\"headset\"],\"category\":\"application\"}";
+        private readonly bool headset;
         private string session;
         private readonly Func<string,string,string,string> exchange;
 #pragma warning disable 0649
@@ -80,10 +83,13 @@ namespace BarracudaOverlay
         }
 
         internal BasiliskChromaSdk() : this(Request) {}
-        internal BasiliskChromaSdk(Func<string,string,string,string> exchange)
+        internal BasiliskChromaSdk(Func<string,string,string,string> exchange) : this(exchange,false) {}
+        internal static BasiliskChromaSdk ForHeadset() {return new BasiliskChromaSdk(Request,true);}
+        internal BasiliskChromaSdk(Func<string,string,string,string> exchange,bool headset)
         {
+            this.headset=headset;
             this.exchange=exchange;
-            var reply=Call("POST",Root,App);
+            var reply=Call("POST",Root,headset ? HeadsetApp : App);
             Uri uri;
             if (!Uri.TryCreate(reply.uri,UriKind.Absolute,out uri) || uri.Scheme!="http" ||
                 uri.Host!="localhost" || uri.Port<1024 || uri.UserInfo!="" ||
@@ -126,6 +132,9 @@ namespace BarracudaOverlay
             using (var buffer=new MemoryStream(Encoding.UTF8.GetBytes(exchange(method,url,body))))
             {
                 var reply=(Reply)new DataContractJsonSerializer(typeof(Reply)).ReadObject(buffer);
+                if (headset && reply!=null && reply.result.GetValueOrDefault()!=0)
+                    throw new IOException("Chroma SDK · "+method+" "+new Uri(url).AbsolutePath+
+                        " · код "+reply.result.Value.ToString(CultureInfo.InvariantCulture)+". Проверьте раздел Chroma Apps.");
                 if (reply==null || reply.result.GetValueOrDefault()!=0)
                     throw new IOException("Chroma отклонила команду. Проверьте раздел Chroma Apps.");
                 return reply;
@@ -150,7 +159,9 @@ namespace BarracudaOverlay
         public void Put(int[] colors)
         {
             if (session==null) throw new ObjectDisposedException("Chroma");
-            if (Call("PUT",session+"/mouse",Payload(colors)).result!=0) throw new IOException("Нет подтверждения Chroma.");
+            string path=headset ? "/headset" : "/mouse";
+            string body=headset ? HeadsetSdk.Payload(colors) : Payload(colors);
+            if (Call("PUT",session+path,body).result!=0) throw new IOException("Нет подтверждения Chroma.");
         }
 
         public void Heartbeat()

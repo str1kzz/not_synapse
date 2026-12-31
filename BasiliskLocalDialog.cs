@@ -229,14 +229,14 @@ namespace BarracudaOverlay
                 for (int i=0;i<tabs.Length;i++) tabs[i].Enabled=i==3 || i==5;
             }
             tabs[5].Enabled=key<=10 && requiredHold!=false;
-            count=ui.Put(playback,new NumericUpDown { Minimum=1,Maximum=100,Value=Math.Max(1,initial.Repeat),
+            count=ui.Put(playback,new MouseStepper { Minimum=1,Maximum=100,Value=Math.Max(1,initial.Repeat),
                 AccessibleName="Количество повторов",Font=ui.Face(16),BackColor=MouseUi.Inset,ForeColor=MouseUi.Ink },231,5,72,30);
             queue=ui.Put(playback,new CheckBox { Text="В очередь",Checked=initial.Queue,Font=ui.Face(),
                 ForeColor=MouseUi.Ink,BackColor=MouseUi.Page },324,0,202,36);
             NocturneHelp.Bind(queue,()=>new HelpTopic("В очередь","До восьми ожидающих запусков в том же окне.",
                 "Клавиша Esc отменяет воспроизведение. Непрерывный повтор не ставится в очередь."));
             ui.Label(playback,"Между повторами, мс",0,43,223,34,14,false,MouseUi.Muted);
-            interval=ui.Put(playback,new NumericUpDown { Minimum=50,Maximum=2000,Increment=10,
+            interval=ui.Put(playback,new MouseStepper { Minimum=50,Maximum=2000,Increment=10,
                 Value=Math.Max(50,initial.Interval),AccessibleName="Пауза между повторами",
                 Font=ui.Face(15),BackColor=MouseUi.Inset,ForeColor=MouseUi.Ink },231,48,72,30);
             ui.Button(playback,"Библиотека…",324,43,204,36,OpenLibrary,MouseStyle.Secondary);

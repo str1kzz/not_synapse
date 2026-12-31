@@ -13,6 +13,10 @@ namespace BarracudaOverlay
     {
         private readonly string storagePath;
         private LightingSettings settings;
+        private LightingSettings temporary;
+        private readonly object storageLock = new object();
+        private byte[] lastWrite;
+        private bool createdFile;
         private string status = "Настройки применяются по кнопке «Сохранить».";
         private int displayOff;
         private int reportedBrightness = -1;
@@ -23,11 +27,19 @@ namespace BarracudaOverlay
 
         internal LightingControl(string storagePath)
         {
-            this.storagePath = storagePath;
+            this.storagePath = storagePath ?? LightingSettings.PathOnDisk;
             settings = LightingSettings.Load(storagePath);
         }
 
-        internal LightingSettings Current { get { return Volatile.Read(ref settings); } }
+        internal LightingSettings Saved { get { return Volatile.Read(ref settings); } }
+        internal LightingSettings Current { get { return Volatile.Read(ref temporary) ?? Saved; } }
+
+        internal void SetTemporary(LightingSettings value)
+        {
+            var next = value == null ? null : value.Copy();
+            if (next != null) next.Normalize();
+            Volatile.Write(ref temporary,next);
+        }
         internal string Status { get { return Volatile.Read(ref status); } }
         internal int Brightness { get { return Volatile.Read(ref reportedBrightness); } }
 
@@ -35,8 +47,38 @@ namespace BarracudaOverlay
         {
             LightingSettings next = draft.Copy();
             next.Normalize();
-            next.Save(storagePath);
-            Volatile.Write(ref settings, next);
+            lock (storageLock)
+            {
+                bool create = !File.Exists(storagePath);
+                lastWrite = next.Save(storagePath);
+                createdFile = create;
+                Volatile.Write(ref settings, next);
+            }
+        }
+
+        internal bool RestoreSaved(LightingSettings old, LightingSettings expected)
+        {
+            lock (storageLock)
+            {
+                if (expected == null || !Object.ReferenceEquals(expected,Saved) || lastWrite == null) return false;
+                try
+                {
+                    if (new FileInfo(storagePath).Length != lastWrite.Length ||
+                        !File.ReadAllBytes(storagePath).SequenceEqual(lastWrite)) return false;
+                    if (old != null) Save(old);
+                    else
+                    {
+                        if (!createdFile) return false;
+                        File.Delete(storagePath);
+                        lastWrite = null;
+                        createdFile = false;
+                        Volatile.Write(ref settings,null);
+                    }
+                    return true;
+                }
+                catch (IOException) { return false; }
+                catch (UnauthorizedAccessException) { return false; }
+            }
         }
 
         internal void Report(string value) { Volatile.Write(ref status, value); }
@@ -104,7 +146,7 @@ namespace BarracudaOverlay
             screenColor = index => screen[index];
         }
 
-        internal bool WantsFrames { get { return (lamp != null || vendorFrames) && animated && !sleeping; } }
+        internal bool WantsFrames { get { return (lamp != null || vendorFrames) && animated && !sleeping && controller.Current == applied; } }
         internal bool NeedsRestore { get { return lamp != null || backup.BrightnessChanged || backup.RouteChanged; } }
 
         internal void Suspend()
@@ -119,7 +161,7 @@ namespace BarracudaOverlay
         internal void Update(Func<bool> current, Func<byte, int?> read, Func<byte, byte, bool> write)
         {
             LightingSettings settings = controller.Current;
-            if (settings == null && observed) return;
+            if (settings == null && observed && applied == null && !NeedsRestore && !vendorFrames) return;
             if (!current()) return;
 
             if (time.ElapsedMilliseconds < retryAfter) return;
@@ -148,9 +190,14 @@ namespace BarracudaOverlay
                         }
                         backup.Yielded = false;
                     }
-                    if (settings == null || !observed) return;
+                    if (!observed) return;
                 }
-                if (settings == null) return;
+                if (settings == null)
+                {
+                    Restore(current,read,write);
+                    controller.Report(NeedsRestore ? "Ожидание восстановления подсветки." : "Управление подсветкой отпущено.");
+                    return;
+                }
                 if (settings.Owner != LightingOwner.Overlay)
                 {
                     if (applied != settings)
@@ -200,9 +247,10 @@ namespace BarracudaOverlay
                     }
 
                     layers = settings.ActiveLayers;
-                    animated = settings.Enabled && layers.Any(layer => layer.Effect != LightingEffect.Static);
-                    usesAudio = animated && layers.Any(layer => layer.Effect == LightingEffect.Audio);
-                    usesScreen = animated && layers.Any(layer => layer.Effect == LightingEffect.Ambient);
+                    var visible = layers.Where(layer => !layer.Hidden && layer.Zones != 0);
+                    animated = settings.Enabled && visible.Any(layer => layer.Effect != LightingEffect.Static);
+                    usesAudio = animated && visible.Any(layer => layer.Effect == LightingEffect.Audio || layer.Effect == LightingEffect.AudioPulse);
+                    usesScreen = animated && visible.Any(layer => layer.Effect == LightingEffect.Ambient);
                     if (!usesAudio) CloseMeter();
                     frameKnown = false;
                     nextFrame = 0;
@@ -319,6 +367,7 @@ namespace BarracudaOverlay
         internal void Restore(Func<bool> current, Func<byte, int?> read, Func<byte, byte, bool> write)
         {
             DropLamp(true, current);
+            CloseMeter();
             try
             {
                 if (!current()) return;
@@ -404,7 +453,7 @@ namespace BarracudaOverlay
             if (dc == IntPtr.Zero) return;
             try
             {
-                foreach (int area in layers.Where(layer => layer.Effect == LightingEffect.Ambient)
+                foreach (int area in layers.Where(layer => !layer.Hidden && layer.Zones != 0 && layer.Effect == LightingEffect.Ambient)
                     .Select(layer => layer.Region).Distinct())
                 {
                     int r = 0, g = 0, b = 0, count = 0;

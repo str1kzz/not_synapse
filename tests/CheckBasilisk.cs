@@ -84,7 +84,7 @@ internal static class CheckBasilisk
         }
     }
 
-    static object Sample(int level, int charging, int corrupt = -1, int synapseAfter = 99, bool cancel = false)
+    static object Sample(int level, int charging, int corrupt = -1, int synapseAfter = 99, bool cancel = false, string link="USB")
     {
         int sent = 0, received = 0;
         using (var cts = new CancellationTokenSource())
@@ -113,7 +113,7 @@ internal static class CheckBasilisk
                 return true;
             };
             Func<bool> synapse = () => received >= synapseAfter;
-            object status = Reader("Read", "USB", cts.Token, synapse, send, receive, new StringBuilder());
+            object status = Reader("Read", link, cts.Token, synapse, send, receive, new StringBuilder());
             if (synapseAfter < 2) Check(sent == synapseAfter && received == synapseAfter, "Synapse active");
             if (cancel) Check(sent == 1 && received == 0, "Cancellation");
             return status;
@@ -123,6 +123,12 @@ internal static class CheckBasilisk
     static void Expect(object status, int? percent, bool charging)
     {
         Check((int?)Field(status, "Percent") == percent && (bool)Field(status, "Charging") == charging, "Battery status");
+    }
+
+    static void CheckMeasurement(object status,bool known,bool allowed)
+    {
+        Check((bool)Field(status,"ChargingKnown")==known,"Unknown charging flag treated as confirmed");
+        Check((bool)status.GetType().GetProperty("CanEstimate",Instance).GetValue(status,null)==allowed,"Measurement gate");
     }
 
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
@@ -264,8 +270,17 @@ internal static class CheckBasilisk
         var half = Sample(128, 0);
         var paused = Sample(128, 0, -1, 0);
         Expect(full, 100, true); Expect(half, 50, false); Expect(paused, null, false);
-        Expect(Sample(0, 0), 0, false); Expect(Sample(69, -1), 27, false);
-        Expect(Sample(69, 3), 27, false); Expect(Sample(-1, 1), null, false);
+        var failed=Sample(69,-1);
+        var unsupported=Sample(69,3,link:"2,4 ГГц");
+        Expect(Sample(0, 0), 0, false); Expect(failed, 27, false);
+        Expect(unsupported, 27, false); Expect(Sample(-1, 1), null, false);
+        CheckMeasurement(failed,false,false);
+        CheckMeasurement(unsupported,false,false);
+        CheckMeasurement(full,true,true);
+        CheckMeasurement(half,true,false);
+        CheckMeasurement(Sample(255,0),true,false);
+        CheckMeasurement(Sample(128,0,link:"2,4 ГГц"),true,true);
+        CheckMeasurement(Sample(128,1,link:"2,4 ГГц"),true,true);
         Expect(Sample(128, 1, -1, 1), null, false);
         Expect(Sample(128, 1, -1, 99, true), null, false);
         foreach (int i in new[] {0, 1, 2, 3, 5, 6, 7, 8, 89}) Expect(Sample(128, 1, i), null, false);

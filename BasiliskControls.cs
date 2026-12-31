@@ -26,9 +26,24 @@ namespace BarracudaOverlay
             return f;
         }
         public void Dispose() { foreach (var f in fonts.Values) f.Dispose(); }
+
+        [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr window,string app,string id);
+
+        private static void ThemeScrollBar(object sender,EventArgs e)
+        {
+            if (!SystemInformation.HighContrast) SetWindowTheme(((Control)sender).Handle,"DarkMode_Explorer",null);
+        }
+
         internal T Put<T>(Control parent, T item, int x, int y, int w, int h) where T : Control
         {
             item.Bounds = Rectangle.FromLTRB(S(x), S(y), S(x + w), S(y + h));
+            // TextBox and ListBox own native scroll bars. Grids create child scroll bars instead.
+            var edit=item as TextBox;
+            if (item is ListBox || edit!=null && edit.Multiline)
+                item.HandleCreated+=ThemeScrollBar;
+            if (item is DataGridView)
+                foreach (ScrollBar bar in item.Controls.OfType<ScrollBar>()) bar.HandleCreated+=ThemeScrollBar;
             parent.Controls.Add(item);
             return item;
         }
@@ -64,10 +79,11 @@ namespace BarracudaOverlay
         {
             string line = "";
             int top = y;
+            int available = S(x+w)-S(x);
             foreach (string word in text.Split(' '))
             {
                 string next = line.Length == 0 ? word : line + " " + word;
-                if (line.Length > 0 && Measure(next, Face(13)) > S(w))
+                if (line.Length > 0 && Measure(next, Face(13)) > available)
                 {
                     Label(parent, line, x, y, w, 20, 13, false, color ?? Muted);
                     y += 20;
@@ -104,7 +120,7 @@ namespace BarracudaOverlay
         protected override void OnPaint(PaintEventArgs e)
         {
             MouseUi.TextAt(e.Graphics, Text, Font, ClientRectangle, ForeColor,
-                RightAligned ? TextFormatFlags.Right : TextFormatFlags.Left);
+                TextFormatFlags.EndEllipsis | (RightAligned ? TextFormatFlags.Right : TextFormatFlags.Left));
         }
     }
 
@@ -368,7 +384,7 @@ namespace BarracudaOverlay
             }
             if (!Enabled && style != MouseStyle.Primary) ink = MouseUi.C(0x858b96);
             if (Down && hover) r.Offset(0,1);
-            MouseUi.TextAt(g,Text,Font,r,ink,align);
+            MouseUi.TextAt(g,Text,Font,r,ink,align | TextFormatFlags.EndEllipsis);
             if (Focused && ShowFocusCues) MouseUi.Box(g,ClientRectangle,ui.S(6),clear,green);
         }
     }
@@ -380,6 +396,7 @@ namespace BarracudaOverlay
         internal MouseSwitch(MouseUi ui)
         {
             this.ui = ui;
+            BackColor = Color.Transparent;
             Cursor = Cursors.Hand;
             AutoSize = false;
             DoubleBuffered = true;
@@ -389,7 +406,6 @@ namespace BarracudaOverlay
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.Clear(Parent.BackColor);
             int left = Width - ui.S(31), top = (Height - ui.S(17))/2;
             if (Text.Length > 0) MouseUi.TextAt(g,Text,Font,new Rectangle(0,0,left-ui.S(8),Height),
                 MouseUi.C(0xb8c5d5),TextFormatFlags.Right);
@@ -398,6 +414,42 @@ namespace BarracudaOverlay
                 Enabled && (hot || Focused && ShowFocusCues) ? MouseUi.Ink : track);
             using (var b = new SolidBrush(MouseUi.C(!Enabled ? 0x85898f : Checked ? 0x1d2b14 : 0xe4e9ef)))
                 g.FillEllipse(b,left+ui.S(Checked ? 17 : 3),top+ui.S(3),ui.S(11),ui.S(11));
+        }
+    }
+
+    // Keep native repeat, accessibility and keyboard input in standalone number editors.
+    internal sealed class MouseStepper : NumericUpDown
+    {
+        internal MouseStepper()
+        {
+            BorderStyle=BorderStyle.FixedSingle;
+            TextAlign=HorizontalAlignment.Center;
+            foreach(Control child in Controls)
+            {
+                if(child is TextBox) continue;
+                child.Paint+=PaintArrows;
+                child.MouseMove+=delegate {child.Invalidate();};
+                child.MouseLeave+=delegate {child.Invalidate();};
+            }
+        }
+
+        private void PaintArrows(object sender,PaintEventArgs e)
+        {
+            var buttons=(Control)sender;
+            var cursor=buttons.PointToClient(Cursor.Position);
+            int w=buttons.Width,h=buttons.Height;
+            e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
+            for(int i=0;i<2;i++)
+            {
+                var half=new Rectangle(0,i*h/2,w,(i+1)*h/2-i*h/2);
+                bool hover=Enabled && half.Contains(cursor);
+                using(var brush=new SolidBrush(hover?MouseUi.C(0x3a434c):MouseUi.C(0x252b32)))
+                    e.Graphics.FillRectangle(brush,half);
+                float x=w*.5f,y=half.Top+half.Height*.5f,d=Math.Min(w*.19f,half.Height*.27f);
+                float dy=i==0?d*.5f:-d*.5f;
+                using(var pen=new Pen(!Enabled?Color.Gray:hover?MouseUi.Green:MouseUi.Muted,Math.Max(1.3f,d*.45f)))
+                    e.Graphics.DrawLines(pen,new[]{new PointF(x-d,y+dy),new PointF(x,y-dy),new PointF(x+d,y+dy)});
+            }
         }
     }
 

@@ -51,6 +51,59 @@ namespace BarracudaOverlay
         private static extern bool SetProcessDPIAware();
     }
 
+    internal static class BatteryTime
+    {
+        internal static string Text(int minutes)
+        {
+            if (minutes < 60) return minutes + " мин";
+            return minutes / 60 + " ч" + (minutes % 60 == 0 ? "" : " " + minutes % 60 + " мин");
+        }
+
+        internal static bool Full(BatteryStatus reading)
+        {
+            return reading.Percent == 100 && !reading.IsLastKnown && !reading.AmbiguousSource && reading.Link == HeadsetLink.Connected &&
+                reading.ChargingKnown && (reading.Charging || reading.ExternalPower);
+        }
+
+        internal static string Detail(BatteryStatus reading)
+        {
+            if (Full(reading)) return "Заряжено";
+            if (!reading.CanEstimate || !reading.RemainingMinutes.HasValue) return reading.Detail;
+            return "≈ " + Text(reading.RemainingMinutes.Value) + (reading.Charging ? " до 100%" : " до разряда");
+        }
+
+        internal static string Compact(BatteryStatus reading)
+        {
+            if (Full(reading)) return "Полный";
+            if (!reading.CanEstimate) return null;
+            return reading.RemainingMinutes.HasValue
+                ? (reading.Charging ? "↑ ≈ " : "↓ ≈ ") + Text(reading.RemainingMinutes.Value) : "Замер";
+        }
+
+        private static string TooltipPart(BatteryStatus reading)
+        {
+            if (!reading.Percent.HasValue || reading.Link == HeadsetLink.Disconnected) return "—";
+            string value = reading.Percent.Value + "%";
+            if (reading.IsLastKnown) return value + " ранее";
+            if (Full(reading)) return value;
+            if (reading.CanEstimate && reading.RemainingMinutes.HasValue)
+                return value + (reading.Charging ? " ↑" : " ↓") + Text(reading.RemainingMinutes.Value);
+            return value + (reading.ChargingKnown && reading.Charging ? " ↑" : "");
+        }
+
+        internal static string SharedTooltip(BatteryStatus headset, BatteryStatus mouse, bool update)
+        {
+            string first = TooltipPart(headset), second = TooltipPart(mouse);
+            string text = "Гарнитура " + first + " · Мышь " + second;
+            if (update)
+            {
+                text = "Обновление · " + text;
+                if (text.Length > 63) text = "Обновление · Гарн. " + first + " · Мышь " + second;
+            }
+            return text.Length <= 63 ? text : text.Substring(0, 63);
+        }
+    }
+
     internal sealed partial class BatteryOverlay : Form
     {
         private const int CompactWidth = 103;
@@ -89,12 +142,14 @@ namespace BarracudaOverlay
         private readonly ContextMenuStrip menu = new ContextMenuStrip();
         private readonly ToolStripMenuItem visibilityItem;
         private readonly ToolStripMenuItem moveItem;
-        private readonly ToolStripMenuItem runtimeItem;
+        private readonly NocturneActionItem runtimeItem;
+        private readonly BatteryForecast headsetForecast, mouseForecast;
         private readonly ToolStripMenuItem equalizerItem;
         private readonly ToolStripMenuItem equalizerStatus = new ToolStripMenuItem { Enabled = false };
         private readonly NocturneSynapseActionItem synapseAction = new NocturneSynapseActionItem();
         private readonly ToolStripSeparator synapseSeparator = new ToolStripSeparator();
         private readonly HeadsetEqualizer equalizer = new HeadsetEqualizer();
+        private readonly HeadsetSnapshotQueue snapshots = new HeadsetSnapshotQueue();
         private readonly HeadsetPresetStore presets = HeadsetPresetStore.Load();
         private readonly List<NocturnePresetItem> equalizerPresets = new List<NocturnePresetItem>();
         private readonly NocturnePresetItem[] customPresetItems = new NocturnePresetItem[HeadsetPresetStore.MaximumCustomPresets];
@@ -160,6 +215,9 @@ namespace BarracudaOverlay
         internal BatteryOverlay(UpdateState updateState, string settingsPath)
         {
             this.settingsPath = settingsPath;
+            string folder = settingsPath == null ? null : Path.GetFullPath(settingsPath) + ".batteries";
+            headsetForecast = new BatteryForecast(false, folder);
+            mouseForecast = new BatteryForecast(true, folder);
             settings = OverlaySettings.Load(settingsPath);
 #if EXPERIMENTAL_HEADSET_LIGHTING
             updates = null;
@@ -189,16 +247,18 @@ namespace BarracudaOverlay
             sharedTrayIcon = TrayIcons.CreateShared();
             sharedTray = CreateTray(menu, Toggle);
             sharedTray.Icon = sharedTrayIcon;
-            sharedTray.Text = Text;
+            RefreshSharedTooltip();
             visibilityItem = new NocturneActionItem(VisibilityAction(settings.OverlayHidden), NocturneIcon.EyeOff,
                 delegate { Toggle(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(visibilityItem);
-            var runtimeAction = new NocturneActionItem("Показывать время работы Razer", NocturneIcon.Clock, delegate { ToggleRuntime(); });
-            runtimeAction.ShowCheck = true;
-            runtimeAction.Checked = settings.ShowRuntime;
-            runtimeItem = runtimeAction;
+            runtimeItem = new NocturneActionItem("Показывать прогноз заряда", NocturneIcon.Clock, delegate { ToggleRuntime(); });
+            runtimeItem.ShowCheck = true;
+            runtimeItem.Checked = settings.ShowRuntime;
+            UpdateRuntimeShortcut();
             menu.Items.Add(runtimeItem);
+            menu.Items.Add(new NocturneActionItem("Статистика батарей…", NocturneIcon.Power,
+                delegate { OpenSettings(showBatteries: true); }));
             equalizerItem = new NocturneActionItem("Эквалайзер Razer", NocturneIcon.Equalizer);
             equalizerItem.DropDownItems.Add(equalizerStatus);
             synapseAction.Visible = synapseSeparator.Visible = false;
@@ -532,13 +592,13 @@ namespace BarracudaOverlay
                 {
                     float right = overlayWidth - ReadingRightInset;
                     g.DrawString(value, digits, brush, new RectangleF(0, 0, right, 34), align);
-                    string runtime = glyph == DeviceGlyph.Headset ? RuntimeText(reading) : null;
+                    string runtime = BatteryTime.Compact(reading);
                     if (runtime != null)
                     {
                         float timeRight = right - MeasureReading(g, value, digits) - RuntimeGap;
-                        bool hasEstimate = reading.RemainingMinutes.HasValue;
+                        bool hasEstimate = reading.CanEstimate && reading.RemainingMinutes.HasValue;
                         float yOffset = hasEstimate ? 0f : runtimeHintOffset;
-                        using (var timeBrush = new SolidBrush(hasEstimate ? RuntimeInk : Muted))
+                        using (var timeBrush = new SolidBrush(hasEstimate ? (reading.Charging ? HealthyCharge : RuntimeInk) : Muted))
                             g.DrawString(runtime, runtimeDigits, timeBrush, new RectangleF(0, yOffset, timeRight, 34), align);
                     }
                 }
@@ -749,14 +809,14 @@ namespace BarracudaOverlay
             return reading.Percent.HasValue ? reading.Percent.Value.ToString(CultureInfo.InvariantCulture) + "%" : "—";
         }
 
-        private static string RuntimeText(BatteryStatus reading)
+        private void UpdateRuntimeShortcut()
         {
-            if (!reading.Percent.HasValue || reading.Charging || reading.Link == HeadsetLink.Disconnected)
-                return null;
-            if (!reading.RemainingMinutes.HasValue)
-                return "Замер";
-            int minutes = reading.RemainingMinutes.Value;
-            return minutes < 120 ? "≈" + minutes + " мин" : "≈" + minutes / 60 + " ч";
+            Keys key = settings.ModeHotkey;
+            string text = key == Keys.None || OverlaySettings.PrefixKey(key) != Keys.None
+                ? null : new KeysConverter().ConvertToInvariantString(key);
+            runtimeItem.TrailingText = text != null && TextRenderer.MeasureText(text, NocturneTheme.SecondaryFont).Width <= 64
+                ? text : null;
+            runtimeItem.Invalidate();
         }
 
         private static float CenteredBaseline(Font font)
@@ -791,24 +851,25 @@ namespace BarracudaOverlay
                 return;
             }
 
-            int width = RuntimeMinWidth;
-            BatteryStatus reading = headset.Status;
-            string runtime = RuntimeText(reading);
-            if (runtime != null)
-            {
-                using (Graphics graphics = CreateGraphics())
-                {
-                    float contentWidth = MeasureReading(graphics, runtime, runtimeDigits) +
-                        MeasureReading(graphics, PercentText(reading), digits);
-                    width = Math.Max(width, (int)Math.Ceiling(40 + contentWidth + RuntimeGap + ReadingRightInset));
-                }
-            }
-            ResizeOverlay(width);
+            using (Graphics graphics = CreateGraphics())
+                ResizeOverlay(Math.Max(RuntimeWidth(graphics, headset.Status, digits, runtimeDigits),
+                    RuntimeWidth(graphics, mouse.Status, digits, runtimeDigits)));
+        }
+
+        internal static int RuntimeWidth(Graphics graphics, BatteryStatus reading, Font percentFont, Font timeFont)
+        {
+            string runtime = BatteryTime.Compact(reading);
+            if (runtime == null) return RuntimeMinWidth;
+            float contentWidth = MeasureReading(graphics, runtime, timeFont) +
+                MeasureReading(graphics, PercentText(reading), percentFont);
+            // Reserve the space occupied by the charging bolt and its glow.
+            return Math.Max(RuntimeMinWidth, (int)Math.Ceiling(49 + contentWidth + RuntimeGap + ReadingRightInset));
         }
 
         private void ToggleRuntime()
         {
             string problem = SaveOverlayPreference(settings.WithPreferences(showRuntime: !settings.ShowRuntime));
+            if(settingsDialog!=null && !settingsDialog.IsDisposed) settingsDialog.RefreshRuntimePreview();
             runtimeItem.Checked = settings.ShowRuntime;
             UpdateOverlaySize();
             if (!moveMode)
@@ -817,10 +878,33 @@ namespace BarracudaOverlay
             ShowPreferenceSaveProblem(problem);
         }
 
+        // Consume this choice on the first receiver result only. Reopening Synapse later
+        // in the same session must always give control back to the user.
+        internal static bool TakeStartupRequest(ref bool pending, BatteryStatus reading)
+        {
+            bool requested=pending;
+            pending=false;
+            return requested && reading!=null && reading.PassiveHeadset &&
+                !reading.AmbiguousSource && !reading.ReceiverMissing;
+        }
+
+        private async void ReleaseReceiverAtStartup()
+        {
+            var result=await CloseSynapseAsync();
+            if(!result.Success && !cancellation.IsCancellationRequested)
+                NotifyHeadset(result.Title+" · "+result.Detail);
+        }
+
         private void StartReading(object sender, EventArgs e)
         {
-            var headsetProgress = new Progress<BatteryStatus>(reading => SetReading(headset, reading));
-            var mouseProgress = new Progress<BatteryStatus>(SetMouseReading);
+            bool pending=settingsPath==null && settings.CloseSynapseAtStartup;
+            var headsetProgress = new Progress<BatteryStatus>(reading => {
+                SetReading(headset, headsetForecast.ForDisplay(reading));
+                if(TakeStartupRequest(ref pending,reading) && !closing && !IsDisposed && !Disposing &&
+                    !cancellation.IsCancellationRequested && settings.CloseSynapseAtStartup)
+                    ReleaseReceiverAtStartup();
+            });
+            var mouseProgress = new Progress<BatteryStatus>(reading => SetMouseReading(mouseForecast.ForDisplay(reading)));
             IProgress<bool?> microphoneProgress = new Progress<bool?>(reading =>
             {
                 if (!IsDisposed && !Disposing && !cancellation.IsCancellationRequested)
@@ -835,9 +919,17 @@ namespace BarracudaOverlay
             microphone.HardwareMuteChanged += delegate { microphoneProgress.Report(microphone.Muted); };
             CancellationToken token = cancellation.Token;
             displayNotification = LightingSensors.RegisterDisplay(Handle);
-            headsetWatch = Task.Run(() => Battery.Watch(headsetProgress, equalizer, autoOff, microphone, token, lighting));
+            headsetWatch = Task.Run(() => Battery.Watch(headsetProgress, equalizer, autoOff, microphone, token, lighting, snapshots, headsetForecast));
+            if(settingsPath==null)
+            {
+                headsetSdk=new HeadsetSdk(lighting, text=>{
+                    if(!closing && IsHandleCreated) BeginInvoke(new Action(()=>NotifyHeadset(text)));
+                });
+                headsetGames.Tick+=PollHeadsetGame;
+                ReloadHeadsetBindings();
+            }
             var dpiProgress = new Progress<string>(SetMouseDpi);
-            mouseWatch = Task.Run(() => BasiliskCharge.Watch(mouseProgress, token, () => pollDpi, dpiProgress));
+            mouseWatch = Task.Run(() => BasiliskCharge.Watch(mouseProgress, token, () => pollDpi, dpiProgress, mouseForecast));
         }
 
         private void UpdateDpiPolling()
@@ -862,6 +954,18 @@ namespace BarracudaOverlay
             SetReading(mouse, reading ?? new BatteryStatus(null, false, "Нет связи", HeadsetLink.Disconnected));
         }
 
+        private void ClearForecast(bool mouseDevice, bool charging)
+        {
+            DeviceIndicator device = mouseDevice ? mouse : headset;
+            if (device.Status.Charging == charging && device.Status.RemainingMinutes.HasValue)
+                SetReading(device, device.Status.WithRemainingMinutes(null));
+        }
+
+        private void RefreshSharedTooltip()
+        {
+            sharedTray.Text = BatteryTime.SharedTooltip(headset.Status, mouse.Status, availableUpdate != null);
+        }
+
         private void SetReading(DeviceIndicator device, BatteryStatus reading)
         {
             if (IsDisposed || Disposing || cancellation.IsCancellationRequested)
@@ -875,13 +979,16 @@ namespace BarracudaOverlay
             if (device == headset)
             {
                 headsetSession.Observe(reading, DateTime.Now);
+                if (settingsDialog != null && !settingsDialog.IsDisposed)
+                    settingsDialog.ObserveHeadset(reading);
                 if (audioDialog != null && previous.Link != reading.Link)
                     audioDialog.RefreshHeadset();
                 autoOffMenu.ObserveLink(previous.Link, reading.Link);
-                if (settings.ShowRuntime)
-                    UpdateOverlaySize();
             }
 
+            if (settings.ShowRuntime)
+                UpdateOverlaySize();
+            RefreshSharedTooltip();
             UpdateAccessibleDescription();
             UpdateTrayAnimation();
             UpdateChargingAnimation();
@@ -1252,6 +1359,8 @@ namespace BarracudaOverlay
 
             if (e.CloseReason == CloseReason.WindowsShutDown)
             {
+                headsetGames.Stop();
+                if(headsetSdk!=null) headsetSdk.Dispose();
                 cancellation.Cancel();
                 var inputStop=localActions==null ? Task.FromResult(0) : localActions.ShutdownAsync();
                 if (chroma!=null) chroma.Dispose();
@@ -1266,6 +1375,9 @@ namespace BarracudaOverlay
             if (closing || cancellation.IsCancellationRequested)
                 return;
             closing = true;
+            headsetGames.Stop();
+            if(headsetSdk!=null) {headsetSdk.Dispose();await headsetSdk.Completion;}
+            await StopGameProfile();
             await BasiliskChroma.StopLedTest();
             var chromaStop=chroma==null ? Task.FromResult(0) : chroma.ShutdownAsync();
             if (localActions!=null) await localActions.ShutdownAsync();
@@ -1384,7 +1496,7 @@ namespace BarracudaOverlay
 
             if (hadUpdate == hasUpdate)
                 return;
-            sharedTray.Text = hasUpdate ? Text + " · Доступно обновление" : Text;
+            RefreshSharedTooltip();
             headset.SetUpdateBadge(hasUpdate);
             mouse.SetUpdateBadge(hasUpdate);
             RefreshTrayIcons(false);
@@ -1414,7 +1526,7 @@ namespace BarracudaOverlay
             OpenSettings(true);
         }
 
-        private async void OpenSettings(bool showUpdates = false)
+        private async void OpenSettings(bool showUpdates = false, bool showBatteries = false)
         {
             if (openingSettings || closing || cancellation.IsCancellationRequested)
                 return;
@@ -1422,13 +1534,18 @@ namespace BarracudaOverlay
             {
                 if (showUpdates)
                     settingsDialog.SelectUpdatesPage();
+                if (showBatteries)
+                    settingsDialog.SelectBatteriesPage();
                 settingsDialog.ActivateFromTray();
                 return;
             }
-            if (gameSlots!=null)
+            if (gameSlots!=null || headsetBusy || gameReturn!=null)
             {
                 openingSettings=true;
-                try { await gameSlots.PauseAsync(); }
+                try {
+                    if(gameSlots!=null) await gameSlots.PauseAsync();
+                    await StopGameProfile();
+                }
                 finally { openingSettings=false; }
                 if (closing || cancellation.IsCancellationRequested || IsDisposed) return;
             }
@@ -1448,22 +1565,31 @@ namespace BarracudaOverlay
             var dialog = new SettingsDialog(settings, Location, warning, ApplySettings,
                 delegate { SetMoveMode(true); }, updates, lighting) { GetOverlayLocation = delegate { return Location; } };
             dialog.MouseProfilesSaved=ReloadLocalActions;
+            dialog.BindBatteries(headsetForecast, mouseForecast, () => headset.Status, () => mouse.Status,
+                () => settings.ShowRuntime, ToggleRuntime, ClearForecast);
             if (settingsPath==null)
             {
                 dialog.MouseLightingAvailable=()=>!closing && !displaySleeping &&
                     (automaticLights==null || !automaticLights.BlocksSlotSwitch);
                 dialog.PauseLiveLighting=()=>chroma==null ? Task.FromResult(0) : chroma.PauseForSettings();
             }
-            dialog.OpenHeadsetSection = OpenHeadsetSection;
+            dialog.CreateHeadsetPanel = CreateHeadsetPanel;
+            dialog.SessionHistory = headsetSession;
             dialog.ReadHeadsetStatus = () => headset.Status;
+            dialog.HeadsetCapture = () => snapshots.Capture(headset.Status,microphone.Muted,cancellation.Token);
+            dialog.HeadsetClose = () => snapshots.AfterExit(CloseSynapseAsync,
+                ()=>snapshots.Capture(headset.Status,microphone.Muted,cancellation.Token));
             dialog.FormClosed += delegate {
                 settingsDialog=null;
+                if(!closing && !cancellation.IsCancellationRequested) ReloadHeadsetBindings();
                 if (gameSlots!=null && !closing && !cancellation.IsCancellationRequested) gameSlots.Resume();
             };
             settingsDialog = dialog;
             dialog.Show();
             if (showUpdates)
                 dialog.SelectUpdatesPage();
+            if (showBatteries)
+                dialog.SelectBatteriesPage();
         }
 
         private string UpdateRestartBlocker()
@@ -1558,6 +1684,7 @@ namespace BarracudaOverlay
             }
 
             settings = updated;
+            UpdateRuntimeShortcut();
             UpdateDpiPolling();
             UpdateOverlaySize();
             UpdateAccessibleDescription();
@@ -1817,6 +1944,8 @@ namespace BarracudaOverlay
             {
                 LightingSensors.UnregisterDisplay(displayNotification);
                 if (gameSlots!=null) gameSlots.Dispose();
+                headsetGames.Dispose();
+                if(headsetSdk!=null) headsetSdk.Dispose();
                 gameSlots=null;
                 if (automaticLights!=null) automaticLights.Dispose();
                 automaticLights=null;
@@ -1887,7 +2016,7 @@ namespace BarracudaOverlay
             public string Description { get; private set; }
             public bool TrayVisible { set { tray.Visible = value; } }
             public void LocalWarning(string warning) { tray.ShowBalloonTip(4500,"Basilisk",warning,ToolTipIcon.Warning); }
-            public void LocalProfile(string text) { tray.ShowBalloonTip(3000,"Basilisk",text,ToolTipIcon.Info); }
+            public void LocalProfile(string text,string title="Basilisk") { tray.ShowBalloonTip(3000,title,text,ToolTipIcon.Info); }
             public bool AnimatingLink
             {
                 get { return linkClock.IsRunning && linkClock.ElapsedMilliseconds < DeviceLinkVisuals.AnimationMs; }
@@ -1921,7 +2050,10 @@ namespace BarracudaOverlay
             public bool Update(BatteryStatus reading)
             {
                 if (Status != null && Status.Percent == reading.Percent && Status.Charging == reading.Charging &&
-                    Status.Detail == reading.Detail && Status.Link == reading.Link &&
+                    Status.ChargingKnown == reading.ChargingKnown && Status.ExternalPower == reading.ExternalPower &&
+                    Status.AmbiguousSource == reading.AmbiguousSource &&
+                    Status.PassiveHeadset == reading.PassiveHeadset && Status.ReceiverMissing == reading.ReceiverMissing &&
+                    Status.Detail == reading.Detail && Status.Link == reading.Link && Status.LastContactUtc == reading.LastContactUtc &&
                     Status.RemainingMinutes == reading.RemainingMinutes && Status.IsLastKnown == reading.IsLastKnown)
                     return false;
 
@@ -1936,16 +2068,8 @@ namespace BarracudaOverlay
                 }
 
                 Status = reading;
-                string detail = reading.Percent.HasValue ? reading.Percent + "% · " + reading.Detail : reading.Detail;
+                string detail = reading.Percent.HasValue ? reading.Percent + "% · " + BatteryTime.Detail(reading) : reading.Detail;
                 Description = menuItem.DeviceName + " · " + detail;
-                if (reading.RemainingMinutes.HasValue)
-                {
-                    int minutes = reading.RemainingMinutes.Value;
-                    string remaining = minutes >= 60 ? minutes / 60 + " ч" : minutes + " мин";
-                    if (minutes >= 60 && minutes % 60 != 0)
-                        remaining += " " + minutes % 60 + " мин";
-                    Description = menuItem.DeviceName + " · " + reading.Percent + "% · ≈" + remaining + " работы";
-                }
                 menuItem.UpdateReading(reading, Description, reading.Charging ? accent : ChargeColor(accent));
                 RefreshTrayText();
                 return true;
@@ -1979,6 +2103,9 @@ namespace BarracudaOverlay
             private void RefreshTrayText()
             {
                 string text = updateBadge ? "Доступно обновление · " + Description : Description;
+                if (text.Length > 63 && updateBadge)
+                    text = "Обновление · " + (menuItem.Glyph == NocturneIcon.Headset ? "Гарнитура" : "Мышь") +
+                        " · " + (Status.Percent.HasValue ? Status.Percent + "% · " : "") + BatteryTime.Detail(Status);
                 tray.Text = text.Length <= 63 ? text : text.Substring(0, 63);
             }
 

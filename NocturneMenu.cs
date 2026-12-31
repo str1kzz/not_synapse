@@ -43,7 +43,8 @@ namespace BarracudaOverlay
         Maximize,
         Restore,
         Pin,
-        Pinned
+        Pinned,
+        Microphone
     }
 
     internal static class NocturneTheme
@@ -225,7 +226,7 @@ namespace BarracudaOverlay
             Text = description;
             Percent = reading.Percent;
             Accent = accent;
-            Detail = reading.RemainingMinutes.HasValue ? Remaining(reading.RemainingMinutes.Value) : reading.Detail;
+            Detail = BatteryTime.Detail(reading);
             Invalidate();
         }
 
@@ -241,13 +242,6 @@ namespace BarracudaOverlay
             get { return !MicrophoneMuted.HasValue ? "—" : MicrophoneMuted.Value ? "отключён" : "включён"; }
         }
 
-        private static string Remaining(int minutes)
-        {
-            string value = minutes >= 60 ? minutes / 60 + " ч" : minutes + " мин";
-            if (minutes >= 60 && minutes % 60 != 0)
-                value += " " + minutes % 60 + " мин";
-            return "≈" + value + " работы";
-        }
     }
 
     internal sealed class NocturneMenuRenderer : ToolStripProfessionalRenderer
@@ -767,6 +761,13 @@ namespace BarracudaOverlay
                         graphics.DrawLine(pen, 5, 12, 9, 12);
                         graphics.DrawLine(pen, 16, 11, 16.01f, 11);
                         graphics.DrawLine(pen, 19, 14, 19.01f, 14);
+                        break;
+                    case NocturneIcon.Microphone:
+                        using (var capsule=NocturneTheme.Rounded(new RectangleF(8,2,8,13),4))
+                            graphics.DrawPath(pen,capsule);
+                        graphics.DrawArc(pen,5,5,14,13,0,180);
+                        graphics.DrawLine(pen,12,18,12,22);
+                        graphics.DrawLine(pen,8,22,16,22);
                         break;
                     case NocturneIcon.Music:
                         graphics.DrawLine(pen, 9, 18, 9, 5);

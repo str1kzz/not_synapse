@@ -15,10 +15,23 @@ namespace BarracudaOverlay
     {
         public readonly int? Percent;
         public readonly bool Charging;
+        internal bool ChargingKnown = true;
         public readonly string Detail;
         public readonly HeadsetLink Link;
         public readonly int? RemainingMinutes;
         public readonly bool IsLastKnown;
+        internal DateTime? LastContactUtc;
+        public bool ExternalPower { get; internal set; }
+        internal bool AmbiguousSource;
+        internal bool PassiveHeadset, ReceiverMissing;
+        public bool CanEstimate
+        {
+            get
+            {
+                return Link==HeadsetLink.Connected && Percent>=0 && Percent<=100 && ChargingKnown &&
+                    !IsLastKnown && !AmbiguousSource && (!ExternalPower || Charging);
+            }
+        }
 
         public BatteryStatus(int? percent, bool charging, string detail, HeadsetLink link = HeadsetLink.Unknown,
             int? remainingMinutes = null, bool isLastKnown = false)
@@ -33,7 +46,10 @@ namespace BarracudaOverlay
 
         public BatteryStatus WithRemainingMinutes(int? minutes)
         {
-            return minutes.HasValue ? new BatteryStatus(Percent, Charging, Detail, Link, minutes, IsLastKnown) : this;
+            return minutes==RemainingMinutes ? this : new BatteryStatus(Percent, Charging, Detail, Link, minutes, IsLastKnown) {
+                ChargingKnown=this.ChargingKnown, ExternalPower=this.ExternalPower, AmbiguousSource=this.AmbiguousSource,
+                PassiveHeadset=this.PassiveHeadset, ReceiverMissing=this.ReceiverMissing, LastContactUtc=this.LastContactUtc
+            };
         }
     }
 
@@ -59,10 +75,10 @@ namespace BarracudaOverlay
         };
 
         public static void Watch(IProgress<BatteryStatus> progress, HeadsetEqualizer equalizer, HeadsetAutoOff autoOff,
-            HeadsetMicrophone microphone, CancellationToken cancellation, LightingControl lighting)
+            HeadsetMicrophone microphone, CancellationToken cancellation, LightingControl lighting,
+            HeadsetSnapshotQueue snapshots=null, BatteryForecast forecast=null)
         {
             HeadsetChargeHistory history = null;
-            HeadsetDischarge discharge = null;
             while (!cancellation.IsCancellationRequested)
             {
                 try
@@ -74,9 +90,9 @@ namespace BarracudaOverlay
                         lighting.ReportBrightness(null);
                         lighting.Report("USB-приёмник Barracuda не найден.");
                         microphone.ReceiverUnavailable();
-                        if (history != null && (history.Percent.HasValue || history.ConfirmedDisconnect))
+                        if (history != null && (history.Percent.HasValue || history.ConfirmedDisconnect || history.LastContactUtc.HasValue))
                             history.Remember(null, DateTime.UtcNow);
-                        progress.Report(new BatteryStatus(null, false, "USB-приёмник Barracuda X Chroma не найден"));
+                        progress.Report(new BatteryStatus(null, false, "USB-приёмник Barracuda X Chroma не найден") { ReceiverMissing=true });
                     }
                     else
                     {
@@ -84,13 +100,11 @@ namespace BarracudaOverlay
                         {
                             microphone.ReceiverUnavailable();
                             history = new HeadsetChargeHistory(path);
-                            discharge = new HeadsetDischarge(path);
                         }
                         if (SynapseRunning())
                         {
                             lighting.YieldToSynapse();
-                            discharge.Pause();
-                            WatchIncoming(path, progress, cancellation, history, singleReceiver, discharge, microphone);
+                            WatchIncoming(path, progress, cancellation, history, singleReceiver, forecast, microphone);
                             if (!cancellation.IsCancellationRequested && !SynapseRunning())
                                 continue;
                         }
@@ -101,8 +115,8 @@ namespace BarracudaOverlay
                                 lighting.ReportBrightness(null);
                                 lighting.Report("Обнаружено несколько USB-приёмников Barracuda.");
                             }
-                            try { WatchDirect(path, progress, cancellation, history, discharge, equalizer, autoOff, microphone, singleReceiver, lighting); }
-                            finally { autoOff.DiscardPending(); }
+                            try { WatchDirect(path, progress, cancellation, history, forecast, equalizer, autoOff, microphone, singleReceiver, lighting, snapshots); }
+                            finally { autoOff.DiscardPending(); microphone.ReceiverUnavailable(); }
                             if (!cancellation.IsCancellationRequested && SynapseRunning())
                                 continue;
                         }
@@ -120,14 +134,23 @@ namespace BarracudaOverlay
                 {
                     progress.Report(new BatteryStatus(null, false, "Нет доступа к USB-приёмнику"));
                 }
+                finally
+                {
+                    // This includes transitions to and from Synapse and cancellation during an open stream.
+                    if (forecast!=null) forecast.Pause();
+                }
                 microphone.ReceiverUnavailable();
-                if (discharge != null)
-                    discharge.Pause();
                 cancellation.WaitHandle.WaitOne(SynapseCheckMilliseconds);
             }
         }
 
-        private static string FindReceiver(out bool singleReceiver)
+        internal static int ReceiverCount()
+        {
+            bool single;
+            return FindReceiver(out single)==null ? 0 : single ? 1 : 2;
+        }
+
+        internal static string FindReceiver(out bool singleReceiver)
         {
             string receiver = null;
             singleReceiver = false;
@@ -161,7 +184,7 @@ namespace BarracudaOverlay
         }
 
         private static void WatchIncoming(string path, IProgress<BatteryStatus> progress, CancellationToken cancellation,
-            HeadsetChargeHistory history, bool singleReceiver, HeadsetDischarge discharge, HeadsetMicrophone microphone)
+            HeadsetChargeHistory history, bool singleReceiver, BatteryForecast forecast, HeadsetMicrophone microphone)
         {
             using (SafeFileHandle handle = OpenHid(path, FileAccess.Read))
             {
@@ -173,12 +196,17 @@ namespace BarracudaOverlay
 
                 using (var stream = new FileStream(handle, FileAccess.Read, 1, true))
                 {
-                    bool? lastCharging = singleReceiver ? history.RestoreFromSynapse(cancellation) : null;
-                    var state = new HeadsetReports(history.Percent, history.ConfirmedDisconnect);
-                    if (lastCharging.HasValue)
-                        state.Accept(ChargingProperty, lastCharging.Value ? (byte)1 : (byte)0);
+                    // Recover the previous contact separately from live radio and charging state.
+                    if (singleReceiver) history.RestoreFromSynapse(cancellation);
+                    var state = singleReceiver ? new HeadsetReports(history.Percent, history.ConfirmedDisconnect, history.LastContactUtc)
+                                               : new HeadsetReports(null, false);
                     if (!cancellation.IsCancellationRequested)
-                        progress.Report(state.Status);
+                    {
+                        var initial=state.Status;
+                        initial.PassiveHeadset=true;
+                        initial.AmbiguousSource=!singleReceiver;
+                        progress.Report(initial);
+                    }
                     var lastCheck = Stopwatch.StartNew();
                     byte[] report = new byte[ReportSize];
                     while (!cancellation.IsCancellationRequested)
@@ -196,26 +224,33 @@ namespace BarracudaOverlay
                         if (read.Result == 0)
                             break;
                         byte property, value;
-                        if (!TryDecodeHeadsetReport(report, read.Result, out property, out value))
+                        if (!DecodeReport(report, read.Result, true, out property, out value))
                             continue;
                         if (property == HeadsetMicrophone.MuteProperty)
                         {
-                            if (singleReceiver && state.Status.Link != HeadsetLink.Disconnected)
-                                microphone.ReportMute(value == 1);
-                            continue;
+                            if (!singleReceiver || state.Status.Link == HeadsetLink.Disconnected) continue;
+                            microphone.ReportMute(value == 1);
+                            // Only a new hardware notification can resolve an unknown radio link.
+                            if (state.Status.Link != HeadsetLink.Unknown || !IsCurrentReceiver(path,handle)) continue;
                         }
                         if (property == LinkProperty && value == 0)
                             microphone.ReceiverUnavailable();
                         BatteryStatus reading = state.Accept(property, value);
                         if (reading != null)
                         {
-                            if (property == LevelProperty || (property == LinkProperty && (value == 0 || history.ConfirmedDisconnect)))
-                                history.Remember(reading.Percent, DateTime.UtcNow, reading.Link == HeadsetLink.Disconnected);
-                            if (!state.Discharging)
-                                discharge.Pause();
-                            else if (property == LevelProperty)
-                                discharge.Observe(value);
-                            progress.Report(reading.WithRemainingMinutes(discharge.RemainingMinutes));
+                            if (singleReceiver)
+                            {
+                                if (property == LevelProperty || (property == LinkProperty && value == 0))
+                                    history.Remember(reading.Percent, DateTime.UtcNow, reading.Link == HeadsetLink.Disconnected);
+                                else if (!reading.Percent.HasValue && reading.Link == HeadsetLink.Connected &&
+                                    (property == LinkProperty || property == HeadsetMicrophone.MuteProperty))
+                                    history.Remember(null, DateTime.UtcNow, contactWithoutLevel:true);
+                            }
+                            if (cancellation.IsCancellationRequested) return;
+                            reading.PassiveHeadset=true;
+                            reading.AmbiguousSource=!singleReceiver || (reading.CanEstimate && !IsCurrentReceiver(path,handle));
+                            var update=state.Measure(forecast,reading,path,property);
+                            if (update!=null) progress.Report(update);
                         }
                     }
                     if (!cancellation.IsCancellationRequested)
@@ -256,8 +291,8 @@ namespace BarracudaOverlay
         }
 
         private static void WatchDirect(string path, IProgress<BatteryStatus> progress, CancellationToken cancellation,
-            HeadsetChargeHistory history, HeadsetDischarge discharge, HeadsetEqualizer equalizer, HeadsetAutoOff autoOff,
-            HeadsetMicrophone microphone, bool singleReceiver, LightingControl lighting)
+            HeadsetChargeHistory history, BatteryForecast forecast, HeadsetEqualizer equalizer, HeadsetAutoOff autoOff,
+            HeadsetMicrophone microphone, bool singleReceiver, LightingControl lighting, HeadsetSnapshotQueue snapshots)
         {
             if (cancellation.IsCancellationRequested || SynapseRunning())
                 return;
@@ -295,7 +330,7 @@ namespace BarracudaOverlay
                             microphone.ReceiverUnavailable();
                             autoOff.DiscardPending();
                             history.Remember(null, DateTime.UtcNow, true);
-                            discharge.Pause();
+                            if (forecast!=null) forecast.Pause();
                             progress.Report(new BatteryStatus(null, false, "Наушники отключены от USB-приёмника", link));
                         }
                         else
@@ -343,9 +378,22 @@ namespace BarracudaOverlay
                                         microphone.ReceiverUnavailable();
                                     }
                                     lastLink = HeadsetLink.Unknown;
-                                    discharge.Pause();
+                                    if (forecast!=null) forecast.Pause();
                                     progress.Report(new BatteryStatus(null, false, "Ожидание ответа от USB-приёмника"));
                                 }
+                            }
+                            if (snapshots!=null && snapshots.Process(delegate {
+                                int revision=linkRevision;
+                                if(!singleReceiver || lastLink!=HeadsetLink.Connected) return null;
+                                var sample=ReadSnapshot(path,stream,handle,cancellation,acceptEvent,
+                                    ()=>lastLink==HeadsetLink.Connected && revision==linkRevision);
+                                if(sample!=null) sample.ButtonMuted=microphone.Muted;
+                                return sample;
+                            })) continue;
+                            if(snapshots!=null && snapshots.Holding)
+                            {
+                                ReadDirectEvents(stream,handle,150,cancellation,acceptEvent);
+                                continue;
                             }
                             HeadsetEqualizer.Request eqRequest = equalizer.TakeRequest();
                             if (eqRequest != null)
@@ -386,7 +434,7 @@ namespace BarracudaOverlay
                             if (lastLink == HeadsetLink.Connected && started >= nextBatteryCheck)
                             {
                                 int revision = linkRevision;
-                                bool chargeRead = ReadDirectBattery(stream, handle, progress, cancellation, history, discharge,
+                                bool chargeRead = ReadDirectBattery(stream, handle, progress, cancellation, history, forecast, path,
                                     acceptEvent, () => revision == linkRevision);
                                 if (revision == linkRevision)
                                     nextBatteryCheck = started + (chargeRead ? DirectBatteryCheckMilliseconds : DirectLinkCheckMilliseconds);
@@ -435,7 +483,7 @@ namespace BarracudaOverlay
         }
 
         private static bool ReadDirectBattery(FileStream stream, SafeFileHandle handle, IProgress<BatteryStatus> progress,
-            CancellationToken cancellation, HeadsetChargeHistory history, HeadsetDischarge discharge, Action<byte, byte> acceptEvent,
+            CancellationToken cancellation, HeadsetChargeHistory history, BatteryForecast forecast, string path, Action<byte, byte> acceptEvent,
             Func<bool> linkStillCurrent)
         {
             int? level = Query(stream, handle, LevelProperty, cancellation, acceptEvent);
@@ -445,24 +493,31 @@ namespace BarracudaOverlay
             {
                 if (history.ConfirmedDisconnect)
                     history.Remember(null, DateTime.UtcNow);
-                discharge.Pause();
+                if (forecast!=null) forecast.Pause();
                 progress.Report(new BatteryStatus(history.Percent, false,
-                    history.Percent.HasValue ? "Последний заряд · USB" : "Ожидание данных о заряде", HeadsetLink.Connected));
+                    history.Percent.HasValue ? "Последний заряд · USB" : "Ожидание данных о заряде",
+                    HeadsetLink.Connected, isLastKnown:history.Percent.HasValue));
                 return false;
             }
 
             int? chargeState = Query(stream, handle, ChargingProperty, cancellation, acceptEvent);
             if (cancellation.IsCancellationRequested || SynapseRunning() || !linkStillCurrent())
                 return false;
-            if (chargeState == 0)
-                discharge.Observe(level.Value);
-            else
-                discharge.Pause();
             bool charging = chargeState == 1;
             history.Remember(level, DateTime.UtcNow);
-            progress.Report(new BatteryStatus(level, charging, charging ? "Заряжается" : "Подключено", HeadsetLink.Connected)
-                .WithRemainingMinutes(discharge.RemainingMinutes));
+            var sample=new BatteryStatus(level, charging, charging ? "Заряжается" : "Подключено", HeadsetLink.Connected)
+                { ChargingKnown=chargeState==0 || chargeState==1, AmbiguousSource=!IsCurrentReceiver(path,handle) };
+            progress.Report(Observe(forecast,sample,path));
             return true;
+        }
+
+        internal static BatteryStatus Observe(BatteryForecast forecast, BatteryStatus sample, string source, bool sparse=false)
+        {
+            if (forecast==null) return sample;
+            if (sample!=null && sample.CanEstimate && !String.IsNullOrEmpty(source))
+                return forecast.Observe(sample,source,sparse);
+            forecast.Pause();
+            return sample==null?null:sample.WithRemainingMinutes(null);
         }
 
         private static bool HandleDirectEvent(byte[] report, int length, Action<byte, byte> acceptEvent)
@@ -474,6 +529,22 @@ namespace BarracudaOverlay
                 return false;
             acceptEvent(property, value);
             return property == LinkProperty;
+        }
+
+        internal static HeadsetSnapshot ReadSnapshot(string path, FileStream stream, SafeFileHandle handle,
+            CancellationToken token, Action<byte,byte> acceptEvent, Func<bool> linkUnchanged)
+        {
+            Func<bool> current=()=>!token.IsCancellationRequested && !SynapseRunning() &&
+                linkUnchanged() && IsCurrentReceiver(path,handle);
+            var data=new HeadsetSnapshot { Receivers=1, Receiver=path };
+            bool ok=data.ReadDevice(key=>Query(stream,handle,key,token,acceptEvent),delegate {
+                var report=QueryReport(stream,handle,EqCurveProperty,HeadsetEqualizer.BandCount,token,acceptEvent);
+                if(report==null) return null;
+                var curve=new int[HeadsetEqualizer.BandCount];
+                for(int i=0;i<curve.Length;i++) curve[i]=unchecked((sbyte)report[13+i]);
+                return curve;
+            },current);
+            return ok?data:null;
         }
 
         private static int? Query(FileStream stream, SafeFileHandle handle, byte property, CancellationToken cancellation,
@@ -642,7 +713,7 @@ namespace BarracudaOverlay
             }
         }
 
-        private sealed class HeadsetReports
+        internal sealed class HeadsetReports
         {
             private HeadsetLink link;
             private bool liveDisconnect;
@@ -650,15 +721,42 @@ namespace BarracudaOverlay
             private bool charging;
             private bool chargingKnown;
             private bool liveLevel;
+            private readonly DateTime? previousContact;
 
-            public bool Discharging
+            private readonly Stopwatch pendingLevel = new Stopwatch();
+            private bool? measuredDirection;
+
+            // In passive mode a level and its charging flag can arrive in either order.
+            // Link and repeated charging notifications must not advance the sampling clock.
+            public BatteryStatus Measure(BatteryForecast forecast,BatteryStatus reading,string path,byte property)
             {
-                get { return link == HeadsetLink.Connected && liveLevel && chargingKnown && !charging; }
+                bool paired=property==ChargingProperty && pendingLevel.IsRunning &&
+                    pendingLevel.ElapsedMilliseconds<=SynapseCheckMilliseconds;
+                if (property==LevelProperty && !reading.ChargingKnown) pendingLevel.Restart();
+                else if (property!=LinkProperty || reading.Link!=HeadsetLink.Connected) pendingLevel.Reset();
+                if (!reading.CanEstimate)
+                {
+                    measuredDirection=null;
+                    return Observe(forecast,reading,path,true);
+                }
+                if (property==LevelProperty || paired)
+                {
+                    measuredDirection=reading.Charging;
+                    return Observe(forecast,reading,path,true);
+                }
+                if (measuredDirection==reading.Charging) return null;
+                if (forecast!=null) forecast.Pause();
+                measuredDirection=null;
+                return reading;
             }
 
             public HeadsetReports(int? lastPercent, bool confirmedDisconnect)
+                : this(lastPercent, confirmedDisconnect, null) { }
+
+            internal HeadsetReports(int? lastPercent, bool confirmedDisconnect, DateTime? lastContactUtc)
             {
                 percent = lastPercent;
+                previousContact = confirmedDisconnect ? null : lastContactUtc;
                 link = confirmedDisconnect ? HeadsetLink.Disconnected : HeadsetLink.Unknown;
             }
 
@@ -668,11 +766,13 @@ namespace BarracudaOverlay
                 {
                     if (link == HeadsetLink.Disconnected)
                         return new BatteryStatus(null, false, "Наушники отключены от USB-приёмника", link);
-                    if (!percent.HasValue)
-                        return new BatteryStatus(null, false, "Ожидание данных · Synapse", link);
                     if (!liveLevel)
-                        return new BatteryStatus(percent, false, "Последний заряд · Synapse", link);
-                    return new BatteryStatus(percent, charging, charging ? "Заряжается · Synapse" : "Подключено · Synapse", link);
+                        return new BatteryStatus(percent, false, percent.HasValue ? "Последний заряд · Synapse" :
+                            link == HeadsetLink.Connected ? "Подключено · Synapse" : "Ожидание данных · Synapse",
+                            link, isLastKnown:percent.HasValue)
+                            { LastContactUtc=link==HeadsetLink.Unknown ? previousContact : null, ChargingKnown=false };
+                    return new BatteryStatus(percent, charging, charging ? "Заряжается · Synapse" : "Подключено · Synapse", link)
+                        { ChargingKnown=chargingKnown };
                 }
             }
 
@@ -692,6 +792,8 @@ namespace BarracudaOverlay
                 }
                 else if (liveDisconnect || (link == HeadsetLink.Disconnected && property != LevelProperty))
                     return null;
+                else if (property == HeadsetMicrophone.MuteProperty && link == HeadsetLink.Unknown)
+                    link = HeadsetLink.Connected;
                 else if (property == LevelProperty)
                 {
                     link = HeadsetLink.Connected;
@@ -701,7 +803,7 @@ namespace BarracudaOverlay
                 else if (property == ChargingProperty)
                 {
                     charging = value == 1;
-                    chargingKnown = true;
+                    chargingKnown = value==0 || value==1;
                 }
 
                 return Status;
@@ -709,6 +811,11 @@ namespace BarracudaOverlay
         }
 
         internal static bool TryDecodeHeadsetReport(byte[] report, int length, out byte property, out byte value)
+        {
+            return DecodeReport(report,length,false,out property,out value);
+        }
+
+        private static bool DecodeReport(byte[] report,int length,bool reportUnknownCharging,out byte property,out byte value)
         {
             property = value = 0;
             if (length != ReportSize || report[0] != 0x02 || report[2] != 0x60 ||
@@ -725,7 +832,7 @@ namespace BarracudaOverlay
             if (property == HeadsetMicrophone.MuteProperty)
                 return eventReport && value <= 1;
             return property == LevelProperty ? value <= 100 :
-                (property == LinkProperty || property == ChargingProperty) && value <= 1;
+                (property == LinkProperty && value <= 1 || property == ChargingProperty && (reportUnknownCharging || value <= 1));
         }
 
         private static bool HasValidChecksum(byte[] reply)

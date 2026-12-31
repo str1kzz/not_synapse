@@ -302,13 +302,25 @@ namespace BarracudaOverlay
                 heading.SetBounds(left, ScaleY(17), Math.Max(1, channel.Left - left - gap), ScaleY(33));
                 introduction.SetBounds(left, ScaleY(53), available, ScaleY(25));
 
-                heroVersion.SetBounds(width - ScaleY(120), ScaleY(22), ScaleY(100), ScaleY(36));
-                int titleWidth = Math.Max(1, heroVersion.Left - heroTitle.Left - ScaleY(8));
-                heroKicker.Width = heroTitle.Width = titleWidth;
-                int titleHeight = TextRenderer.MeasureText(heroTitle.Text, heroTitle.Font, new Size(titleWidth, 0),
-                    TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak).Height;
-                heroTitle.Height = Math.Max(ScaleY(42), titleHeight + ScaleY(3));
-                route.Top = download.Top = heroTitle.Bottom + ScaleY(4);
+                // Use the label's rendering flags for both the status and the release number.
+                int inset = ScaleY(19);
+                Size number = NocturneSettingsLabel.Measure(heroVersion.Text, heroVersion.Font, 4096, false);
+                int versionWidth = Math.Min(width - 2 * inset, number.Width + ScaleY(4));
+                int titleWidth = width - inset - versionWidth - heroTitle.Left - gap;
+                bool stacked = titleWidth < ScaleY(185);
+                if (stacked)
+                {
+                    titleWidth = Math.Max(1, width - inset - heroTitle.Left);
+                    versionWidth = Math.Min(titleWidth,versionWidth);
+                    number = NocturneSettingsLabel.Measure(heroVersion.Text,heroVersion.Font,versionWidth,true);
+                }
+                heroKicker.Width = heroTitle.Width = Math.Max(1, titleWidth);
+                heroKicker.Height = Math.Max(ScaleY(21), WrappedHeight(heroKicker));
+                heroTitle.Top = heroKicker.Bottom + ScaleY(1);
+                heroTitle.Height = WrappedHeight(heroTitle) + ScaleY(2);
+                heroVersion.SetBounds(stacked ? heroTitle.Left : width - inset - versionWidth,
+                    stacked ? heroTitle.Bottom : ScaleY(17), versionWidth, number.Height + ScaleY(2));
+                route.Top = download.Top = Math.Max(heroIcon.Bottom, Math.Max(heroTitle.Bottom, heroVersion.Bottom)) + gap;
                 hero.SetBounds(left, top, width, route.Bottom + ScaleY(12));
                 int insetWidth = Math.Max(1, width - ScaleY(38));
                 route.Width = download.Width = routeDivider.Width = progress.Width = insetWidth;
@@ -321,8 +333,7 @@ namespace BarracudaOverlay
                 downloadCaption.Width = Math.Max(1, Math.Min(ScaleY(330), progressValue.Left - ScaleY(8)));
 
                 action.SetBounds(left, hero.Bottom + gap, width, ScaleY(43));
-                int assuranceHeight = TextRenderer.MeasureText(assurance.Text, assurance.Font, new Size(width, 0),
-                    TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak).Height + ScaleY(5);
+                int assuranceHeight = NocturneSettingsLabel.Measure(assurance.Text, assurance.Font, width, true).Height + ScaleY(5);
                 assurance.SetBounds(left, action.Bottom + ScaleY(8), width, assuranceHeight);
 
                 int notesWidth = wide ? available - width - gap : available;
@@ -332,7 +343,7 @@ namespace BarracudaOverlay
                 notesTitle.SetBounds(gap, ScaleY(8), notesInner - metaWidth, ScaleY(26));
                 notesMeta.SetBounds(gap + notesInner - metaWidth, notesTitle.Top, metaWidth, notesTitle.Height);
                 int viewportTop = notesTitle.Bottom + ScaleY(5);
-                int heightLimit = wide ? Math.Max(ScaleY(112), Height - top - ScaleY(62)) : ScaleY(162);
+                int heightLimit = Math.Max(ScaleY(78), Height - notesTop - viewportTop - gap - ScaleY(16));
                 int textWidth = notesInner;
                 int textHeight = MeasureNotes(textWidth);
                 if (textHeight > heightLimit)
@@ -357,10 +368,14 @@ namespace BarracudaOverlay
             }
         }
 
+        private static int WrappedHeight(Label label)
+        {
+            return NocturneSettingsLabel.Measure(label.Text, label.Font, label.Width, true).Height;
+        }
+
         private int MeasureNotes(int width)
         {
-            int height = TextRenderer.MeasureText(notes.Text, notes.Font, new Size(width, 0),
-                TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak).Height;
+            int height = NocturneSettingsLabel.Measure(notes.Text, notes.Font, width, true).Height;
             return Math.Max(ScaleY(24), height + ScaleY(4));
         }
 

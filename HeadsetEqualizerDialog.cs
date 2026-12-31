@@ -15,6 +15,9 @@ namespace BarracudaOverlay
         private const int MaximumGain = 12;
         private const int DesignWidth = 476;
         private const int DesignHeight = 570;
+        internal static readonly Font DetailFace=new Font("Segoe UI",13,GraphicsUnit.Pixel);
+        private static readonly Font HeaderFace=new Font("Segoe UI Semibold",17,GraphicsUnit.Pixel);
+        private static readonly Font DeviceFace=new Font("Segoe UI Semibold",14,GraphicsUnit.Pixel);
         private const int NcHitTestMessage = 0x0084;
         private const int ClientArea = 1;
         private const int CaptionArea = 2;
@@ -32,13 +35,13 @@ namespace BarracudaOverlay
         private readonly NocturneEqualizerBand[] bands = new NocturneEqualizerBand[HeadsetEqualizer.BandCount];
         private readonly Label status = new Label {
             AutoSize = false, BackColor = Color.Transparent, ForeColor = NocturneTheme.Muted,
-            Font = NocturneTheme.SecondaryFont, TextAlign = ContentAlignment.MiddleLeft,
+            Font = DetailFace, TextAlign = ContentAlignment.MiddleLeft,
             Bounds = new Rectangle(22, 448, 432, 43)
         };
         private readonly TextBox profileNameBox = new TextBox {
-            Bounds = new Rectangle(22, 143, 330, 29), MaxLength = HeadsetPresetStore.MaximumNameLength,
+            Bounds = new Rectangle(22, 143, 310, 29), MaxLength = HeadsetPresetStore.MaximumNameLength,
             BorderStyle = BorderStyle.FixedSingle, BackColor = Color.FromArgb(25, 28, 34), ForeColor = NocturneTheme.Ink,
-            Font = new Font("Segoe UI Variable Text", 12, FontStyle.Regular, GraphicsUnit.Pixel)
+            Font = NocturneAudioText.BodyFont
         };
         private readonly NocturneDialogButton apply = new NocturneDialogButton {
             Text = "Применить", Accent = true, Bounds = new Rectangle(302, 516, 152, 36)
@@ -231,17 +234,17 @@ namespace BarracudaOverlay
             using (var brush = new SolidBrush(Color.FromArgb(37, 55, 30)))
                 NocturneTheme.FillRounded(graphics, brush, mark, 11 * scale);
             NocturneIcons.Draw(graphics, NocturneIcon.Equalizer, Box(26, 22, 18, 18, scale), NocturneTheme.Accent);
-            TextRenderer.DrawText(graphics, "Эквалайзер Razer", NocturneTheme.CaptionFont,
+            TextRenderer.DrawText(graphics, "Эквалайзер Razer", HeaderFace,
                 Rect(63, 12, 280, 25, scale), NocturneTheme.Ink,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
-            TextRenderer.DrawText(graphics, profileTitle, NocturneTheme.SecondaryFont,
+            TextRenderer.DrawText(graphics, profileTitle, DetailFace,
                 Rect(63, 34, 280, 20, scale), NocturneTheme.Muted,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(graphics, "Полосы эквалайзера", NocturneTheme.SecondaryFont,
+            TextRenderer.DrawText(graphics, "Полосы эквалайзера", DetailFace,
                 Rect(24, 174, 220, 27, scale), NocturneTheme.Muted,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
             if (readOnly)
-                TextRenderer.DrawText(graphics, "Гц · уровень в дБ", NocturneTheme.SecondaryFont,
+                TextRenderer.DrawText(graphics, "Гц · уровень в дБ", DetailFace,
                     Rect(22, 516, 205, 36, scale), Color.FromArgb(113, 124, 135),
                     TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
         }
@@ -265,10 +268,10 @@ namespace BarracudaOverlay
             Color dot = current != null && current.Link == HeadsetLink.Disconnected ?
                 Color.FromArgb(255, 121, 127) : current != null && current.Link == HeadsetLink.Unknown ?
                 NocturneTheme.Muted : NocturneTheme.Accent;
-            TextRenderer.DrawText(graphics, "Barracuda X Chroma", NocturneTheme.DeviceFont,
+            TextRenderer.DrawText(graphics, "Barracuda X Chroma", DeviceFace,
                 Rect(70, 70, 270, 24, scale), NocturneTheme.Ink,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(graphics, detail, NocturneTheme.SecondaryFont,
+            TextRenderer.DrawText(graphics, detail, DetailFace,
                 Rect(82, 94, 270, 20, scale), NocturneTheme.Muted,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             using (var brush = new SolidBrush(dot))
@@ -290,19 +293,19 @@ namespace BarracudaOverlay
                     NocturneTheme.DrawRounded(graphics, pen, note, 11 * scale);
                 NocturneIcons.Draw(graphics, NocturneIcon.Lock, Box(28, 141, 17, 17, scale), Color.FromArgb(129, 203, 255));
                 TextRenderer.DrawText(graphics, "Настройки доступны только для просмотра.\nМожно создать свою копию.",
-                    NocturneTheme.SecondaryFont, Rect(54, 128, 390, 44, scale), Color.FromArgb(169, 197, 216),
+                    DetailFace, Rect(54, 128, 390, 44, scale), Color.FromArgb(169, 197, 216),
                     TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
                 return;
             }
-            TextRenderer.DrawText(graphics, "Название пресета", NocturneTheme.DeviceDetailFont,
+            TextRenderer.DrawText(graphics, "Название пресета", DetailFace,
                 Rect(22, 123, 220, 18, scale), NocturneTheme.Muted,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
-            RectangleF slot = Box(362, 143, 92, 29, scale);
+            RectangleF slot = Box(342, 143, 112, 26, scale);
             using (var brush = new SolidBrush(Color.FromArgb(31, 42, 28)))
                 NocturneTheme.FillRounded(graphics, brush, slot, 8 * scale);
-            NocturneIcons.Draw(graphics, NocturneIcon.Star, Box(370, 151, 13, 13, scale), NocturneTheme.Accent);
+            NocturneIcons.Draw(graphics, NocturneIcon.Star, Box(350, 149, 13, 13, scale), NocturneTheme.Accent);
             TextRenderer.DrawText(graphics, presetSlot >= 0 ? "Слот " + (presetSlot + 1) + " из 2" : "Новый слот",
-                NocturneTheme.DeviceDetailFont, Rect(387, 143, 65, 29, scale), Color.FromArgb(169, 201, 149),
+                DetailFace, Rect(367, 143, 85, 26, scale), Color.FromArgb(169, 201, 149),
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         }
 
@@ -320,8 +323,8 @@ namespace BarracudaOverlay
 
         private static void DrawScaleLabel(Graphics graphics, string text, int y, float scale)
         {
-            TextRenderer.DrawText(graphics, text, NocturneTheme.SecondaryFont,
-                Rect(22, y, 30, 18, scale), Color.FromArgb(119, 130, 141),
+            TextRenderer.DrawText(graphics, text, DetailFace,
+                Rect(19, y, 35, 18, scale), NocturneTheme.Muted,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         }
 
@@ -503,7 +506,7 @@ namespace BarracudaOverlay
             synapseStateInitialized = true;
             lastUnavailable = reason;
             closeSynapseButton.Visible = blocked;
-            status.Bounds = blocked ? new Rectangle(22, 448, 260, 43) : new Rectangle(22, 448, 432, 43);
+            status.Bounds = Rect(22,448,blocked?260:432,52,ClientSize.Width/(float)DesignWidth);
             if (blocked)
             {
                 status.Text = "Razer Synapse запущен\nДля записи в гарнитуру закройте его.";
@@ -584,6 +587,8 @@ namespace BarracudaOverlay
         private int maximum = 12;
         private int value;
         private bool dragging;
+        internal event Action ValueChanged;
+        internal bool Embedded { get; set; }
 
 
         internal NocturneEqualizerBand(string frequency)
@@ -621,6 +626,7 @@ namespace BarracudaOverlay
                 this.value = next;
                 AccessibleDescription = HeadsetEqualizerDialog.FormatGain(value) + " дБ";
                 Invalidate();
+                if (ValueChanged!=null) ValueChanged();
             }
         }
 
@@ -716,15 +722,18 @@ namespace BarracudaOverlay
             float sx = Width / (float)DesignWidth;
             float sy = Height / (float)DesignHeight;
             float center = 19.5f * sx;
+            if (Embedded) sx = sy;
             float top = TrackTop * sy;
             float height = TrackHeight * sy;
             float zero = top + (maximum / (float)(maximum - minimum)) * height;
             float marker = top + ((maximum - value) / (float)(maximum - minimum)) * height;
-            Color accent = Enabled ? NocturneTheme.Accent : Color.FromArgb(88, 98, 91);
+            Color accent = Enabled ? NocturneTheme.Accent : Embedded ? MouseUi.C(0x87bad9) : Color.FromArgb(88, 98, 91);
+            var face=Embedded?Font:HeadsetEqualizerDialog.DetailFace;
+            var padding=Embedded?TextFormatFlags.NoPadding:TextFormatFlags.Default;
 
-            TextRenderer.DrawText(e.Graphics, HeadsetEqualizerDialog.FormatGain(value), NocturneTheme.SecondaryFont,
+            TextRenderer.DrawText(e.Graphics, HeadsetEqualizerDialog.FormatGain(value), face,
                 new Rectangle(0, 0, Width, (int)(22 * sy)), value > 0 && Enabled ? Color.FromArgb(198, 232, 170) : NocturneTheme.Muted,
-                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+                padding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
             using (var brush = new SolidBrush(Color.FromArgb(55, 60, 68)))
                 NocturneTheme.FillRounded(e.Graphics, brush, new RectangleF(center - 1.5f * sx, top, 3 * sx, height), 1.5f * sx);
             if (Math.Abs(marker - zero) > .5f)
@@ -744,9 +753,9 @@ namespace BarracudaOverlay
                     NocturneTheme.DrawRounded(e.Graphics, pen,
                         new RectangleF(center - 11 * sx, top - 4 * sy, 22 * sx, height + 8 * sy), 6 * sx);
             }
-            TextRenderer.DrawText(e.Graphics, frequency.Replace(" Гц", "").Replace(" кГц", "k"), NocturneTheme.SecondaryFont,
+            TextRenderer.DrawText(e.Graphics, frequency.Replace(" Гц", "").Replace(" кГц", "k"), face,
                 new Rectangle(0, (int)(184 * sy), Width, (int)(23 * sy)), NocturneTheme.Muted,
-                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+                padding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
         }
     }
 

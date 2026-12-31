@@ -25,14 +25,14 @@ namespace BarracudaOverlay
             KeyPreview = true;
             BackColor = Color.FromArgb(25, 30, 38);
             ForeColor = NocturneTheme.Ink;
-            Font = SystemFonts.MessageBoxFont;
+            Font = NocturneTheme.ActionFont;
             Padding = new Padding(16);
 
             var layout = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 ColumnCount = 1, Dock = DockStyle.Fill };
             Controls.Add(layout);
 
-            var header = new Panel { Dock = DockStyle.Top, Height = 32, MinimumSize = new Size(310, 32) };
+            var header = new Panel { Dock = DockStyle.Top, Height = 32, MinimumSize = new Size(310, 32), Margin = Padding.Empty };
             var appName = new Label { Text = "not_synapse", ForeColor = NocturneTheme.Muted,
                 Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
             var close = new NocturneSettingsIconButton { Icon = NocturneIcon.Close, AccessibleName = "Закрыть",
@@ -43,11 +43,12 @@ namespace BarracudaOverlay
             layout.Controls.Add(header);
             layout.Controls.Add(new Label { Text = "Доступна версия " + version, AutoSize = true,
                 Font = NocturneTheme.PercentFont, Margin = new Padding(0, 7, 0, 4) });
-            layout.Controls.Add(new Label { Text = "Посмотрите изменения во вкладке «Обновления».",
+            layout.Controls.Add(new Label { Text = "Что изменилось и как обновиться — в разделе «Обновления».",
                 AutoSize = true, MaximumSize = new Size(310, 0), ForeColor = NocturneTheme.Muted,
                 Margin = new Padding(0, 0, 0, 12) });
 
-            var actions = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
+            var actions = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = false, Margin = Padding.Empty };
             actions.Controls.Add(CreateButton("Что нового", true, delegate { Close(); openRelease(); }));
             actions.Controls.Add(CreateButton("Позже", false, delegate { remindLater(); Close(); }));
             layout.Controls.Add(actions);
@@ -90,7 +91,8 @@ namespace BarracudaOverlay
         private static Button CreateButton(string label, bool primary, Action click)
         {
             var button = new Button { Text = label, AutoSize = true, FlatStyle = FlatStyle.Flat,
-                MinimumSize = new Size(76, 33), Padding = new Padding(8, 0, 8, 0),
+                MinimumSize = new Size(90, 36), Padding = new Padding(10, 0, 10, 0),
+                Margin = new Padding(0, 0, 10, 0), Cursor = Cursors.Hand,
                 ForeColor = primary ? NocturneTheme.Accent : NocturneTheme.Ink,
                 BackColor = primary ? Color.FromArgb(38, 57, 34) : Color.FromArgb(36, 43, 53) };
             button.FlatAppearance.BorderColor = primary ? Color.FromArgb(81, 110, 67) : Color.FromArgb(62, 73, 87);

@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 namespace BarracudaOverlay
 {
-    internal sealed class NocturneAudioDialog : Form
+    internal sealed partial class NocturneAudioDialog : Form
     {
         private static readonly Color Surface = Color.FromArgb(23, 27, 33);
         private static readonly Color CardSurface = Color.FromArgb(28, 33, 39);
@@ -30,8 +30,22 @@ namespace BarracudaOverlay
         private readonly Dictionary<string, NocturneAudioSlider> sessionRows = new Dictionary<string, NocturneAudioSlider>();
         private readonly NocturneAudioButton microphoneTab = new NocturneAudioButton("Микрофон");
         private readonly NocturneAudioButton volumeTab = new NocturneAudioButton("Громкость");
+        private readonly NocturneAudioButton monitorTab = new NocturneAudioButton("Свой голос");
         private readonly NocturneSettingsCard inputCard = new NocturneSettingsCard();
         private readonly NocturneSettingsCard outputCard = new NocturneSettingsCard();
+        private readonly NocturneSettingsCard monitorCard = new NocturneSettingsCard();
+        private readonly NocturneMuteSwitch monitorSwitch = new NocturneMuteSwitch { Text = "Слышать свой голос", AccentWhenOn = true };
+        private readonly NocturneAudioSlider monitorVolume = new NocturneAudioSlider("Уровень своего голоса",
+            HeadsetMicrophone.MaximumMonitorLevel, HeadsetBlue) { ShowSteps = true };
+        private readonly NocturneAudioButton readMonitor = new NocturneAudioButton("Прочитать");
+        private readonly NocturneAudioButton saveMonitor = new NocturneAudioButton("Применить к гарнитуре");
+        private readonly Label monitorState = MakeLabel("", NoteFont, NocturneTheme.Muted, true);
+        private readonly NocturneMuteSwitch outputMute = new NocturneMuteSwitch { Text = "Отключить звук" };
+        private readonly NocturneAudioButton soundSettings = new NocturneAudioButton("Звук Windows");
+        private readonly System.Threading.CancellationTokenSource lifetime = new System.Threading.CancellationTokenSource();
+        private HeadsetMicrophone.PermanentState reference;
+        private bool showMonitor, monitorBusy, readAfterTest;
+        private string monitorMessage;
         private readonly Label physicalLabel = MakeLabel("Физическая кнопка", NocturneAudioText.BodyFont, NocturneTheme.Muted);
         private readonly Label physicalStatus = MakeLabel("—", HeadingFont, NocturneTheme.Muted);
         private readonly NocturneMuteSwitch mute = new NocturneMuteSwitch { Text = "Отключить микрофон в Windows" };
@@ -46,7 +60,7 @@ namespace BarracudaOverlay
         private readonly Label appsNote = MakeLabel("", NocturneAudioText.BodyFont, NocturneTheme.Muted, true);
         private readonly Label message = MakeLabel("", NoteFont, Warning, true);
         private readonly Panel sessionList = new Panel { AutoScroll = true };
-        private BarracudaAudio audio;
+        private HeadsetAudioSource audio;
         private AudioSnapshot snapshot;
         private string captureId;
         private bool showVolume;
@@ -72,6 +86,7 @@ namespace BarracudaOverlay
             CancelButton = null;
             BuildHeader();
             BuildMicrophone();
+            BuildMonitor();
             voiceLevel.SetReading(monitorLevel);
             BuildVolume();
             Place(this, message, 22, 428, 400, 34);
@@ -96,10 +111,14 @@ namespace BarracudaOverlay
 
             var tabs = new NocturneSettingsCard { Dark = true, Radius = 9 };
             Place(this, tabs, 12, 67, 420, 43);
-            Place(tabs, microphoneTab, 4, 4, 204, 35);
-            Place(tabs, volumeTab, 211, 4, 204, 35);
+            Place(tabs, microphoneTab, 4, 4, 135, 35);
+            Place(tabs, monitorTab, 142, 4, 135, 35);
+            Place(tabs, volumeTab, 280, 4, 135, 35);
             microphoneTab.Click += delegate { ShowPage(false); };
             volumeTab.Click += delegate { ShowPage(true); };
+            monitorTab.Click += delegate { ShowMonitor(); };
+            NocturneHelp.Bind(monitorTab, () => new HelpTopic("Свой голос", "Постоянное прослушивание микрофона через гарнитуру (Sidetone).",
+                "Откройте вкладку, чтобы прочитать текущее состояние и настроить уровень."));
         }
 
         private void BuildMicrophone()
@@ -142,27 +161,164 @@ namespace BarracudaOverlay
             testButton.Click += delegate { ToggleTest(); };
         }
 
+        private void BuildMonitor()
+        {
+            Place(this, monitorCard, 12, 121, 420, 305);
+            Place(monitorCard, MakeLabel("Постоянное прослушивание", HeadingFont, NocturneTheme.Ink), 14, 9, 392, 24);
+            Place(monitorCard, MakeLabel("Sidetone работает и после проверки микрофона. На громкость для собеседника он не влияет.",
+                NoteFont, NocturneTheme.Muted, true), 14, 36, 392, 39);
+            Place(monitorCard, monitorSwitch, 14, 79, 392, 32);
+            Place(monitorCard, monitorVolume, 14, 118, 392, 47);
+            Place(monitorCard, new NocturneSettingsDivider(), 14, 177, 392, 1);
+            Place(monitorCard, monitorState, 14, 183, 392, 57);
+            Place(monitorCard, readMonitor, 14, 251, 132, 38);
+            Place(monitorCard, saveMonitor, 155, 251, 251, 38);
+            monitorSwitch.Click += delegate {
+                monitorSwitch.Checked = !monitorSwitch.Checked;
+                monitorMessage = null;
+                RefreshMonitor();
+            };
+            monitorVolume.UserChanged += delegate { monitorMessage = null; RefreshMonitor(); };
+            readMonitor.Click += delegate { RequestMonitor(false); };
+            saveMonitor.Click += delegate { RequestMonitor(true); };
+            NocturneHelp.Bind(monitorSwitch, () => new HelpTopic("Слышать свой голос",
+                "Если включено, гарнитура подмешивает звук микрофона в наушники.", "Для записи нажмите «Применить к гарнитуре»."));
+            NocturneHelp.Bind(monitorVolume, () => new HelpTopic("Уровень своего голоса",
+                "Гарнитура использует уровни от 0 до 15. Уровень проверки микрофона настраивается отдельно.",
+                "Начните с низкого уровня и постепенно увеличивайте его."));
+            NocturneHelp.Bind(readMonitor, () => new HelpTopic("Прочитать",
+                "Обновляет переключатель и уровень по данным гарнитуры.", "Несохранённые правки на этой вкладке будут заменены."));
+            NocturneHelp.Bind(saveMonitor, () => new HelpTopic("Применить к гарнитуре",
+                "Записывает только прослушивание и проверяет результат чтением.", "Закройте Synapse и дождитесь связи по 2,4 ГГц."));
+        }
+
+        private void ShowMonitor()
+        {
+            StopTest();
+            showMonitor = monitorCard.Visible = monitorTab.Selected = true;
+            showVolume = outputCard.Visible = inputCard.Visible = microphoneTab.Selected = volumeTab.Selected = false;
+            message.Text = "";
+            readAfterTest = reference == null;
+            RefreshMonitor();
+        }
+
+        private void RefreshMonitor()
+        {
+            if (microphone == null) return;
+            bool connected = link() == HeadsetLink.Connected && !synapse;
+            if (!connected || !microphone.IsCurrent(reference)) reference = null;
+            bool waiting = microphone.Testing;
+            bool ready = connected && !monitorBusy && !waiting;
+            if (readAfterTest && ready)
+            {
+                RequestMonitor(false);
+                return;
+            }
+            if (!connected)
+            {
+                readAfterTest = true;
+                monitorMessage = null;
+            }
+            readMonitor.Enabled = ready;
+            monitorSwitch.Enabled = monitorVolume.Enabled = ready && reference != null;
+            if (reference == null && !monitorBusy) monitorSwitch.Checked = false;
+            bool changed = MonitorChanged;
+            saveMonitor.Enabled = saveMonitor.Selected = ready && changed;
+            monitorState.ForeColor = !connected || monitorMessage != null ? Warning : NocturneTheme.Muted;
+            monitorState.Text = monitorBusy ? "Проверяем настройки гарнитуры…" :
+                synapse ? "Закройте Synapse для чтения и записи Sidetone." :
+                !connected ? "Подключите гарнитуру по 2,4 ГГц и дождитесь связи." :
+                waiting ? microphone.TestStatus ?? "Дождитесь окончания проверки микрофона." :
+                monitorMessage ?? (reference == null ? "Нажмите «Прочитать», чтобы получить текущее значение." :
+                "На гарнитуре " + (reference.Enabled ? "включено" : "выключено") + ", уровень " + reference.Level +
+                    " из 15." + (changed ? " Есть несохранённые изменения." : ""));
+        }
+
+        private async void RequestMonitor(bool apply)
+        {
+            if (monitorBusy || microphone == null || synapse || link() != HeadsetLink.Connected || microphone.Testing)
+                return;
+            bool enabled = monitorSwitch.Checked;
+            int level = monitorVolume.Value;
+            var before = reference;
+            monitorBusy = true;
+            savingMonitor = apply;
+            readAfterTest = false;
+            monitorMessage = null;
+            message.Text = "";
+            RefreshMonitor();
+            try
+            {
+                var token = lifetime.Token;
+                if (apply && before == null) return;
+                reference = apply ? await microphone.CommitPermanent(enabled, level, token, before) :
+                    await microphone.ReadPermanent(token);
+                if (IsDisposed || Disposing) return;
+                if (apply && reference == null)
+                {
+                    monitorMessage = "Запись не подтверждена. Проверьте связь и нажмите «Прочитать».";
+                    return;
+                }
+                if (!microphone.IsCurrent(reference))
+                {
+                    monitorMessage = "Не удалось прочитать Sidetone. Оставьте один приёмник и повторите чтение.";
+                    return;
+                }
+                monitorSwitch.Checked = reference.Enabled;
+                monitorVolume.SetReading(reference.Level);
+                if (apply && showMonitor) message.Text = "Настройки Sidetone подтверждены гарнитурой.";
+            }
+            finally
+            {
+                monitorBusy = false;
+                savingMonitor = false;
+                if (!IsDisposed && !Disposing && showMonitor) RefreshMonitor();
+            }
+        }
+
         private void BuildVolume()
         {
             Place(this, outputCard, 12, 121, 420, 305);
             Place(outputCard, headsetLevel, 12, 12, 396, 47);
-            Place(outputCard, outputNote, 12, 58, 396, 30);
-            Place(outputCard, new NocturneSettingsDivider { Tag = 66 }, 12, 66, 396, 1);
+            Place(outputCard, outputMute, 12, 63, 225, 33);
+            Place(outputCard, soundSettings, 252, 63, 156, 33);
+            Place(outputCard, outputNote, 12, 102, 396, 33);
+            Place(outputCard, new NocturneSettingsDivider { Tag = 106 }, 12, 106, 396, 1);
             var appsGlyph = new NocturneSettingsGlyph { Icon = NocturneIcon.Equalizer, ForeColor = NocturneTheme.Accent };
             Label appsHeader = MakeLabel("Приложения на Barracuda", HeadingFont, NocturneTheme.Ink);
-            appsGlyph.Tag = appsHeader.Tag = 73;
-            Place(outputCard, appsGlyph, 12, 73, 19, 25);
-            Place(outputCard, appsHeader, 38, 73, 370, 25);
-            sessionList.Tag = appsNote.Tag = 103;
-            Place(outputCard, sessionList, 12, 103, 395, 188);
-            Place(outputCard, appsNote, 12, 103, 395, 37);
+            appsGlyph.Tag = appsHeader.Tag = 113;
+            Place(outputCard, appsGlyph, 12, 113, 19, 25);
+            Place(outputCard, appsHeader, 38, 113, 370, 25);
+            sessionList.Tag = appsNote.Tag = 143;
+            Place(outputCard, sessionList, 12, 143, 395, 148);
+            Place(outputCard, appsNote, 12, 143, 395, 37);
             sessionList.BackColor = CardSurface;
             headsetLevel.UserChanged += delegate(int value) { ChangeEndpoint(false, value, null); };
+            outputMute.Click += delegate { ChangeEndpoint(false, null, !outputMute.Checked); };
+            soundSettings.Click += delegate {
+                try { if (audio != null) audio.OpenSettings(); }
+                catch (Win32Exception) { message.Text = "Откройте «Система → Звук» в параметрах Windows."; }
+                catch (InvalidOperationException) { message.Text = "Параметры звука Windows недоступны."; }
+            };
+            NocturneHelp.Bind(outputMute, () => new HelpTopic("Отключить звук", "Отключает только выход Barracuda в Windows.",
+                "Громкость и выбор устройства по умолчанию сохраняются."));
+            NocturneHelp.Bind(soundSettings, () => new HelpTopic("Звук Windows", "Открывает системные параметры звука.",
+                "Для доступа к свойствам выберите вход или выход Barracuda."));
         }
 
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
+            Rectangle work = Screen.FromControl(this).WorkingArea;
+            if (Height > work.Height || Width > work.Width)
+            {
+                Size content = ClientSize;
+                AutoScroll = true;
+                AutoScrollMinSize = content;
+                ClientSize = new Size(Math.Min(work.Width, content.Width + SystemInformation.VerticalScrollBarWidth),
+                    Math.Min(work.Height, content.Height));
+                Location = new Point(work.Left + (work.Width - Width) / 2, work.Top + (work.Height - Height) / 2);
+            }
             RefreshAudio();
             refreshTimer.Start();
         }
@@ -177,6 +333,7 @@ namespace BarracudaOverlay
         {
             if (disposing)
             {
+                if (!lifetime.IsCancellationRequested) { lifetime.Cancel(); lifetime.Dispose(); }
                 StopTest();
                 refreshTimer.Dispose();
                 meterTimer.Dispose();
@@ -220,6 +377,8 @@ namespace BarracudaOverlay
         {
             if (volume)
                 StopTest();
+            showMonitor = readAfterTest = false;
+            monitorCard.Visible = monitorTab.Selected = false;
             showVolume = volume;
             inputCard.Visible = !volume;
             outputCard.Visible = volume;
@@ -232,11 +391,11 @@ namespace BarracudaOverlay
 
         private void RefreshAudio()
         {
-            synapse = Battery.SynapseRunning();
+            if (audio == null) audio = new HeadsetAudioSource();
+            synapse = audio.SynapseRunning();
+            if (embedded != null && showMonitor) { RefreshMonitor(); return; }
             try
             {
-                if (audio == null)
-                    audio = new BarracudaAudio();
                 AudioSnapshot next = audio.Read(showVolume);
                 if (snapshot != null && snapshot.Input.Id != next.Input.Id)
                     micLevel.CancelDrag();
@@ -251,6 +410,8 @@ namespace BarracudaOverlay
             }
             mute.Enabled = snapshot.Input.Id != null;
             mute.Checked = mute.Enabled && snapshot.Input.Muted;
+            outputMute.Enabled = snapshot.Output.Id != null;
+            outputMute.Checked = outputMute.Enabled && snapshot.Output.Muted;
             SetEndpointSlider(micLevel, snapshot.Input);
             SetEndpointSlider(headsetLevel, snapshot.Output);
             RefreshHeadset();
@@ -266,13 +427,18 @@ namespace BarracudaOverlay
 
         private void UpdateSessions()
         {
-            outputNote.Text = snapshot.Output.Error ?? "";
-            outputNote.Visible = snapshot.Output.Id == null;
-            int offset = outputNote.Visible ? 36 : 0;
-            foreach (Control child in outputCard.Controls)
+            outputNote.Text = snapshot.Output.Error ?? (embedded == null ? "" : "Изменения сразу применяются к выходу Barracuda.");
+            outputNote.Visible = embedded != null || snapshot.Output.Id == null;
+            outputNote.ForeColor = snapshot.Output.Id == null ? Warning : NocturneTheme.Muted;
+            if (embedded == null)
             {
-                if (child.Tag is int)
-                    child.Top = (int)Math.Round(((int)child.Tag + offset) * outputCard.Width / 420f);
+                int offset = outputNote.Visible ? 36 : 0;
+                sessionList.Height = (int)Math.Round((148 - offset) * outputCard.Width / 420f);
+                foreach (Control child in outputCard.Controls)
+                {
+                    if (child.Tag is int)
+                        child.Top = (int)Math.Round(((int)child.Tag + offset) * outputCard.Width / 420f);
+                }
             }
 
             var current = new HashSet<string>();
@@ -287,6 +453,7 @@ namespace BarracudaOverlay
                     row = new NocturneAudioSlider(reading.Name, 100, NocturneTheme.Accent, true) {
                         Dock = DockStyle.Top, Height = 50, BackColor = CardSurface
                     };
+                    if (embedded != null) embedded.StyleSession(row);
                     row.UserChanged += delegate(int value) { ChangeSession(sessionId, value); };
                     sessionRows.Add(reading.Id, row);
                     sessionList.Controls.Add(row);
@@ -305,7 +472,8 @@ namespace BarracudaOverlay
             appsNote.Text = snapshot.Output.Id == null ? "Микшер недоступен." :
                 snapshot.SessionError ?? "Через Barracuda сейчас ничего не воспроизводится.";
             appsNote.Visible = sessionRows.Count == 0;
-            sessionList.Visible = !appsNote.Visible;
+            sessionList.Visible = sessionRows.Count!=0;
+            if(embedded!=null) embedded.FitMixer(sessionList,sessionRows.Count);
         }
 
         private void ChangeEndpoint(bool input, int? level, bool? muted)
@@ -349,6 +517,11 @@ namespace BarracudaOverlay
                 StopTest();
             else if (snapshot != null && snapshot.Input.Id != null && audio != null)
             {
+                if (!microphone.TryBeginTest())
+                {
+                    message.Text = "Дождитесь завершения настройки прослушивания.";
+                    return;
+                }
                 try
                 {
                     if (audio.StartTest(snapshot.Input.Id))
@@ -367,6 +540,7 @@ namespace BarracudaOverlay
                 {
                     message.Text = "Разрешите настольным приложениям доступ к микрофону в Windows.";
                 }
+                finally { if (captureId == null) microphone.EndTest(); }
             }
             UpdateTest();
         }
@@ -391,7 +565,7 @@ namespace BarracudaOverlay
             if (captureId == null)
                 return;
             meterTimer.Stop();
-            microphone.SetTestLevel(null);
+            microphone.EndTest();
             audio.StopTest();
             captureId = null;
             meter.Level = 0;
@@ -408,11 +582,12 @@ namespace BarracudaOverlay
             bool running = captureId != null;
             bool canMonitor = canTest && !synapse && currentLink == HeadsetLink.Connected;
             bool muted = microphone.Muted == true || snapshot.Input.Muted;
-            microphone.SetTestLevel(running && canMonitor && !muted ? voiceLevel.Value : (int?)null);
+            // Only the owner of the active capture may update the temporary sidetone.
+            if (running) microphone.SetTestLevel(canMonitor && !muted ? voiceLevel.Value : (int?)null);
             testButton.Text = running ? "Завершить проверку" : "Начать проверку";
             testButton.AccessibleName = testButton.Text;
             testButton.Selected = running;
-            testButton.Enabled = canTest;
+            testButton.Enabled = canTest && (running || (!monitorBusy && !microphone.Testing));
             voiceLevel.Enabled = canMonitor;
             string monitor = microphone.TestStatus;
             string warning = snapshot.Input.Error;
@@ -425,6 +600,7 @@ namespace BarracudaOverlay
             testNote.ForeColor = warning != null ? Warning : NocturneTheme.Muted;
             testNote.Text = warning ?? monitor ?? (running ? "Говорите обычным голосом." :
                 canMonitor ? "Во время проверки вы услышите себя в наушниках." : "Ожидаем связь с гарнитурой.");
+            if (showMonitor) RefreshMonitor();
         }
 
         private static Label MakeLabel(string text, Font font, Color ink, bool wrap = false)
@@ -438,7 +614,8 @@ namespace BarracudaOverlay
             var card = parent as NocturneSettingsCard;
             child.BackColor = card == null ? parent.BackColor : card.Dark ? DarkSurface : CardSurface;
             child.Bounds = new Rectangle(x, y, width, height);
-            if (child is Label && child.Height >= 22) NocturneHelp.Mark(child);
+            if (child is Label && child.Height >= 22 && ((Label)child).TextAlign != ContentAlignment.MiddleRight)
+                NocturneHelp.Mark(child);
             parent.Controls.Add(child);
         }
 
@@ -596,6 +773,7 @@ namespace BarracudaOverlay
     internal sealed class NocturneMuteSwitch : CheckBox
     {
         internal bool AccentWhenOn { get; set; }
+        internal float ViewScale = 1;
 
         internal NocturneMuteSwitch()
         {
@@ -610,17 +788,18 @@ namespace BarracudaOverlay
         {
             e.Graphics.Clear(BackColor);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            var track = new RectangleF(Width - 35, (Height - 19) / 2f, 34, 19);
+            float scale = ViewScale;
+            var track = new RectangleF(Width - 35*scale, (Height - 19*scale) / 2f, 34*scale, 19*scale);
             bool accent = Enabled && Checked && AccentWhenOn;
             Color fill = accent ? NocturneTheme.Accent : Checked ? Color.FromArgb(65, 74, 86) : Color.FromArgb(51, 58, 68);
             Color ink = Enabled ? NocturneTheme.Ink : NocturneTheme.Muted;
             using (var brush = new SolidBrush(fill))
-                NocturneTheme.FillRounded(e.Graphics, brush, track, 9);
+                NocturneTheme.FillRounded(e.Graphics, brush, track, 9*scale);
             using (var border = new Pen(Focused ? NocturneTheme.Accent : Color.FromArgb(91, 101, 114)))
-                NocturneTheme.DrawRounded(e.Graphics, border, track, 9);
+                NocturneTheme.DrawRounded(e.Graphics, border, track, 9*scale);
             using (var thumb = new SolidBrush(accent ? Color.FromArgb(27, 43, 14) : ink))
-                e.Graphics.FillEllipse(thumb, track.X + (Checked ? 19 : 4), track.Y + 4, 11, 11);
-            NocturneAudioText.Draw(e.Graphics, Text, Font, ink, new Rectangle(0, 0, Width - 45, Height));
+                e.Graphics.FillEllipse(thumb, track.X + (Checked ? 19 : 4)*scale, track.Y + 4*scale, 11*scale, 11*scale);
+            NocturneAudioText.Draw(e.Graphics, Text, Font, ink, new Rectangle(0, 0, Width - (int)(45*scale), Height));
         }
     }
 
@@ -635,6 +814,9 @@ namespace BarracudaOverlay
         private string audioIconPath;
         private bool dragging;
         internal int Value { get; private set; }
+        internal bool ShowSteps { get; set; }
+        internal float ViewScale = 1;
+        private int S(int value) { return (int)Math.Round(value * ViewScale); }
         internal event Action<int> UserChanged;
         internal event Action<int> ThumbMoved;
 
@@ -705,31 +887,31 @@ namespace BarracudaOverlay
             e.Graphics.Clear(BackColor);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             Color ink = Enabled ? NocturneTheme.Ink : NocturneTheme.Muted;
-            int trackWidth = Math.Max(1, Width - 53);
-            int trackY = Height - 13;
-            float thumbX = 7 + trackWidth * (Enabled ? Value / (float)maximum : 0f);
-            var track = new RectangleF(7, trackY - 2, trackWidth, 4);
+            int trackWidth = Math.Max(1, Width - S(53));
+            int trackY = Height - S(13);
+            float thumbX = S(7) + trackWidth * (Enabled ? Value / (float)maximum : 0f);
+            var track = new RectangleF(S(7), trackY - S(2), trackWidth, S(4));
             using (var brush = new SolidBrush(Color.FromArgb(59, 66, 77)))
                 NocturneTheme.FillRounded(e.Graphics, brush, track, 2);
             using (var brush = new SolidBrush(Enabled ? accent : NocturneTheme.Muted))
             {
-                if (Enabled && thumbX - 7 >= 2)
-                    NocturneTheme.FillRounded(e.Graphics, brush, new RectangleF(7, trackY - 2, thumbX - 7, 4), 2);
-                e.Graphics.FillEllipse(brush, thumbX - 6, trackY - 6, 12, 12);
+                if (Enabled && thumbX - track.Left >= 2)
+                    NocturneTheme.FillRounded(e.Graphics, brush, new RectangleF(track.Left, track.Top, thumbX - track.Left, track.Height), S(2));
+                e.Graphics.FillEllipse(brush, thumbX - S(6), trackY - S(6), S(12), S(12));
             }
             int textInset = 0;
             if (application)
             {
-                var iconBounds = new Rectangle(1, 3, 18, 18);
+                var iconBounds = new Rectangle(S(1), S(3), S(18), S(18));
                 if (applicationIcon == null)
                     NocturneIcons.Draw(e.Graphics, NocturneIcon.Overlay, iconBounds, NocturneTheme.Muted);
                 else
                     e.Graphics.DrawIcon(applicationIcon, iconBounds);
-                textInset = 26;
+                textInset = S(26);
             }
-            NocturneAudioText.Draw(e.Graphics, Text, Font, ink, new Rectangle(textInset, 0, Width - textInset, 24));
+            NocturneAudioText.Draw(e.Graphics, Text, Font, ink, new Rectangle(textInset, 0, Width - textInset, S(24)));
             NocturneAudioText.Draw(e.Graphics, Enabled ? FormatPercent() : "—",
-                Font, ink, new Rectangle(Width - 44, trackY - 11, 44, 22), StringAlignment.Far);
+                Font, ink, new Rectangle(Width - S(44), trackY - S(11), S(44), S(22)), StringAlignment.Far);
             if (Focused)
                 using (var pen = new Pen(accent))
                     NocturneTheme.DrawRounded(e.Graphics, pen, new RectangleF(.5f, .5f, Width - 1, Height - 1), 5);
@@ -741,7 +923,7 @@ namespace BarracudaOverlay
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
-            if (e.Button != MouseButtons.Left || e.Y < 20)
+            if (e.Button != MouseButtons.Left || e.Y < S(20))
                 return;
             Focus();
             dragging = true;
@@ -808,7 +990,7 @@ namespace BarracudaOverlay
 
         private void MoveThumb(int x)
         {
-            int value = (int)Math.Round((x - 7) * maximum / (double)Math.Max(1, Width - 53));
+            int value = (int)Math.Round((x - S(7)) * maximum / (double)Math.Max(1, Width - S(53)));
             value = Math.Min(maximum, Math.Max(0, value));
             if (Value == value)
                 return;
@@ -820,7 +1002,10 @@ namespace BarracudaOverlay
                 moved(Value);
         }
 
-        private string FormatPercent() { return (rawPercent ? Value : Math.Round(Value * 100.0 / maximum)) + "%"; }
+        private string FormatPercent()
+        {
+            return ShowSteps ? Value + "/" + maximum : (rawPercent ? Value : Math.Round(Value * 100.0 / maximum)) + "%";
+        }
 
         private void Publish()
         {

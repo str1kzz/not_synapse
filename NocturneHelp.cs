@@ -360,11 +360,20 @@ namespace BarracudaOverlay
             int edge = ui.S(7);
             work.Inflate(-edge,-edge);
             int width = Math.Min(work.Width,ui.S(318));
-            int inner = width-2*ui.S(17);
-            titleHeight = Measure(text.Title,ui.Face(14,true),inner-ui.S(25));
-            bodyHeight = Measure(text.Body,ui.Face(13),inner);
-            adviceHeight = Measure(text.Advice,ui.Face(13),inner);
-            int height = titleHeight+bodyHeight+adviceHeight+ui.S(59)+edge;
+            int space = Math.Max(anchor.Top-work.Top,work.Bottom-anchor.Bottom)-edge;
+            int height;
+            // A high-DPI tooltip can cover the very control that opened it.
+            // Trade additional width for fewer lines only when neither side fits.
+            for (;;)
+            {
+                int inner = width-2*ui.S(17);
+                titleHeight = Measure(text.Title,ui.Face(14,true),inner-ui.S(25));
+                bodyHeight = Measure(text.Body,ui.Face(13),inner);
+                adviceHeight = String.IsNullOrWhiteSpace(text.Advice) ? 0 : Measure(text.Advice,ui.Face(13),inner);
+                height = titleHeight+bodyHeight+adviceHeight+ui.S(adviceHeight==0 ? 37 : 57)+edge;
+                if (height<=space || width>=work.Width) break;
+                width = Math.Min(work.Width,width+ui.S(56));
+            }
             int center = anchor.Left+anchor.Width/2;
             int left = Math.Max(work.Left, Math.Min(center-ui.S(43),work.Right-width));
             arrow = Math.Max(ui.S(21),Math.Min(width-ui.S(21),center-left));
@@ -417,6 +426,7 @@ namespace BarracudaOverlay
             TextRenderer.DrawText(g,topic.Title,ui.Face(14,true),new Rectangle(x+skip,y,w-skip,titleHeight),MouseUi.Ink,Wrap);
             y += titleHeight + ui.S(6);
             TextRenderer.DrawText(g,topic.Body,ui.Face(13),new Rectangle(x,y,w,bodyHeight),MouseUi.C(0xd4deea),Wrap);
+            if (adviceHeight == 0) return;
             y += bodyHeight+ui.S(10);
             using (var p = new Pen(MouseUi.C(0x424c58))) g.DrawLine(p,x,y,Width-x,y);
             y += ui.S(10);

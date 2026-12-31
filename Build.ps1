@@ -32,15 +32,18 @@ $sources = @(
     'BasiliskWritePreview.cs', 'BasiliskWritePreviewDialog.cs', 'BasiliskWriter.cs',
 
     'BarracudaAudio.cs', 'CoreAudioInterop.cs', 'HeadsetAutoOff.cs', 'HeadsetAutoOffMenu.cs',
-    'HeadsetChargeHistory.cs', 'HeadsetDischarge.cs', 'HeadsetEqualizer.cs', 'HeadsetEqualizerDialog.cs',
+    'HeadsetChargeHistory.cs', 'BatteryForecast.cs', 'BatteryPage.cs', 'HeadsetEqualizer.cs', 'HeadsetEqualizerDialog.cs',
     'HeadsetLighting.cs', 'HeadsetMicrophone.cs', 'HeadsetNavigation.cs', 'HeadsetPresets.cs',
-    'LightingControl.cs', 'LightingSettings.cs',
+    'LightingControl.cs', 'LightingSettings.cs', 'HeadsetSnapshot.cs', 'HeadsetPage.cs',
+    'HeadsetSoundPage.cs', 'HeadsetTuningPage.cs', 'HeadsetManagementPage.cs',
+    'HeadsetProfileStore.cs', 'HeadsetProfileDialog.cs', 'HeadsetStudio.cs', 'HeadsetTransfer.cs',
+    'HeadsetProfileSynapse.cs', 'HeadsetSdk.cs', 'HeadsetReviewDialog.cs',
 
     'HelpTopics.cs', 'MouseDraftComparison.cs', 'MouseDraftDialog.cs', 'MouseDraftHistory.cs',
     'MouseAssignmentsPage.cs', 'MouseLightingPage.cs', 'MouseToolsPage.cs', 'MouseSavePlan.cs', 'MouseSaveFlow.cs',
     'NocturneAudioDialog.cs', 'NocturneColorDialog.cs', 'NocturneHelp.cs', 'NocturneLightingPage.cs',
     'NocturneMenu.cs', 'NocturneMousePage.cs', 'NocturneSettingsDialog.cs', 'NocturneUpdateNotification.cs',
-    'NocturneUpdatePage.cs', 'SettingsSidebar.cs',
+    'NocturneUpdatePage.cs', 'SettingsSidebar.cs', 'SettingsGuidePage.cs',
 
     'AppChangelog.cs', 'AppUpdates.cs', 'Battery.cs', 'DeviceLinkVisuals.cs', 'Overlay.cs',
     'OverlaySettings.cs', 'SynapseCloser.cs', 'UpdateInstaller.cs', 'WindowsStartupRegistration.cs'

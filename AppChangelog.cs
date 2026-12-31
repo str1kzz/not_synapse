@@ -30,10 +30,20 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.30.0";
+        internal const string CurrentVersion = "0.31.0";
         internal const string CurrentDate = "31.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Новые настройки Basilisk V3 Pro",
+            new AppRelease(CurrentVersion, CurrentDate, "Настройки Barracuda и прогноз батареи",
+                "Для Barracuda X Chroma добавлены разделы звука, эквалайзера, подсветки и профилей. Для гарнитуры и Basilisk доступны прогноз разряда и время до полной зарядки.",
+                new[] {
+                    "Откройте настройки гарнитуры, чтобы управлять микшером, микрофоном, эквалайзером и поддерживаемыми параметрами подсветки.",
+                    "Сохраняйте профили гарнитуры, сравнивайте снимки и выбирайте параметры для переноса.",
+                    "В разделе «Батареи» показаны графики и независимые прогнозы работы и зарядки. Для первого прогноза нужны пять полных процентных пунктов.",
+                    "Нажмите Ctrl+K для поиска по настройкам или F1, чтобы открыть встроенную справку."
+                }, new[] {
+                    "Улучшены прокрутка, перенос подписей и поиск в настройках мыши и гарнитуры."
+                }),
+            new AppRelease("0.30.0", "31.12.2026", "Новые настройки Basilisk V3 Pro",
                 "Настройки Basilisk V3 Pro 30K собраны в девяти разделах. Перед сохранением видно, что изменится на компьютере и в памяти мыши.",
                 new[] {
                     "Проверяйте изменения перед записью, отменяйте отдельные правки и сохраняйте профили на ПК без приёмника.",
@@ -532,11 +542,12 @@ namespace BarracudaOverlay
         };
         private AppRelease selectedRelease;
         private NocturneChangelogFilter filter;
+        private NocturneChangelogFilter? timelineFilter;
 
         public NocturneChangelogDialog()
         {
             Text = "История изменений · " + AppChangelog.CurrentVersion;
-            AccessibleName = "История изменений Peripheral Battery Overlay";
+            AccessibleName = "История изменений not_synapse";
             NocturneHelp.Install(this);
             AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterParent;
@@ -581,7 +592,6 @@ namespace BarracudaOverlay
             Controls.Add(timeline);
             selectedRelease = AppChangelog.Releases[0];
             RenderDetail();
-            RenderTimeline();
         }
 
         private void BuildReleaseNavigation()
@@ -614,12 +624,13 @@ namespace BarracudaOverlay
 
         private void SetFilter(NocturneChangelogFilter value)
         {
+            if (value == filter) return;
             filter = value;
             allButton.Selected = value == NocturneChangelogFilter.All;
             featuresButton.Selected = value == NocturneChangelogFilter.Features;
             fixesButton.Selected = value == NocturneChangelogFilter.Fixes;
             RenderDetail();
-            RenderTimeline();
+            if (timelineButton.Selected) RenderTimeline();
         }
 
         private void ShowTimeline(bool show)
@@ -632,7 +643,7 @@ namespace BarracudaOverlay
             Invalidate();
             if (show)
             {
-                RenderTimeline();
+                if (timelineFilter != filter) RenderTimeline();
                 timeline.BringToFront();
             }
             else
@@ -646,19 +657,20 @@ namespace BarracudaOverlay
         {
             ClearPanel(releaseDetail);
             AppRelease release = selectedRelease;
-            releaseDetail.Controls.Add(MakeLabel("Версия " + release.Version, 23, 20, 350, 36, VersionFont, NocturneTheme.Ink));
+            releaseDetail.Controls.Add(MakeLabel("Версия " + release.Version, 23, 16, 350, 41, VersionFont, NocturneTheme.Ink));
             releaseDetail.Controls.Add(MakeLabel(release.Date, 382, 24, 117, 22, SmallFont,
                 Color.FromArgb(112, 125, 136), ContentAlignment.MiddleRight));
-            releaseDetail.Controls.Add(MakeLabel(release.Title, 23, 57, 476, 24, BodyFont, Color.FromArgb(180, 190, 199)));
+            int titleHeight = Math.Max(24, MeasureTextHeight(release.Title, BodyFont, 476));
+            releaseDetail.Controls.Add(MakeLabel(release.Title, 23, 57, 476, titleHeight, BodyFont, Color.FromArgb(180, 190, 199)));
 
             int summaryHeight = MeasureTextHeight(release.Summary, BodyFont, 452) + 22;
             var summary = new NocturneSettingsCard {
-                Bounds = new Rectangle(23, 88, 476, summaryHeight), Radius = 10, TabStop = false
+                Bounds = new Rectangle(23, 64 + titleHeight, 476, summaryHeight), Radius = 10, TabStop = false
             };
             summary.Controls.Add(MakeLabel(release.Summary, 11, 7, 452, summaryHeight - 14, BodyFont,
                 Color.FromArgb(157, 170, 159), ContentAlignment.TopLeft));
             releaseDetail.Controls.Add(summary);
-            int summaryBottom = 88 + summaryHeight;
+            int summaryBottom = summary.Bottom;
             int changesTop = summaryBottom + 20;
             int bottom = AddChanges(releaseDetail, release, 23, changesTop, 476);
             if (bottom < 0)
@@ -670,6 +682,17 @@ namespace BarracudaOverlay
 
         private void RenderTimeline()
         {
+            timeline.SuspendLayout();
+            try
+            {
+                BuildTimeline();
+                timelineFilter = filter;
+            }
+            finally { timeline.ResumeLayout(true); }
+        }
+
+        private void BuildTimeline()
+        {
             ClearPanel(timeline);
             int y = 18;
             foreach (AppRelease release in AppChangelog.Releases)
@@ -680,13 +703,14 @@ namespace BarracudaOverlay
                 int start = y;
                 bool current = release == AppChangelog.Releases[0];
                 timeline.Controls.Add(MakeLabel("v" + release.Version, 40, y, 84, 25, HeadingFont, NocturneTheme.Ink));
-                timeline.Controls.Add(MakeLabel(release.Title, 126, y + 1, 397, 23, BodyFont,
+                int titleHeight = Math.Max(23, MeasureTextHeight(release.Title, BodyFont, 397));
+                timeline.Controls.Add(MakeLabel(release.Title, 126, y + 1, 397, titleHeight, BodyFont,
                     Color.FromArgb(170, 181, 190)));
                 timeline.Controls.Add(MakeLabel(release.Date, 526, y + 2, 126, 21, SmallFont,
                     Color.FromArgb(110, 122, 133), ContentAlignment.MiddleRight));
-                int bottom = AddChanges(timeline, release, 40, y + 34, 600);
+                int bottom = AddChanges(timeline, release, 40, y + titleHeight + 11, 600);
                 if (bottom < 0)
-                    bottom = y + 24;
+                    bottom = y + titleHeight + 1;
                 y = bottom + 22;
                 timeline.Controls.Add(new NocturneTimelineMarker(current) { Bounds = new Rectangle(15, start + 4, 12, 12) });
                 if (y - start > 35)
@@ -746,6 +770,7 @@ namespace BarracudaOverlay
 
         private static void ClearPanel(Panel panel)
         {
+            panel.AutoScrollPosition = Point.Empty;
             panel.AutoScrollMinSize = Size.Empty;
             while (panel.Controls.Count > 0)
                 panel.Controls[0].Dispose();
@@ -763,8 +788,7 @@ namespace BarracudaOverlay
 
         private static int MeasureTextHeight(string text, Font font, int width)
         {
-            return TextRenderer.MeasureText(text, font, new Size(width, 0),
-                TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak).Height;
+            return NocturneSettingsText.MeasureText(text, font, width, true).Height;
         }
 
         protected override void OnSizeChanged(EventArgs e)
@@ -793,7 +817,7 @@ namespace BarracudaOverlay
             NocturneIcons.Draw(e.Graphics, NocturneIcon.Replay, Box(29, 30, 20, 20, scale), NocturneTheme.Accent);
             NocturneSettingsText.DrawText(e.Graphics, "История изменений", TitleFont, Rect(70, 15, 210, 28, scale),
                 NocturneTheme.Ink, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
-            NocturneSettingsText.DrawText(e.Graphics, "Peripheral Battery Overlay · с первой версии 0.0.1", SmallFont,
+            NocturneSettingsText.DrawText(e.Graphics, "not_synapse · с первой версии 0.0.1", SmallFont,
                 Rect(70, 42, 420, 21, scale), NocturneTheme.Muted,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
             string currentLabel = "v" + AppChangelog.CurrentVersion + " · текущая";
@@ -980,7 +1004,7 @@ namespace BarracudaOverlay
                 Selected ? Color.FromArgb(225, 244, 209) : NocturneTheme.Muted,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
             NocturneSettingsText.DrawText(e.Graphics, Release.Date, DateFont, new Rectangle(9, 22, Width - 18, 17),
-                Selected ? Color.FromArgb(140, 164, 123) : Color.FromArgb(101, 113, 124),
+                Selected ? Color.FromArgb(165, 192, 146) : Color.FromArgb(141, 156, 169),
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
             if (Release == AppChangelog.Releases[0])
                 using (var brush = new SolidBrush(NocturneTheme.Accent))
@@ -1007,8 +1031,7 @@ namespace BarracudaOverlay
 
         internal static int PreferredHeight(int width, string text)
         {
-            int textHeight = TextRenderer.MeasureText(text, ItemFont, new Size(width - 58, 0),
-                TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak).Height;
+            int textHeight = NocturneSettingsText.MeasureText(text, ItemFont, width - 55, true).Height;
             return Math.Max(42, textHeight + 20);
         }
 

@@ -331,6 +331,7 @@ namespace BarracudaOverlay
                                     if (token.IsCancellationRequested) return;
                                     if (selection.Active!=options || test!=ledTest || (test!=null && led!=test.Index)) continue;
                                     output.Put(colors);
+                                    if(!testing) HeadsetSdk.MouseFrame(colors);
                                     last=colors;
                                 }
                                 if (test!=null) test.Shown=testing ? led : -1;
@@ -367,6 +368,7 @@ namespace BarracudaOverlay
                         reported=true;
                         if (token.WaitHandle.WaitOne(6000)) return;
                     }
+                    finally {HeadsetSdk.MouseFrame(null);}
                 }
             });
         }

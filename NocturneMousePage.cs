@@ -234,7 +234,7 @@ namespace BarracudaOverlay
                         new Rectangle(ui.S(2),0,ui.S(99),ui.S(19)),MouseUi.Muted);
                 DrawStatus(e.Graphics,width>=475 ? 108 : 2,0);
                 if (width>=620)
-                    MouseUi.TextAt(e.Graphics,"Профиль на ПК",ui.Face(12),
+                    MouseUi.TextAt(e.Graphics,"Профиль на ПК",ui.Face(13),
                         new Rectangle(ui.S(selectX),0,ui.S(selectWidth),ui.S(19)),MouseUi.Muted,TextFormatFlags.Right);
             };
             bottom=compact ? 61 : 69;
@@ -312,9 +312,9 @@ namespace BarracudaOverlay
             Divider(parent,inset,y,Inner);
             return y+rule;
         }
-        private void Heading(Control parent,string text,int y)
+        private void Heading(Control parent,string text,int y,int reserve=85)
         {
-            var title = ui.Label(parent,text,inset,y,Math.Min(Inner-85,210),20,14,true);
+            var title = ui.Label(parent,text,inset,y,Math.Min(Inner-reserve,210),20,14,true);
             if (text == "Smart-Reel") NocturneHelp.Bind(title,() => HelpTopics.Smart(Profile.FreeSpin));
             NocturneHelp.Mark(title);
         }
@@ -344,16 +344,16 @@ namespace BarracudaOverlay
         private void Range(Control parent,string name,int min,int max,int step,int value,int y,Action<int> change,string unit = null)
         {
             bool dpi = unit == null;
-            int label = name == "DPI" ? 20 : 8;
-            int track = inset + (dpi ? label + 13 : -2);
+            int label = name == "DPI" ? 30 : 18;
+            int track = inset + (dpi ? label + 6 : -2);
             int right = RightEdge - (dpi ? 117 : 55);
             var number = new MouseNumber { Minimum=min,Maximum=max,Increment=step,Value=value,
-                AccessibleName=name,Font=ui.Face(),Visible=dpi };
+                AccessibleName=name,Font=ui.Face(),Visible=dpi,HideSpinner=true };
             editors.Add(number);
             ui.Put(parent,new BasiliskTrack(ui,number),track,y,right-13-track,dpi ? 35 : 22);
             if (dpi)
             {
-                ui.Label(parent,name,inset,y,label+4,35,13,false,MouseUi.Muted);
+                ui.Label(parent,name,inset,y,label,35,13,false,MouseUi.Muted);
                 var frame = ui.Put(parent,new MousePanel(ui.S(8),number.BackColor,MouseUi.C(0x333943)),right,y+1,117,33);
                 ui.Button(frame,"−",2,3,27,27,number.DownButton,MouseStyle.Nudge,false,17).AccessibleName = "Уменьшить "+name;
                 ui.Button(frame,"+",88,3,27,27,number.UpButton,MouseStyle.Nudge,false,17).AccessibleName = "Увеличить "+name;
@@ -435,7 +435,7 @@ namespace BarracudaOverlay
         {
             var p = Profile;
             Panel card = Card();
-            Heading(card,"Ступени DPI",pad);
+            Heading(card,"Ступени DPI",pad,158);
             Toggle(card,"Раздельно X и Y","Раздельно X и Y",pad,p.Split,split =>
             {
                 p.SetSplit(split);
@@ -517,17 +517,20 @@ namespace BarracudaOverlay
                     "Свойства мыши Windows ↗",MouseProperties);
                 return;
             }
-            bool wrap=width<438;
-            var measure=ui.Button(content,"Диагностика →",1,bottom+4,112,24,()=>NavigateSection(8));
+            bottom+=CardGap;
+            bool wrap=width<464;
+            int half=(width-(wrap ? 8 : 234))/2;
+            var measure=ui.Button(content,"Диагностика →",0,bottom,half,35,()=>NavigateSection(8),MouseStyle.Secondary);
             NocturneHelp.Bind(measure,()=>new HelpTopic("Измерить DPI",
                 "Необязательная проверка по листу А4, карте или линейке. Настройки не изменятся.",
                 "Если мышь не отвечает, укажите ориентиры вручную. Ноль отключает сравнение.",NocturneIcon.Mouse));
-            var windows=ui.Button(content,"Свойства мыши Windows ↗",width-194,bottom+4,192,24,MouseProperties);
+            int systemX=wrap ? 0 : half*2+16;
+            var windows=ui.Button(content,"Свойства мыши Windows ↗",systemX,bottom+(wrap ? 43 : 0),
+                width-systemX,35,MouseProperties,MouseStyle.Secondary);
             NocturneHelp.Bind(windows,()=>new HelpTopic("Свойства мыши Windows",
                 "Открывает системные параметры указателя, кнопок и прокрутки.",
                 "Эти параметры Windows действуют для всех профилей.",NocturneIcon.Mouse));
-            if (wrap) bottom+=28;
-            var calibration=ui.Button(content,"Калибровка…",wrap ? 1 : (width-193)/2,bottom+4,112,24,Calibrate);
+            var calibration=ui.Button(content,"Калибровка…",half+8,bottom,half,35,Calibrate,MouseStyle.Secondary);
             calibration.Enabled=Connected && !Paused && Link=="2,4 ГГц" && WriteTask==null;
             NocturneHelp.Bind(calibration,()=>calibration.Enabled
                 ? new HelpTopic("Калибровка","Настраивает высоту отрыва и приземления Basilisk.",
@@ -535,7 +538,7 @@ namespace BarracudaOverlay
                 : HelpTopics.Locked("Калибровка",WriteTask!=null ? "Идёт запись в мышь." :
                     Paused ? "Управление приостановлено, пока открыт Synapse." : "Нужен приёмник 2,4 ГГц.",
                     "Закройте Synapse, отключите кабель и дождитесь появления заряда мыши."));
-            bottom+=28;
+            bottom+=wrap ? 78 : 35;
         }
         private void Calibrate()
         {
@@ -574,7 +577,7 @@ namespace BarracudaOverlay
         {
             if (!dual) bottom+=CardGap;
             var card=Card();
-            Heading(card,dual ? "Назначения колеса" : "Кнопки колеса",pad);
+            Heading(card,dual ? "Назначения колеса" : "Кнопки колеса",pad,dual ? 85 : 153);
             if (dual)
             {
                 int y=pad+28;

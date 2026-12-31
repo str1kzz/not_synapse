@@ -57,9 +57,9 @@ namespace BarracudaOverlay
             pair=ui.Button(this,"X → Y",20,119,99,36,()=>Axis(false,true),MouseStyle.Segment,true);
             x=ui.Button(this,"X  ·  Вбок",127,119,105,36,()=>Axis(false,false),MouseStyle.Segment);
             y=ui.Button(this,"Y  ·  Вперёд",240,119,118,36,()=>Axis(true,false),MouseStyle.Segment);
-            distance=ui.Put(this,new NumericUpDown {
+            distance=ui.Put(this,new MouseStepper {
                 Minimum=10,Maximum=1000,DecimalPlaces=1,Value=100,Increment=1,
-                Font=ui.Face(17),AccessibleName="Расстояние в миллиметрах",
+                Font=ui.Face(17),TextAlign=HorizontalAlignment.Center,AccessibleName="Расстояние в миллиметрах",
                 BackColor=MouseUi.Inset,ForeColor=MouseUi.Ink },375,121,153,34);
             presets=new[]{
                 Preset(0,"100 мм",20,84,"Отмерьте 10 см по линейке."),
@@ -104,9 +104,9 @@ namespace BarracudaOverlay
 
         private NumericUpDown Reference(Control card,string axis,int left,int value)
         {
-            var reference=ui.Put(card,new NumericUpDown {
+            var reference=ui.Put(card,new MouseStepper {
                 Minimum=0,Maximum=30000,Increment=100,Value=BasiliskProfile.ValidDpi(value) ? value : 0,
-                Font=ui.Face(16),AccessibleName="Ориентир DPI "+axis,
+                Font=ui.Face(16),TextAlign=HorizontalAlignment.Center,AccessibleName="Ориентир DPI "+axis,
                 BackColor=MouseUi.Inset,ForeColor=MouseUi.Ink },left,11,159,30);
             Hint("Ориентир DPI","Укажите ожидаемое значение по оси "+axis+". Ноль отключает сравнение по этой оси.",reference);
             reference.ValueChanged+=delegate { if (!measurement.Running) ResetResult(); };

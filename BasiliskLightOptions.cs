@@ -37,7 +37,7 @@ namespace BarracudaOverlay
                 "Для всех профилей Basilisk, пока запущен not_synapse. Нужен комплектный приёмник и закрытый Synapse.",20,53,436);
             screen=Option("Когда Windows выключает экран",103,data.LightsOnDisplayOff);
             idle=Option("После простоя компьютера",145,data.LightsIdleMinutes!=0);
-            minutes=ui.Put(this,new NumericUpDown {
+            minutes=ui.Put(this,new MouseStepper {
                 Minimum=1,Maximum=15,Value=Math.Max(data.LightsIdleMinutes,1),
                 AccessibleName="Минуты простоя",Enabled=idle.Checked,
                 Font=ui.Face(15),ForeColor=MouseUi.Ink,BackColor=MouseUi.Inset

@@ -75,7 +75,7 @@ internal static class CheckHelp
             form.Size = new Size(850,850);
             var session = new NocturneHelp(form);
             var show = typeof(SettingsDialog).GetMethod("ShowPage",Flags);
-            foreach (var name in new[]{"overlayPage","trayPage","animationsPage","hotkeysPage","lightingPage","updatesPage","mousePage"})
+            foreach (var name in new[]{"overlayPage","trayPage","animationsPage","hotkeysPage","batteriesPage","lightingPage","updatesPage","mousePage"})
             {
                 show.Invoke(form,new[]{Field(form,name)});
                 Application.DoEvents();

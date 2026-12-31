@@ -28,7 +28,14 @@ namespace BarracudaOverlay
 
         // A null reading means no usable Basilisk interface was found.
         internal static void Watch(IProgress<BatteryStatus> progress, CancellationToken token,
-            Func<bool> showDpi, IProgress<string> dpiProgress)
+            Func<bool> showDpi, IProgress<string> dpiProgress, BatteryForecast forecast=null)
+        {
+            try { WatchBattery(progress,token,showDpi,dpiProgress,forecast); }
+            finally { if(forecast!=null) forecast.Pause(); }
+        }
+
+        private static void WatchBattery(IProgress<BatteryStatus> progress, CancellationToken token,
+            Func<bool> showDpi, IProgress<string> dpiProgress, BatteryForecast forecast)
         {
             bool hadDpi = false;
             while (!token.IsCancellationRequested)
@@ -48,6 +55,8 @@ namespace BarracudaOverlay
                 if (token.IsCancellationRequested)
                     return;
                 diagnostics = trace.Length == 0 ? "Basilisk V3 Pro: USB и приёмник не обнаружены" : trace.ToString();
+                // Forecasting and persistence stay outside the shared HID channel.
+                reading = Battery.Observe(forecast,reading,path);
                 latest = reading;
                 progress.Report(reading);
                 if (reading == null || !reading.Percent.HasValue)
@@ -181,7 +190,7 @@ namespace BarracudaOverlay
                 return new BatteryStatus(null, false, link + " · Нет ответа о заряде", HeadsetLink.Disconnected);
             string state = charging == 1 ? "Заряжается" : charging == 0 ? "Зарядка не идёт" : "Зарядка неизвестна";
             return new BatteryStatus((level.Value * 100 + 127) / 255, charging == 1, link + " · " + state,
-                HeadsetLink.Connected);
+                HeadsetLink.Connected) { ChargingKnown=charging==0 || charging==1, ExternalPower=link=="USB" };
         }
 
         private static byte? Query(byte command, Func<bool> stop, CancellationToken token,

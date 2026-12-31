@@ -24,25 +24,25 @@ namespace BarracudaOverlay
             var local=p.Local(key);
             bool modifier=key!=0 && key==p.ShiftKey;
             bool stackReset=width<495;
-            int resetWidth=137;
+            int resetWidth=stackReset ? width : 137;
             int modeWidth=stackReset ? width : Math.Min(440,width-resetWidth-8);
             var modes=ui.Put(content,new MousePanel(ui.S(10),MouseUi.Inset,MouseUi.Line),0,bottom,modeWidth,38);
             int segment=(modeWidth-6)/3;
             var primary=ui.Button(modes,"Основной",3,3,segment,32,delegate { pcLayer=false; Rebuild(); },
-                MouseStyle.Segment,!pcLayer,small ? 12 : 13);
+                MouseStyle.Segment,!pcLayer);
             NocturneHelp.Bind(primary,"Назначения кнопок");
             var hardware=ui.Button(modes,"Hypershift…",segment+3,3,segment,32,delegate {
                 if (!Receiver) return;
                 BasiliskHypershiftDialog.Open(this,ui.Scale,key,task=>WriteTask=task);
                 Rebuild();
-            },MouseStyle.Segment,false,small ? 12 : 13);
+            },MouseStyle.Segment,false);
             hardware.Enabled=Receiver;
             NocturneHelp.Bind(hardware,()=>hardware.Enabled
                 ? new HelpTopic("Hypershift в мыши","Сравните оба слоя и выберите действие при удержании модификатора.",
                     "Для модификатора подойдут кнопки №3, 6, 7, 8 и 9 с заводскими действиями в обоих слоях.",NocturneIcon.Mouse)
                 : WriteHelp("Hypershift в мыши",false));
             var pc=ui.Button(modes,"Слой ПК",2*segment+3,3,segment,32,
-                delegate { pcLayer=true; Rebuild(); },MouseStyle.Segment,pcLayer,small ? 12 : 13);
+                delegate { pcLayer=true; Rebuild(); },MouseStyle.Segment,pcLayer);
             NocturneHelp.Bind(pc,()=>new HelpTopic("Второй слой на ПК",
                 "Назначьте действие на ПК в основном слое и выберите другую кнопку для удержания.",
                 "Слой работает при запущенном приложении и закрытом Synapse."));
@@ -121,7 +121,7 @@ namespace BarracudaOverlay
                     delegate {
                         Pick(index);
                         if (index>0 && (!pcLayer || p.Local(index)!=null && index!=p.ShiftKey)) EditButton();
-                    },MouseStyle.Mapping,key==i,rightWidth<400 ? 12 : 13);
+                    },MouseStyle.Mapping,key==i);
                 row.Value=i+1;
                 row.MappingAction=Assignment(index);
                 row.AccessibleName="№"+(i+1)+" "+row.Text+" · "+row.MappingAction;

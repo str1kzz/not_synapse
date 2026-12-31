@@ -12,7 +12,12 @@ namespace BarracudaOverlay
     {
         private readonly Func<int,int> s;
         private readonly NocturneResponsiveScrollPanel tree = new NocturneResponsiveScrollPanel { AutoScroll=true };
-        private readonly Panel searchBar = new Panel();
+        private sealed class SearchPanel : Panel
+        {
+            internal SearchPanel() { DoubleBuffered=true; ResizeRedraw=true; }
+        }
+        private readonly SearchPanel searchBar = new SearchPanel();
+        private bool searchFocused;
         internal readonly TextBox Search = new TextBox { BorderStyle=BorderStyle.None, AccessibleName="Поиск настроек",
             BackColor=Color.FromArgb(28,33,39), ForeColor=NocturneTheme.Ink, MaxLength=100 };
         private readonly Label hint = new NocturneSettingsLabel { Text="Поиск настроек", ForeColor=NocturneTheme.Muted,
@@ -26,11 +31,12 @@ namespace BarracudaOverlay
         private readonly NocturneSettingsNavButton[] general;
         private readonly List<NocturneSettingsNavButton> mouseItems=new List<NocturneSettingsNavButton>();
         private readonly List<NocturneSettingsNavButton> audioItems=new List<NocturneSettingsNavButton>();
+        private readonly NocturneSettingsNavButton[] audioRoutes=new NocturneSettingsNavButton[11];
         private readonly Label version;
         private readonly Control history;
         private readonly Timer timer=new Timer { Interval=1500 };
         internal Action<int> MouseSelected;
-        internal Action<int,Control> HeadsetSelected;
+        internal Action<int> HeadsetSelected;
         internal Func<BatteryStatus> HeadsetStatus;
         internal Action HelpSelected;
         private int expanded,selectedMouse;
@@ -47,16 +53,20 @@ namespace BarracudaOverlay
             searchBar.BackColor=BackColor;
             Controls.Add(searchBar);
             searchBar.Controls.Add(Search);
-            searchBar.Controls.Add(hint);
+            Search.Controls.Add(hint);
             hint.Click+=delegate { FocusSearch(); };
-            searchBar.Click+=delegate { if(Search.TextLength>0)Search.Clear();FocusSearch(); };
+            searchBar.MouseClick+=delegate(object sender,MouseEventArgs e) {
+                if(e.Button!=MouseButtons.Left)return;
+                if(Search.TextLength>0 && e.X>=searchBar.Width-s(36))Search.Clear();
+                FocusSearch();
+            };
             searchBar.Paint+=PaintSearch;
             Search.TextChanged+=delegate { LayoutItems(true); };
-            Search.GotFocus+=delegate { RefreshHint(); };
-            Search.LostFocus+=delegate { RefreshHint(); };
+            Search.GotFocus+=delegate { searchFocused=true; RefreshHint(); };
+            Search.LostFocus+=delegate { searchFocused=false; RefreshHint(); };
             Controls.Add(tree);
             Add(app);
-            NocturneHelp.Bind(app,()=>new HelpTopic("Приложение","Оверлей, трей, анимации и сочетания клавиш.","Нажмите, чтобы свернуть или раскрыть список."));
+            NocturneHelp.Bind(app,()=>new HelpTopic("Приложение","Оверлей, трей, анимации, сочетания клавиш и батареи.","Нажмите, чтобы свернуть или раскрыть список."));
             app.Click+=delegate {
                 showApp=Filter.Length>0 || !app.Expanded;
                 customFold=true;
@@ -93,29 +103,36 @@ namespace BarracudaOverlay
                 };
             }
             Add(headset);
-            NocturneHelp.Bind(headset,()=>new HelpTopic("Гарнитура","Настройки Barracuda X Chroma.","Нажмите, чтобы свернуть или раскрыть список."));
+            NocturneHelp.Bind(headset,()=>new HelpTopic("Гарнитура","Звук, микрофон, подсветка и питание Barracuda.","Откройте обзор или сверните группу."));
             headset.Click+=delegate {
                 expanded=expanded==2 && Filter.Length==0 ? 0 : 2;
                 Search.Clear(); LayoutItems(false);
                 Reveal(headset);
-                if(expanded==2 && audioItems.Count>0)Reveal(audioItems.Last());
+                if(expanded==2 && HeadsetSelected!=null) HeadsetSelected(6);
             };
-            string[] audio={"Громкость","Микрофон","Эквалайзер","Подсветка","Автовыключение","История заряда"};
-            var aicons=new[]{NocturneIcon.Volume,NocturneIcon.Music,NocturneIcon.Equalizer,NocturneIcon.Star,NocturneIcon.Timer,NocturneIcon.Clock};
-            for(int i=0;i<audio.Length;i++)
+            string[] audio={"Звук и микшер","Микрофон","Эквалайзер","Подсветка","Таймер сна","История заряда","Обзор","Снимки","Профили","Сервис","Свой голос"};
+            string[] keywords={"громкость приложения выход windows","вход mute проверка запись","eq пресеты game music movie полосы",
+                "свет кольца яркость эффекты зоны studio","питание сон таймер простой автовыключение автоотключение","батарея история зарядка","состояние связь приёмник usb","сравнение копия файл диагностика synapse",
+                "перенос импорт экспорт synapse4 приложения игры exe", "отменить вернуть поддержка прошивка chroma sdk синхронизация 7.1",
+                "sidetone мониторинг самопрослушивание слышать себя микрофон"};
+            var aicons=new[]{NocturneIcon.Volume,NocturneIcon.Microphone,NocturneIcon.Equalizer,NocturneIcon.Star,NocturneIcon.Timer,NocturneIcon.Clock,NocturneIcon.Headset,NocturneIcon.Copy,NocturneIcon.Tray,NocturneIcon.Settings,NocturneIcon.Headset};
+            foreach(int route in new[]{6,0,2,1,10,3,4,5,8,7,9})
             {
-                int index=i;
-                var item=i==3 ? lighting : new NocturneSettingsNavButton {Text=audio[i],Icon=aicons[i]};
+                int index=route;
+                var item=index==3 ? lighting : new NocturneSettingsNavButton {Text=audio[index],Icon=aicons[index]};
                 if(item==null) continue;
+                audioRoutes[index]=item;
+                item.Tag=keywords[index];
                 AddChild(item,headset,audioItems);
                 if(index!=3) item.Click+=delegate {
                     expanded=2; Search.Clear(); LayoutItems(false); Reveal(item);
-                    if(HeadsetSelected!=null) HeadsetSelected(index,item);
+                    if(HeadsetSelected!=null) HeadsetSelected(index);
                 };
             }
             tree.Controls.Add(empty);
             if(updates!=null) Controls.Add(updates);
             Controls.Add(help);
+            help.Tag="инструкция помощь навигация подсказки";
             NocturneHelp.Bind(help,()=>new HelpTopic("Справка","Поиск, навигация и работа с черновиком.","Откройте краткую инструкцию."));
             help.Click+=delegate { if(HelpSelected!=null) HelpSelected(); };
             Controls.Add(version); Controls.Add(history);
@@ -156,44 +173,75 @@ namespace BarracudaOverlay
         }
 
         internal void FocusSearch() { Search.Focus(); Search.SelectAll(); }
+        internal void SelectHelp(bool selected) {help.Selected=selected;}
+        internal void OpenMouseMemory()
+        {
+            expanded=1;
+            Search.Clear();
+            LayoutItems(false);
+            mouseItems[7].InvokeNavigation();
+        }
         private void RefreshHint()
         {
-            hint.Visible=Search.TextLength==0 && !Search.Focused;
-            if(hint.Visible)hint.BringToFront();
+            hint.Visible=Search.TextLength==0 && !searchFocused;
             searchBar.Invalidate();
         }
 
         private void PaintSearch(object sender,PaintEventArgs e)
         {
             var g=e.Graphics;
+            int w=searchBar.ClientSize.Width,h=searchBar.ClientSize.Height;
+            int border=Math.Max(1,s(1));
+            if(w<=2*border || h<=2*border)return;
             g.SmoothingMode=SmoothingMode.AntiAlias;
-            var bounds=new Rectangle(0,0,searchBar.Width-1,searchBar.Height-1);
+            g.PixelOffsetMode=PixelOffsetMode.Half;
+            // Both paths stay inside the client area, including at fractional DPI.
+            using(var edge=new SolidBrush(searchFocused?NocturneTheme.Accent:Color.FromArgb(54,60,69)))
+                NocturneTheme.FillRounded(g,edge,new Rectangle(0,0,w,h),s(10));
             using(var background=new SolidBrush(Search.BackColor))
-                NocturneTheme.FillRounded(g,background,bounds,s(10));
-            using(var edge=new Pen(Search.Focused?NocturneTheme.Accent:Color.FromArgb(48,53,61)))
-                NocturneTheme.DrawRounded(g,edge,bounds,s(10));
-            int y=searchBar.Height/2;
-            using(var pen=new Pen(NocturneTheme.Muted,Math.Max(1f,s(15)/10f)))
+                NocturneTheme.FillRounded(g,background,new Rectangle(border,border,w-2*border,h-2*border),s(10)-border);
+            float scale=s(100)/100f;
+            float cx=16*scale,cy=h/2f-1.6f*scale,r=5.5f*scale;
+            using(var pen=new Pen(NocturneTheme.Muted,1.55f*scale) {StartCap=LineCap.Round,EndCap=LineCap.Round})
             {
-                g.DrawEllipse(pen,s(11),y-s(7),s(11),s(11));
-                g.DrawLine(pen,s(20),y+s(3),s(25),y+s(8));
+                g.DrawEllipse(pen,cx-r,cy-r,2*r,2*r);
+                g.DrawLine(pen,cx+.7071f*r,cy+.7071f*r,cx+8*scale,cy+8*scale);
+                if(Search.TextLength>0)
+                {
+                    float x=w-s(18),y=h/2f,d=3.5f*scale;
+                    g.DrawLine(pen,x-d,y-d,x+d,y+d);
+                    g.DrawLine(pen,x+d,y-d,x-d,y+d);
+                    return;
+                }
             }
-            using(var font=new Font("Segoe UI",s(11),GraphicsUnit.Pixel))
-                TextRenderer.DrawText(g,Search.TextLength==0?"Ctrl K":"×",font,
-                    new Rectangle(searchBar.Width-s(47),0,s(43),searchBar.Height),NocturneTheme.Muted,
-                    TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+            if(w-Search.Right>=s(44))
+                using(var font=new Font("Segoe UI",s(12),GraphicsUnit.Pixel))
+                    TextRenderer.DrawText(g,"Ctrl K",font,new Rectangle(w-s(44),0,s(40),h),NocturneTheme.Muted,
+                        TextFormatFlags.NoPadding|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
         }
 
-        internal void SelectPage(bool isMouse,bool isHeadset,int section)
+        internal void OpenAudioRoute(int route)
+        {
+            var item=audioRoutes[route];
+            expanded=2;
+            Search.Clear();
+            LayoutItems(false);
+            Reveal(item);
+            if(item!=null) item.InvokeNavigation();
+        }
+
+        internal void SelectPage(bool isMouse,bool isHeadset,int section,int audioRoute=3)
         {
             if(isMouse){expanded=1;selectedMouse=section;}
             if(isHeadset)expanded=2;
             if(!isMouse && !isHeadset){expanded=0;customFold=false;}
             mouse.Selected=isMouse;
             headset.Selected=isHeadset;
+            foreach(var item in audioItems) item.Selected=isHeadset && audioRoutes[audioRoute]==item;
             for(int i=0;i<mouseItems.Count;i++)mouseItems[i].Selected=isMouse && section==i;
             Search.Clear();
             LayoutItems(false);
+            if(isHeadset) Reveal(audioRoutes[audioRoute]);
         }
 
         internal void Reveal(Control target)
@@ -217,14 +265,18 @@ namespace BarracudaOverlay
             if(layingOut || Width<40 || Height<90 || IsDisposed)return;
             layingOut=true;
             int scroll=reset?0:-tree.AutoScrollPosition.Y;
+            var active=tree.Controls.OfType<NocturneSettingsNavButton>().FirstOrDefault(c=>c.Selected && c.Model==null);
+            bool keepActive=active!=null && active.Visible && active.Top>=0 && active.Bottom<=tree.ClientSize.Height;
             tree.SuspendLayout();
             try
             {
                 bool shortView=Height<s(820), narrow=Width<s(222), searching=Filter.Length>0;
                 int margin=s(narrow?5:10),w=Width-margin*2;
                 searchBar.SetBounds(margin,s(7),w,s(36));
-                Search.SetBounds(s(32),(s(36)-Search.PreferredHeight)/2,w-s(78),Search.PreferredHeight);
-                hint.SetBounds(s(32),0,w-s(73),s(36));
+                int reserve=Search.TextLength>0 ? s(36) : w>=s(182) ? s(44) : s(8);
+                Search.SetBounds(s(32),(searchBar.Height-Search.PreferredHeight)/2,Math.Max(1,w-s(32)-reserve),Search.PreferredHeight);
+                // The opaque placeholder must never cover the frame above and below the edit.
+                hint.Bounds=Search.ClientRectangle;
                 RefreshHint();
                 int row=s(shortView?31:35), header=s(shortView?51:58);
                 int extra=Height-s(37);
@@ -240,12 +292,16 @@ namespace BarracudaOverlay
                 }
                 tree.SetBounds(0,s(48),Width,Math.Max(1,end-s(54)));
                 tree.AutoScrollPosition=Point.Empty;
-                bool appOpen=searching || (customFold?showApp:Height>=s(730) || expanded==0);
+                // At the minimum window height fit the whole headset branch with its device header.
+                if(expanded==2 && !searching)
+                    row=Math.Min(row,Math.Max(s(29),(tree.Height-header-s(5))/audioItems.Count));
+                int branchHeight=s(70)+2*header+(general.Length+(expanded==2?audioItems.Count:mouseItems.Count))*row;
+                bool appOpen=searching || (customFold?showApp:expanded==0 || tree.Height>=branchHeight);
                 int indent=s(narrow?13:24);
                 int y=0;
                 var generalVisible=general.Where(c=>Matches(c,"Приложение")).ToArray();
                 var mouseVisible=mouseItems.Where(c=>Matches(c,"Мышь Basilisk V3 Pro")).ToArray();
-                var audioVisible=audioItems.Where(c=>Matches(c,"Гарнитура Barracuda X Chroma наушники звук")).ToArray();
+                var audioVisible=audioItems.Where(c=>Matches(c,"Гарнитура Barracuda X Chroma наушники")).ToArray();
                 int needed=(generalVisible.Length>0?s(28)+(appOpen?generalVisible.Length*row:0):0)+
                     (mouseVisible.Length+audioVisible.Length>0?s(32):0)+
                     (mouseVisible.Length>0?header+s(5)+(expanded==1||searching?mouseVisible.Length*row:0):0)+
@@ -286,6 +342,7 @@ namespace BarracudaOverlay
                 tree.ResumeLayout(true);
                 tree.AutoScrollPosition=new Point(0,scroll);
                 tree.HideHorizontalScrollBar();
+                if(keepActive && !reset && active.Visible && (active.Top<0 || active.Bottom>tree.ClientSize.Height)) Reveal(active);
                 layingOut=false;
             }
         }
@@ -310,7 +367,11 @@ namespace BarracudaOverlay
                 if(nodes.Length>0)
                 {
                     int i=Array.IndexOf(nodes,current);
-                    nodes[i<0?0:(i+(key==Keys.Up?-1:1)+nodes.Length)%nodes.Length].Focus();
+                    var target=i<0 && Search.Focused ?
+                        nodes.FirstOrDefault(c=>c.Model==null && !c.Category)??nodes[0]:
+                        nodes[i<0?0:(i+(key==Keys.Up?-1:1)+nodes.Length)%nodes.Length];
+                    target.Focus();
+                    Reveal(target);
                 }
                 return true;
             }

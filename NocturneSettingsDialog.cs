@@ -47,7 +47,7 @@ namespace BarracudaOverlay
 
         internal static TextFormatFlags LabelFlags(ContentAlignment alignment, bool ellipsis)
         {
-            TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
+            TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding;
             if (ellipsis)
                 flags |= TextFormatFlags.EndEllipsis;
             if (alignment == ContentAlignment.TopCenter || alignment == ContentAlignment.MiddleCenter ||
@@ -68,6 +68,13 @@ namespace BarracudaOverlay
 
     internal sealed class NocturneSettingsLabel : Label
     {
+        internal static Size Measure(string text,Font font,int width,bool wrap)
+        {
+            var flags=NocturneSettingsText.LabelFlags(ContentAlignment.TopLeft,false);
+            if(!wrap) flags=(flags & ~TextFormatFlags.WordBreak)|TextFormatFlags.SingleLine;
+            return TextRenderer.MeasureText(text,font,new Size(Math.Max(1,width),Int32.MaxValue),flags);
+        }
+
         internal NocturneSettingsLabel()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
@@ -78,8 +85,10 @@ namespace BarracudaOverlay
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaintBackground(e);
-            NocturneSettingsText.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor,
-                NocturneSettingsText.LabelFlags(TextAlign, AutoEllipsis));
+            var flags=NocturneSettingsText.LabelFlags(TextAlign,AutoEllipsis);
+            if(Height<Font.Height*2) flags=(flags & ~TextFormatFlags.WordBreak)|TextFormatFlags.SingleLine;
+            e.Graphics.TextRenderingHint=TextRenderingHint.ClearTypeGridFit;
+            TextRenderer.DrawText(e.Graphics,Text,Font,ClientRectangle,ForeColor,flags);
         }
     }
 
@@ -129,11 +138,11 @@ namespace BarracudaOverlay
         private static readonly Icon SettingsIcon = Icon.ExtractAssociatedIcon(typeof(SettingsDialog).Assembly.Location);
         private static readonly Color PageBack = Color.FromArgb(23, 27, 33);
         private static readonly Color SidebarBack = Color.FromArgb(22, 24, 29);
-        private static readonly Font HeadingFont = new Font("Segoe UI Semibold", 22, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font HeadingFont = new Font("Segoe UI Semibold", 26, FontStyle.Regular, GraphicsUnit.Pixel);
         private static readonly Font TitleFont = new Font("Segoe UI Semibold", 16, FontStyle.Regular, GraphicsUnit.Pixel);
         private static readonly Font BodyFont = new Font("Segoe UI Semibold", 15, FontStyle.Regular, GraphicsUnit.Pixel);
         private static readonly Font SecondaryFont = new Font("Segoe UI", 14, FontStyle.Regular, GraphicsUnit.Pixel);
-        private static readonly Font SmallFont = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
+        private static readonly Font SmallFont = new Font("Segoe UI", 14, FontStyle.Regular, GraphicsUnit.Pixel);
         private static readonly Font SmallBoldFont = new Font("Segoe UI Semibold", 13, FontStyle.Regular, GraphicsUnit.Pixel);
 
         private OverlaySettings current;
@@ -190,6 +199,20 @@ namespace BarracudaOverlay
         private readonly NocturneSettingsNavButton hotkeysTab = new NocturneSettingsNavButton {
             Text = "Горячие клавиши", Icon = NocturneIcon.Keyboard, Bounds = new Rectangle(12, 184, 176, 43)
         };
+        private readonly NocturneSettingsNavButton batteriesTab = new NocturneSettingsNavButton {
+            Text = "Батареи", Icon = NocturneIcon.Power, Tag="прогноз заряд разряд время работы калибровка статистика сброс аккумулятор"
+        };
+        private readonly BatteryPage batteriesPage;
+        private readonly SettingsGuidePage guidePage;
+        internal void SelectBatteriesPage() { ShowPage(batteriesPage); sidebar.Reveal(batteriesTab); }
+        internal void BindBatteries(BatteryForecast headset, BatteryForecast mouse,
+            Func<BatteryStatus> headsetStatus,Func<BatteryStatus> mouseStatus,Func<bool> show,Action toggle,Action<bool,bool> clear)
+        {
+            preview.ReadRuntime=show;
+            preview.Invalidate();
+            batteriesPage.Bind(headset,mouse,headsetStatus,mouseStatus,show,toggle,clear);
+        }
+        internal void RefreshRuntimePreview() { preview.Invalidate(); }
         private readonly NocturneSettingsNavButton mouseTab = new NocturneSettingsNavButton {
             Text = "Мышь", Icon = NocturneIcon.Mouse, Bounds = new Rectangle(12, 232, 176, 43),
             IsBeta = true, AccessibleName = "Мышь, бета"
@@ -216,6 +239,19 @@ namespace BarracudaOverlay
         private Panel hotkeysPage;
         private NocturneUpdatePage updatesPage;
         private NocturneLightingPage lightingPage;
+        private readonly HeadsetPage headsetPage;
+        // The audio/device editors own their subscriptions and temporary resources only while open.
+        private Panel headsetPanel;
+        private int headsetRoute=-1;
+        internal Func<int,Func<int,int>,Panel> CreateHeadsetPanel;
+        internal HeadsetSessionHistory SessionHistory;
+        internal Func<System.Threading.Tasks.Task<HeadsetSnapshot>> HeadsetCapture { set { headsetPage.ReadSample=value; } }
+        internal Func<System.Threading.Tasks.Task<HeadsetSnapshot>> HeadsetClose { set { headsetPage.CloseAndRead=value; } }
+        internal bool HeadsetLightDirty { get {return lightingPage!=null && lightingPage.HasChanges;} }
+        internal void ReloadHeadsetLight() {if(lightingPage!=null && !lightingPage.HasChanges) lightingPage.ReloadSaved();}
+        internal void RefreshHeadset() {headsetPage.RefreshSample();}
+        internal void ObserveHeadset(BatteryStatus reading) {headsetPage.Observe(reading);}
+        internal void AcceptHeadset(HeadsetSnapshot data) {headsetPage.Accept(data);}
         private readonly NocturneMousePage mousePage;
         private Panel cornerPanel;
         private Panel manualCard;
@@ -294,6 +330,20 @@ namespace BarracudaOverlay
             mousePage.ResumeProfiles=()=>{ if(MouseProfilesSaved!=null) MouseProfilesSaved(); };
             mousePage.ReviewRequested=compare=>ReviewMouse(compare);
             mousePage.ArrangeContent = BindResponsiveLayout(mousePage, mousePage.Arrange);
+            headsetPage=new HeadsetPage(ScaleLength,sidebar.OpenAudioRoute,lighting!=null)
+                { Bounds=InitialPageBounds, Visible=false };
+            headsetPage.OpenBatteryStats=OpenHeadsetStats;
+            headsetPage.CloseSynapseAtStartup=current.CloseSynapseAtStartup;
+            headsetPage.StartupChanged=UpdateStatus;
+            Controls.Add(headsetPage);
+            headsetPage.ArrangeContent=BindResponsiveLayout(headsetPage,headsetPage.Arrange);
+            batteriesPage=new BatteryPage(ScaleLength) { Bounds=InitialPageBounds, Visible=false };
+            Controls.Add(batteriesPage);
+            batteriesPage.ArrangeContent=BindResponsiveLayout(batteriesPage,batteriesPage.Arrange);
+            guidePage=new SettingsGuidePage(ScaleLength,sidebar.FocusSearch,SelectBatteriesPage,
+                sidebar.OpenMouseMemory,()=>sidebar.OpenAudioRoute(6)) { Bounds=InitialPageBounds, Visible=false };
+            Controls.Add(guidePage);
+            BindResponsiveLayout(guidePage,guidePage.Arrange);
             mousePage.SectionChanged+=delegate(int section) {
                 if (activePage==mousePage) sidebar.SelectPage(true,false,section);
             };
@@ -301,6 +351,7 @@ namespace BarracudaOverlay
             {
                 if (e.CloseReason != CloseReason.UserClosing) return;
                 if (MouseWriteTask != null && !MouseWriteTask.IsCompleted) {e.Cancel=true;return;}
+                if (!CanLeaveHeadsetPanel()) {e.Cancel=true;return;}
                 mousePage.CommitEditors();
                 if(!HasUnsavedChanges) return;
                 var answer=MouseDraftDialog.ConfirmExit(this,ScaleLength(100)/100f);
@@ -328,6 +379,8 @@ namespace BarracudaOverlay
             Controls.Add(status);
             Controls.Add(footerHelp);
             NocturneHelp.Mark(footerHelp);
+            footerHelp.Cursor=Cursors.Hand;
+            footerHelp.Click+=delegate {ShowPage(guidePage);};
             status.Visible = false;
             status.TextChanged += delegate
             {
@@ -472,32 +525,25 @@ namespace BarracudaOverlay
 
         private void BuildSidebar()
         {
-            sidebar = new SettingsSidebar(ScaleLength,new[]{overlayTab,trayTab,animationsTab,hotkeysTab},
+            NocturneHelp.Bind(batteriesTab,()=>new HelpTopic("Батареи","Оценка времени работы и зарядки мыши и гарнитуры.",
+                "Откройте расчёт, посмотрите историю или сбросьте одну из четырёх серий."));
+            sidebar = new SettingsSidebar(ScaleLength,new[]{overlayTab,trayTab,animationsTab,hotkeysTab,batteriesTab},
                 mouseTab,lighting==null ? null : lightingTab,updates==null ? null : updatesTab,versionLabel,versionHistory)
                 { Font=SmallFont };
             sidebar.SetBounds(ResizeBorder,CaptionHeight,SidebarWidth-ResizeBorder,PageHeight);
             sidebar.HeadsetStatus=()=>ReadHeadsetStatus==null?null:ReadHeadsetStatus();
-            sidebar.HeadsetSelected=(section,anchor)=>{
-                if(OpenHeadsetSection!=null) OpenHeadsetSection(section,anchor);
-            };
+            sidebar.HeadsetSelected=ShowHeadsetPage;
             sidebar.MouseSelected=section=>{
-                if(mousePage.WriteTask!=null) return;
+                if(mousePage.WriteTask!=null || !ReleaseHeadsetPanel()) return;
                 mousePage.NavigateSection(section);
                 ShowPage(mousePage);
             };
-            sidebar.HelpSelected=delegate {
-                MessageBox.Show(this,"Ctrl+K — поиск по настройкам и устройствам.\n"+
-                    "Стрелки и Enter — переход к разделу. Esc очищает поиск.\n\n"+
-                    "Наведите указатель на элемент для подсказки.\n\n"+
-                    "Ctrl+S — проверить и сохранить настройки. Ctrl+Z — отменить шаг в разделе мыши.\n"+
-                "Жёлтые точки отмечают изменения. Выберите «Только на ПК», чтобы отложить запись в мышь. "+
-                "Для переноса сохранённого профиля откройте «Память мыши».",
-                    "Справка · not_synapse",MessageBoxButtons.OK,MessageBoxIcon.Information);
-            };
+            sidebar.HelpSelected=delegate { ShowPage(guidePage); };
             overlayTab.Click += delegate { ShowPage(overlayPage); };
             trayTab.Click += delegate { ShowPage(trayPage); };
             animationsTab.Click += delegate { ShowPage(animationsPage); };
             hotkeysTab.Click += delegate { ShowPage(hotkeysPage); };
+            batteriesTab.Click += delegate { SelectBatteriesPage(); };
             lightingTab.Click += delegate { ShowPage(lightingPage); };
             updatesTab.Click += delegate { ShowPage(updatesPage); };
             versionHistory.Click += delegate {
@@ -508,8 +554,24 @@ namespace BarracudaOverlay
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            if(!reviewing && !hotkey.Focused && !moveHotkey.Focused && !modeHotkey.Focused && !microphoneHotkey.Focused)
+            bool recording=hotkey.IsRecording || moveHotkey.IsRecording || modeHotkey.IsRecording || microphoneHotkey.IsRecording;
+            if(!reviewing && !recording)
             {
+                if(keyData==Keys.F1) {ShowPage(guidePage);return true;}
+                if((keyData==Keys.PageUp || keyData==Keys.PageDown) && activePage!=null && !sidebar.Search.Focused)
+                {
+                    var target=activePage;
+                    if(activePage==lightingPage)
+                        foreach(Control c in activePage.Controls)
+                            if(c is NocturneResponsiveScrollPanel) target=(Panel)c;
+                    if(target.VerticalScroll.Visible)
+                    {
+                        int step=Math.Max(1,target.ClientSize.Height-ScaleLength(40));
+                        int y=-target.AutoScrollPosition.Y+(keyData==Keys.PageUp?-step:step);
+                        target.AutoScrollPosition=new Point(0,Math.Max(0,y));
+                        return true;
+                    }
+                }
                 if(keyData==(Keys.Control|Keys.S))
                 {
                     mousePage.CommitEditors();
@@ -523,8 +585,7 @@ namespace BarracudaOverlay
                     return true;
                 }
             }
-            if (keyData==(Keys.Control|Keys.K) && !(ActiveControl is HotkeyBox) &&
-                !hotkey.Focused && !moveHotkey.Focused && !modeHotkey.Focused && !microphoneHotkey.Focused)
+            if (keyData==(Keys.Control|Keys.K) && !reviewing && !recording)
             {
                 sidebar.FocusSearch();
                 return true;
@@ -549,6 +610,7 @@ namespace BarracudaOverlay
             showDpi.Font = BodyFont;
             showDpi.Checked = current.ShowDpi;
             preview.ShowDpi = current.ShowDpi;
+            preview.ReadRuntime=()=>current.ShowRuntime;
             showDpi.CheckedChanged += delegate { preview.ShowDpi = showDpi.Checked; UpdateStatus(); };
             overlayBehaviorCard.Controls.Add(showDpi);
 
@@ -886,6 +948,7 @@ namespace BarracudaOverlay
                 previewMenu.Visible = menuOpen;
                 menuButton.Text = menuOpen ? "Скрыть меню трея" : "Показать меню трея";
                 arrange();
+                if(menuOpen) trayPage.ScrollControlIntoView(previewMenu);
             };
             Controls.Add(trayPage);
         }
@@ -983,7 +1046,7 @@ namespace BarracudaOverlay
             var cards = new[] {
                 AddHotkeyCard("Показать / скрыть оверлей", "Переключить видимость панели", hotkey, "показа и скрытия"),
                 AddHotkeyCard("Переместить оверлей", "Включить режим перетаскивания", moveHotkey, "перемещения"),
-                AddHotkeyCard("Переключить режим оверлея", "Заряд / время работы Razer", modeHotkey, "переключения режима"),
+                AddHotkeyCard("Переключить режим оверлея", "Заряд / прогноз времени", modeHotkey, "переключения режима"),
                 AddHotkeyCard("Включить / выключить микрофон", "Микрофон Barracuda в Windows", microphoneHotkey, "микрофона")
             };
             var hint = MakeLabel("Щёлкните по полю и нажмите сочетание. Для Ctrl + H + 6 удерживайте Ctrl и H, затем нажмите 6.",
@@ -1080,7 +1143,7 @@ namespace BarracudaOverlay
                 finally
                 {
                     page.ResumeLayout(true);
-                    page.AutoScrollPosition = new Point(-previous.X, -previous.Y);
+                    page.AutoScrollPosition = new Point(0, -previous.Y);
                     ((NocturneResponsiveScrollPanel)page).HideHorizontalScrollBar();
                     arranging = false;
                 }
@@ -1112,9 +1175,64 @@ namespace BarracudaOverlay
             };
         }
 
+        private void OpenHeadsetStats()
+        {
+            batteriesPage.SelectHeadset();
+            SelectBatteriesPage();
+        }
+
+        private bool CanLeaveHeadsetPanel()
+        {
+            var guard=headsetPanel as IHeadsetPageGuard;
+            return guard==null || guard.CanLeave();
+        }
+
+        private bool ReleaseHeadsetPanel()
+        {
+            if(headsetPanel==null) return true;
+            if(!CanLeaveHeadsetPanel())
+            {
+                sidebar.SelectPage(false,true,mousePage.CurrentSection,headsetRoute);
+                return false;
+            }
+            var previous=headsetPanel;
+            headsetPanel=null;
+            headsetRoute=-1;
+            previous.Dispose();
+            return true;
+        }
+
+        private void ShowHeadsetPage(int section)
+        {
+            if(headsetPanel!=null && section==headsetRoute)
+            {
+                sidebar.SelectPage(false,true,mousePage.CurrentSection,section);
+                return;
+            }
+            if(!ReleaseHeadsetPanel()) return;
+            if(section==6 || section==7)
+            {
+                headsetPage.Navigate(section);
+                ShowPage(headsetPage);
+                return;
+            }
+            if(section==5) headsetPanel=new HeadsetSessionPage(SessionHistory??new HeadsetSessionHistory(),ScaleLength,OpenHeadsetStats);
+            else if(CreateHeadsetPanel!=null) headsetPanel=CreateHeadsetPanel(section,ScaleLength);
+            if(headsetPanel==null)
+            {
+                headsetPage.Navigate(6);
+                ShowPage(headsetPage);
+                return;
+            }
+            headsetRoute=section;
+            headsetPanel.Visible=false;
+            Controls.Add(headsetPanel);
+            ShowPage(headsetPanel);
+        }
+
         private void ShowPage(Panel selected)
         {
-            if (selected == null)
+            if (selected == null || (selected!=headsetPanel && !ReleaseHeadsetPanel()))
                 return;
             activePage = selected;
             ArrangePage();
@@ -1123,7 +1241,13 @@ namespace BarracudaOverlay
             animationsPage.Visible = selected == animationsPage;
             hotkeysPage.Visible = selected == hotkeysPage;
             mousePage.Visible = selected == mousePage;
-            sidebar.SelectPage(selected==mousePage,selected==lightingPage,mousePage.CurrentSection);
+            headsetPage.Visible=selected==headsetPage;
+            batteriesPage.Visible=selected==batteriesPage;
+            guidePage.Visible=selected==guidePage;
+            sidebar.SelectHelp(selected==guidePage);
+            if(selected==headsetPanel) selected.Visible=true;
+            sidebar.SelectPage(selected==mousePage,selected==lightingPage || selected==headsetPage || selected==headsetPanel,
+                mousePage.CurrentSection,selected==headsetPanel?headsetRoute:selected==headsetPage?headsetPage.Section:3);
             Invalidate(new Rectangle(0,0,Width,ScaleLength(CaptionHeight)));
             if (updatesPage != null)
                 updatesPage.Visible = selected == updatesPage;
@@ -1133,10 +1257,9 @@ namespace BarracudaOverlay
             trayTab.Selected = selected == trayPage;
             animationsTab.Selected = selected == animationsPage;
             hotkeysTab.Selected = selected == hotkeysPage;
+            batteriesTab.Selected = selected == batteriesPage;
             updatesTab.Selected = selected == updatesPage;
             lightingTab.Selected = selected == lightingPage;
-            if (selected == lightingPage && selected.AutoScroll)
-                selected.AutoScrollPosition = Point.Empty;
             selected.BringToFront();
             UpdateStatus();
             Invalidate(status.Bounds);
@@ -1179,7 +1302,8 @@ namespace BarracudaOverlay
                 (RestoreAnimation)restoreAnimation.SelectedIndex,
                 sharedTrayOption.Checked ? TrayIconMode.Shared : TrayIconMode.Separate,
                 current.ShowRuntime, current.OverlayHidden, current.MonitorLevel, microphoneHotkey.Hotkey,
-                overlayTopMost.Checked, overlayTransparency.Value, trayAppearance, showDpi.Checked);
+                overlayTopMost.Checked, overlayTransparency.Value, trayAppearance, showDpi.Checked,
+                headsetPage==null?current.CloseSynapseAtStartup:headsetPage.CloseSynapseAtStartup);
         }
 
         private bool ApplyCurrent(bool includeLighting = false)
@@ -1210,7 +1334,6 @@ namespace BarracudaOverlay
         }
 
         internal Action MouseProfilesSaved;
-        internal Action<int, Control> OpenHeadsetSection;
         internal Func<BatteryStatus> ReadHeadsetStatus;
         internal System.Threading.Tasks.Task MouseWriteTask { get { return mousePage.WriteTask; } }
 
@@ -1235,6 +1358,7 @@ namespace BarracudaOverlay
                     draft.ModeHotkey != current.ModeHotkey || draft.MicrophoneHotkey != current.MicrophoneHotkey ||
                     draft.TrayMode != current.TrayMode || draft.TrayAppearance != current.TrayAppearance ||
                     draft.OverlayTopMost != current.OverlayTopMost || draft.ShowDpi != current.ShowDpi ||
+                    draft.CloseSynapseAtStartup != current.CloseSynapseAtStartup ||
                     draft.OverlayTransparency != current.OverlayTransparency ||
                     draft.HeadsetDisconnectAnimation != current.HeadsetDisconnectAnimation ||
                     draft.HeadsetRestoreAnimation != current.HeadsetRestoreAnimation;
@@ -1290,8 +1414,8 @@ namespace BarracudaOverlay
             undoMouse.Enabled=mousePage.CanUndoDraft && !busy;
             reviewMouse.Enabled=draft && !busy;
             cancel.Enabled=!busy;
-            save.Visible=!mouse || changed || pending || busy || !String.IsNullOrEmpty(shortcutWarning);
-            cancel.Left=ClientSize.Width-ScaleLength(mouse && !save.Visible ? 112 : 276);
+            save.Visible=(!mouse && activePage!=headsetPage && activePage!=headsetPanel && activePage!=batteriesPage && activePage!=guidePage) || changed || pending || busy || !String.IsNullOrEmpty(shortcutWarning);
+            cancel.Left=ClientSize.Width-ScaleLength(!save.Visible ? 112 : 276);
             save.Text=busy ? "Проверка…" : draft ? "Сохранить…" :
                 pending && !changed ? "Сверить…" : "Сохранить на ПК";
             save.Enabled=!busy && (changed || pending && mousePage.CanSync || !String.IsNullOrEmpty(shortcutWarning));
@@ -1389,7 +1513,7 @@ namespace BarracudaOverlay
                 maximize.Location = new Point(width - ScaleLength(89), captionY);
                 close.Location = new Point(width - ScaleLength(54), captionY);
                 save.SetBounds(width-ScaleLength(176),footerY,ScaleLength(154),ScaleLength(36));
-                cancel.SetBounds(width-ScaleLength(activePage==mousePage && !save.Visible ? 112 : 276),footerY,ScaleLength(90),ScaleLength(36));
+                cancel.SetBounds(width-ScaleLength(!save.Visible ? 112 : 276),footerY,ScaleLength(90),ScaleLength(36));
                 reviewMouse.SetBounds(width-ScaleLength(396),footerY,ScaleLength(110),ScaleLength(36));
                 undoMouse.SetBounds(width-ScaleLength(532),footerY,ScaleLength(126),ScaleLength(36));
                 status.SetBounds(ScaleLength(22),bottom-ScaleLength(65),Math.Max(1,width-ScaleLength(mousePage.HasChanges?564:305)),ScaleLength(60));
@@ -1410,6 +1534,8 @@ namespace BarracudaOverlay
             int pageWidth = Math.Min(available, ScaleLength(activePage == lightingPage ? 1660 : 1380));
             var bounds = new Rectangle(left + (available - pageWidth) / 2, top, pageWidth, height);
             activePage.Bounds = bounds;
+            var editor=activePage as NocturneResponsiveScrollPanel;
+            if(editor!=null && editor==headsetPanel) editor.HideHorizontalScrollBar();
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -1444,8 +1570,9 @@ namespace BarracudaOverlay
             }
             NocturneSettingsText.DrawText(e.Graphics,"not_synapse",TitleFont,Rect(59,15,145,44,scale),NocturneTheme.Ink,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
-            string heading=activePage==mousePage?"Мышь   /   Basilisk V3 Pro":
-                activePage==lightingPage?"Гарнитура   /   Barracuda X Chroma":"Настройки приложения";
+            string heading=activePage==guidePage?"Справка":activePage==batteriesPage?"Настройки приложения   /   Батареи":
+                activePage==mousePage?"Мышь   /   Basilisk V3 Pro":
+                activePage==lightingPage || activePage==headsetPage || activePage==headsetPanel?"Гарнитура   /   Barracuda X Chroma":"Настройки приложения";
             NocturneSettingsText.DrawText(e.Graphics,heading,BodyFont,
                 new Rectangle(sidebarWidth+ScaleLength(22),0,Math.Max(1,ClientSize.Width-sidebarWidth-ScaleLength(204)),captionHeight),
                 NocturneTheme.Muted,TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
@@ -1694,6 +1821,12 @@ namespace BarracudaOverlay
 
         internal event EventHandler HotkeyChanged;
 
+        // A held first key can still become the prefix of a two-key shortcut.
+        internal bool IsRecording
+        {
+            get { return listening || (lastKey>Keys.XButton2 && GetKeyState((int)lastKey)<0); }
+        }
+
         public HotkeyBox()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
@@ -1725,7 +1858,7 @@ namespace BarracudaOverlay
 
         public void Record(Keys keyData)
         {
-            if (!OverlaySettings.IsHotkey(keyData))
+            if (!IsRecording || !OverlaySettings.IsHotkey(keyData))
                 return;
             Keys key = keyData & Keys.KeyCode;
             Keys savedPrefix = OverlaySettings.PrefixKey(Hotkey);
@@ -1734,7 +1867,9 @@ namespace BarracudaOverlay
             Keys chord = keyData;
             if (lastKey > Keys.XButton2 && lastKey != key && GetKeyState((int)lastKey) < 0)
                 chord = OverlaySettings.WithPrefix(keyData, lastKey);
+            listening=false;
             Hotkey = chord;
+            Invalidate();
             lastKey = key;
         }
 
@@ -1742,7 +1877,12 @@ namespace BarracudaOverlay
         {
             base.OnMouseDown(e);
             if (e.Button == MouseButtons.Left)
+            {
                 Focus();
+                lastKey=Keys.None;
+                listening=true;
+                Invalidate();
+            }
         }
 
         protected override void OnGotFocus(EventArgs e)
@@ -1762,7 +1902,21 @@ namespace BarracudaOverlay
 
         protected override bool ProcessCmdKey(ref Message message, Keys keyData)
         {
-            if (keyData == Keys.Tab || keyData == (Keys.Shift | Keys.Tab) || keyData == Keys.Enter || keyData == Keys.Escape)
+            if (listening && (keyData==Keys.Escape || keyData==Keys.Enter))
+            {
+                lastKey=Keys.None;
+                listening=false;
+                Invalidate();
+                return true;
+            }
+            if (!IsRecording && (keyData==Keys.Enter || keyData==Keys.Space))
+            {
+                lastKey=Keys.None;
+                listening=true;
+                Invalidate();
+                return true;
+            }
+            if (!IsRecording || keyData == Keys.Tab || keyData == (Keys.Shift | Keys.Tab) || keyData == Keys.Enter || keyData == Keys.Escape)
                 return base.ProcessCmdKey(ref message, keyData);
             if ((message.LParam.ToInt64() & 0x40000000) == 0)
                 Record(keyData);
@@ -1953,26 +2107,28 @@ namespace BarracudaOverlay
             }
             if (Category)
             {
-                using(var f=new Font("Segoe UI Semibold",11,GraphicsUnit.Pixel))
+                using(var f=new Font("Segoe UI Semibold",12,GraphicsUnit.Pixel))
                     NocturneSettingsText.DrawText(g,Text,f,new Rectangle(8,0,w-32,h),muted,flags);
             }
             else if(device)
             {
-                int side=narrow?27:34, start=side+(narrow?13:18);
+                bool compact=w<184;
+                int side=compact?23:narrow?27:34, left=compact?4:7;
+                int start=left+side+(compact?4:narrow?6:11);
                 using(var b=new SolidBrush(Selected?Color.FromArgb(46,62,40):Color.FromArgb(45,50,59)))
-                    NocturneTheme.FillRounded(g,b,new Rectangle(7,(h-side)/2,side,side),9);
-                NocturneIcons.Draw(g,Icon,new RectangleF(7+(side-20)/2f,h/2f-10,20,20),Selected?lime:ink);
+                    NocturneTheme.FillRounded(g,b,new Rectangle(left,(h-side)/2,side,side),9);
+                NocturneIcons.Draw(g,Icon,new RectangleF(left+(side-20)/2f,h/2f-10,20,20),Selected?lime:ink);
                 bool has=Reading!=null && Reading.Percent.HasValue;
                 int level=has?Math.Min(100,Math.Max(0,Reading.Percent.Value)):0;
                 Color levelColor=!has || Reading.IsLastKnown?muted:level<15?NocturneTheme.Danger:lime;
-                using(var brush=new SolidBrush(levelColor))g.FillEllipse(brush,side+1,(h+side)/2-6,7,7);
-                using(var f=new Font("Segoe UI Semibold",14,GraphicsUnit.Pixel))
-                    NocturneSettingsText.DrawText(g,Text,f,new Rectangle(start,h/2-20,w-start-(narrow?58:86),21),NocturneTheme.Ink,flags);
-                using(var f=new Font("Segoe UI",narrow?11:12,GraphicsUnit.Pixel))
-                    NocturneSettingsText.DrawText(g,Model,f,new Rectangle(start,h/2,w-start-20,18),muted,flags);
+                using(var brush=new SolidBrush(levelColor))g.FillEllipse(brush,left+side-6,(h+side)/2-6,7,7);
+                using(var f=new Font("Segoe UI Semibold",narrow?13:14,GraphicsUnit.Pixel))
+                    NocturneSettingsText.DrawText(g,Text,f,new Rectangle(start,h/2-20,w-start-(narrow?58:86),21),NocturneTheme.Ink,flags|TextFormatFlags.NoPadding);
+                using(var f=new Font("Segoe UI",12,GraphicsUnit.Pixel))
+                    NocturneSettingsText.DrawText(g,Model,f,new Rectangle(start,h/2,w-start-(narrow?8:20),18),muted,flags|TextFormatFlags.NoPadding);
                 using(var f=new Font("Segoe UI",12,GraphicsUnit.Pixel))
                     NocturneSettingsText.DrawText(g,has ? (Reading.IsLastKnown?"~":"")+level+"%" : "—",
-                        f,new Rectangle(w-66,h/2-18,39,19),levelColor,flags|TextFormatFlags.Right);
+                        f,new Rectangle(w-68,h/2-18,44,19),levelColor,flags|TextFormatFlags.Right);
                 if(!narrow)
                 {
                     int x=w-83,y=h/2-13;
@@ -2016,11 +2172,11 @@ namespace BarracudaOverlay
                         }
                     }
                 }
-                int left=Child?13:9;
+                int left=Child && !narrow?13:9;
                 NocturneIcons.Draw(g,Icon,new RectangleF(left,h/2f-8.5f,17,17),Selected?lime:muted);
-                int extra=Selected||HasUpdate?19:5;
+                int extra=Selected||HasUpdate?(narrow?14:19):5;
                 using(var f=new Font(Selected?"Segoe UI Semibold":"Segoe UI",narrow?13:14,GraphicsUnit.Pixel))
-                    NocturneSettingsText.DrawText(g,Text,f,new Rectangle(left+25,0,w-left-25-extra,h),ink,flags);
+                    NocturneSettingsText.DrawText(g,Text,f,new Rectangle(left+23,0,w-left-23-extra,h),ink,flags|TextFormatFlags.NoPadding);
                 if(Selected||HasUpdate)
                     using(var b=new SolidBrush(HasUpdate?Color.FromArgb(250,193,111):lime))
                         g.FillEllipse(b,w-14,h/2-2,5,5);
@@ -2265,6 +2421,7 @@ namespace BarracudaOverlay
 
     internal sealed class NocturneSettingsPreview : Control
     {
+        internal Func<bool> ReadRuntime;
         private static readonly Font PreviewFont = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
         private static readonly Font DeviceFont = new Font("Segoe UI Semibold", 13, FontStyle.Regular, GraphicsUnit.Pixel);
         private static readonly Font PercentFont = new Font("Segoe UI Semibold", 17, FontStyle.Regular, GraphicsUnit.Pixel);
@@ -2300,22 +2457,24 @@ namespace BarracudaOverlay
             base.OnPaint(e);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-            float sy = Math.Min(DeviceDpi / 96f * 1.65f, Math.Min(Height / 158f, Width / 195f));
+            if(Width<4 || Height<4) return;
+            float sy = Math.Min(DeviceDpi / 96f * 1.65f, Math.Min(Height / 158f, Width / 202f));
             float sx = sy;
-            using (var brush = new SolidBrush(Color.FromArgb(14, 18, 23)))
+            using (var brush = new LinearGradientBrush(ClientRectangle, Color.FromArgb(26,35,44), Color.FromArgb(12,16,22), 50f))
                 NocturneTheme.FillRounded(e.Graphics, brush, new RectangleF(.5f, .5f, Width - 1, Height - 1), 14 * sx);
             using (var pen = new Pen(Color.FromArgb(45, 51, 59)))
                 NocturneTheme.DrawRounded(e.Graphics, pen, new RectangleF(.5f, .5f, Width - 1, Height - 1), 14 * sx);
-            using (var brush = new SolidBrush(Color.FromArgb(32, 53, 63, 70)))
-                for (int dotY = 14; dotY < Height - 8; dotY += Math.Max(8, (int)(14 * sy)))
-                    for (int dotX = 14; dotX < Width - 8; dotX += Math.Max(8, (int)(14 * sx)))
-                        e.Graphics.FillEllipse(brush, dotX, dotY, 1, 1);
+            using (var brush = new SolidBrush(Color.FromArgb(56, 121, 145, 165)))
+                for (int dotY = (int)(34*sy); dotY < Height - 12; dotY += Math.Max(8, (int)(12 * sy)))
+                    for (int dotX = 18; dotX < Width - 12; dotX += Math.Max(8, (int)(12 * sx)))
+                        e.Graphics.FillEllipse(brush, dotX, dotY, sx, sy);
             NocturneSettingsText.DrawText(e.Graphics, "Предпросмотр", PreviewFont,
-                new Rectangle((int)(24 * sx), (int)(7 * sy), (int)(150 * sx), (int)(22 * sy)), Color.FromArgb(117, 129, 140),
+                new Rectangle((int)(24 * sx), (int)(7 * sy), (int)(150 * sx), (int)(22 * sy)), NocturneTheme.Muted,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
             using (var brush = new SolidBrush(NocturneTheme.Accent))
                 e.Graphics.FillEllipse(brush, 13 * sx, 15 * sy, 5 * sx, 5 * sy);
-            float overlayWidth = 132 * sx;
+            bool runtime=ReadRuntime!=null && ReadRuntime();
+            float overlayWidth = (runtime?158:105) * sx;
             float overlayHeight = (showDpi ? 84 : 68) * sy;
             bool left = corner == OverlayCorner.TopLeft || corner == OverlayCorner.BottomLeft;
             bool bottom = corner == OverlayCorner.BottomLeft || corner == OverlayCorner.BottomRight;
@@ -2327,16 +2486,17 @@ namespace BarracudaOverlay
             {
                 graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 graphics.ScaleTransform(sx, sy);
-                DrawPanel(graphics);
+                DrawPanel(graphics,runtime);
                 attributes.SetColorMatrix(new ColorMatrix { Matrix33 = 1 - transparency / 100f });
                 e.Graphics.DrawImage(panel, new Rectangle(panelX, panelY, panel.Width, panel.Height),
                     0, 0, panel.Width, panel.Height, GraphicsUnit.Pixel, attributes);
             }
         }
 
-        private void DrawPanel(Graphics graphics)
+        private void DrawPanel(Graphics graphics,bool runtime)
         {
-            const float sx = 1, sy = 1, overlayWidth = 132;
+            const float sx = 1, sy = 1;
+            int overlayWidth=runtime?158:105;
             const float x = 1, y = 1;
             var overlay = new RectangleF(x, y, overlayWidth, showDpi ? 84 : 68);
             using (var brush = new SolidBrush(Color.FromArgb(15, 19, 26)))
@@ -2347,18 +2507,19 @@ namespace BarracudaOverlay
                 graphics.DrawLine(pen, x + 1, y + 33 * sy, x + overlayWidth - 1, y + 33 * sy);
             NocturneIcons.Draw(graphics, NocturneIcon.Headset, new RectangleF(x + 10 * sx, y + 7 * sy, 19 * sx, 19 * sy), BatteryOverlay.HealthyCharge);
             NocturneIcons.Draw(graphics, NocturneIcon.Mouse, new RectangleF(x + 12 * sx, y + (showDpi ? 47 : 40) * sy, 17 * sx, 19 * sy), BatteryOverlay.HealthyCharge);
-            NocturneSettingsText.DrawText(graphics, "≈19 ч", PreviewFont,
-                new Rectangle((int)(x + 44 * sx), (int)(y + 2 * sy), (int)(43 * sx), (int)(30 * sy)), Color.FromArgb(168, 218, 250),
-                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
-            NocturneSettingsText.DrawText(graphics, "57%", DeviceFont,
-                new Rectangle((int)(x + 89 * sx), (int)(y + 2 * sy), (int)(34 * sx), (int)(30 * sy)), NocturneTheme.Ink,
-                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+            var right=TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right;
+            if(runtime)
+            {
+                NocturneSettingsText.DrawText(graphics,"↓ ≈ 19 ч",PreviewFont,new Rectangle(31,2,70,30),Color.FromArgb(168,218,250),right);
+                NocturneSettingsText.DrawText(graphics,"↑ ≈ 25 мин",PreviewFont,new Rectangle(30,35,71,30),NocturneTheme.Accent,right);
+            }
+            NocturneSettingsText.DrawText(graphics,"57%",PercentFont,new Rectangle(overlayWidth-55,2,47,30),NocturneTheme.Ink,right);
             if (showDpi)
                 NocturneSettingsText.DrawText(graphics, "1600 DPI", DeviceFont,
-                    new Rectangle(42, 60, 82, 18), TrayIcons.MouseNumberColor,
+                    new Rectangle(overlayWidth-90, 60, 82, 18), TrayIcons.MouseNumberColor,
                     TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
             NocturneSettingsText.DrawText(graphics, "76%", PercentFont,
-                new Rectangle((int)(x + 80 * sx), (int)(y + 35 * sy), (int)(43 * sx), (int)(30 * sy)), NocturneTheme.Ink,
+                new Rectangle(overlayWidth-55,35,47,30), NocturneTheme.Ink,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         }
     }
@@ -2502,6 +2663,18 @@ namespace BarracudaOverlay
         public bool DroppedDown { get { return optionsMenu != null && optionsMenu.Visible; } }
         public event EventHandler SelectedIndexChanged;
 
+        protected override bool IsInputKey(Keys key)
+        {
+            if(key==Keys.Up || key==Keys.Down || key==Keys.Home || key==Keys.End) return true;
+            return base.IsInputKey(key);
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            if(!Visible) CloseOptions();
+            base.OnVisibleChanged(e);
+        }
+
         public int SelectedIndex
         {
             get { return selectedIndex; }
@@ -2528,14 +2701,14 @@ namespace BarracudaOverlay
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
-            if (e.KeyCode == Keys.F4 || (e.Alt && (e.KeyCode == Keys.Down || e.KeyCode == Keys.Up)))
+            if (e.KeyCode == Keys.F4 || e.KeyData==Keys.Space || (e.Alt && (e.KeyCode == Keys.Down || e.KeyCode == Keys.Up)))
             {
                 e.Handled = e.SuppressKeyPress = true;
                 if (optionsMenu == null) ShowOptions();
                 else CloseOptions();
                 return;
             }
-            if (e.Alt || Items.Count == 0) return;
+            if (e.Modifiers!=Keys.None || Items.Count == 0) return;
             int next = SelectedIndex;
             if (e.KeyCode == Keys.Down) next = Math.Min(Items.Count - 1, SelectedIndex + 1);
             else if (e.KeyCode == Keys.Up) next = Math.Max(0, SelectedIndex - 1);
