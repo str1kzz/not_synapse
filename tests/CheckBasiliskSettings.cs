@@ -496,6 +496,7 @@ internal static class CheckBasiliskSettings
         Profiles();
         Actions();
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var getStyle = typeof(Control).GetMethod("GetStyle", flags);
         var latest = typeof(BasiliskCharge).GetField("latest", BindingFlags.Static | BindingFlags.NonPublic);
         latest.SetValue(null,new BatteryStatus(70,false,"2,4 ГГц · Зарядка не идёт"));
         using (var page = new NocturneMousePage(n => n, delegate { }))
@@ -524,6 +525,10 @@ internal static class CheckBasiliskSettings
                     bitmap.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "mouse-page-" + i + ".png"));
                 }
                 var controls=Descendants(content).ToArray();
+                // DrawToBitmap does not show stale pixels from the live paint buffer.
+                foreach (var toggle in controls.OfType<MouseSwitch>())
+                    Check(!(bool)getStyle.Invoke(toggle,new object[]{ControlStyles.Opaque}),
+                        "Switch must paint its transparent background: " + toggle.AccessibleName);
                 Check(!controls.Any(c=>c.Text=="Применить к мыши"),"Duplicate primary button "+i);
                 if (i==3)
                 {

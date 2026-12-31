@@ -400,6 +400,8 @@ namespace BarracudaOverlay
             Cursor = Cursors.Hand;
             AutoSize = false;
             DoubleBuffered = true;
+            // CheckBox skips background painting when opaque, leaving stale pixels in the paint buffer.
+            SetStyle(ControlStyles.Opaque, false);
         }
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hot = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hot = false; Invalidate(); }

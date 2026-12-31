@@ -30,10 +30,15 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.31.0";
+        internal const string CurrentVersion = "0.31.1";
         internal const string CurrentDate = "31.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Настройки Barracuda и прогноз батареи",
+            new AppRelease(CurrentVersion, CurrentDate, "Исправление переключателей Basilisk",
+                "Устранено наложение текста в настройках Basilisk V3 Pro, в том числе в разделах «Сенсор и DPI» и «Подсветка».",
+                new string[0], new[] {
+                    "Переключатели DPI, подсветки и других параметров Basilisk больше не захватывают фрагменты соседних элементов при перерисовке."
+                }),
+            new AppRelease("0.31.0", "31.12.2026", "Настройки Barracuda и прогноз батареи",
                 "Для Barracuda X Chroma добавлены разделы звука, эквалайзера, подсветки и профилей. Для гарнитуры и Basilisk доступны прогноз разряда и время до полной зарядки.",
                 new[] {
                     "Откройте настройки гарнитуры, чтобы управлять микшером, микрофоном, эквалайзером и поддерживаемыми параметрами подсветки.",
