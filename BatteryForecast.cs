@@ -261,12 +261,10 @@ namespace BarracudaOverlay
             var active=(reading.Charging?charge:discharge).Snapshot(now);
             int? minutes=active.Estimate(percent);
             if(minutes.HasValue)
-                return reading.WithRemainingMinutes(minutes,active.Charging,active.UsesOlderIntervals && minutes.Value>0);
+                return reading.WithRemainingMinutes(minutes,fallback:active.UsesOlderIntervals && minutes.Value>0);
 
-            var previous=(reading.Charging?discharge:charge).Snapshot(now);
-            return previous.HasEstimate
-                ? reading.WithRemainingMinutes(previous.Estimate(percent),previous.Charging,true)
-                : reading.WithRemainingMinutes(null);
+            bool hasOtherForecastHistory=(reading.Charging?discharge:charge).Snapshot(now).HasEstimate;
+            return reading.WithRemainingMinutes(null,hasOtherForecastHistory:hasOtherForecastHistory);
         }
 
         internal BatteryStatistics Get(bool charging)

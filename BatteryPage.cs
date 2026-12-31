@@ -51,7 +51,7 @@ namespace BarracudaOverlay
         private string StateKey(BatteryStatus s)
         {
             return s==null?"-":String.Join("/",s.Percent,s.Charging,s.ChargingKnown,s.Link,s.IsLastKnown,
-                s.CanEstimate,s.ExternalPower,s.RemainingMinutes,s.ForecastCharging,s.ForecastIsFallback,s.Detail);
+                s.CanEstimate,s.ExternalPower,s.RemainingMinutes,s.HasOtherForecastHistory,s.ForecastIsFallback,s.Detail);
         }
 
         private BatteryForecast Model {get{return models[device];}}
@@ -340,9 +340,9 @@ namespace BarracudaOverlay
                 }
                 else
                 {
-                    forecast=s.RemainingMinutes.HasValue?"≈ "+BatteryTime.Text(s.RemainingMinutes.Value):"Собираем данные";
-                    bool direction=s.RemainingMinutes.HasValue?s.ForecastCharging:s.Charging;
-                    hint=direction?"до 100%":"до разряда";
+                    forecast=s.RemainingMinutes.HasValue?"≈ "+BatteryTime.Text(s.RemainingMinutes.Value):
+                        s.HasOtherForecastHistory?"—":"Собираем данные";
+                    hint=s.Charging?"до 100%":"до разряда";
                     if(s.ForecastIsFallback) hint+=" по истории";
                 }
                 AccessibleName=name+" · "+percent+" · "+forecast+" · "+hint;

@@ -70,15 +70,15 @@ namespace BarracudaOverlay
             if (Full(reading)) return "Заряжено";
             if (!reading.CanEstimate || !reading.RemainingMinutes.HasValue) return reading.Detail;
             return (reading.ForecastIsFallback ? "По истории ≈ " : "≈ ") + Text(reading.RemainingMinutes.Value) +
-                (reading.ForecastCharging ? " до 100%" : " до разряда");
+                (reading.Charging ? " до 100%" : " до разряда");
         }
 
         internal static string Compact(BatteryStatus reading)
         {
             if (Full(reading)) return "Полный";
             if (!reading.CanEstimate) return null;
-            return reading.RemainingMinutes.HasValue
-                ? (reading.ForecastCharging ? "↑ ≈ " : "↓ ≈ ") + Text(reading.RemainingMinutes.Value) : "Замер";
+            if (!reading.RemainingMinutes.HasValue) return reading.HasOtherForecastHistory ? null : "Замер";
+            return (reading.Charging ? "↑ ≈ " : "↓ ≈ ") + Text(reading.RemainingMinutes.Value);
         }
 
         private static string TooltipPart(BatteryStatus reading)
@@ -88,7 +88,7 @@ namespace BarracudaOverlay
             if (reading.IsLastKnown) return value + " ранее";
             if (Full(reading)) return value;
             if (reading.CanEstimate && reading.RemainingMinutes.HasValue)
-                return value + (reading.ForecastCharging ? " ↑" : " ↓") + Text(reading.RemainingMinutes.Value);
+                return value + (reading.Charging ? " ↑" : " ↓") + Text(reading.RemainingMinutes.Value);
             return value + (reading.ChargingKnown && reading.Charging ? " ↑" : "");
         }
 
@@ -600,7 +600,7 @@ namespace BarracudaOverlay
                         bool hasEstimate = reading.CanEstimate && reading.RemainingMinutes.HasValue;
                         float yOffset = hasEstimate ? 0f : runtimeHintOffset;
                         using (var timeBrush = new SolidBrush(hasEstimate && !reading.ForecastIsFallback
-                            ? (reading.ForecastCharging ? HealthyCharge : RuntimeInk) : Muted))
+                            ? (reading.Charging ? HealthyCharge : RuntimeInk) : Muted))
                             g.DrawString(runtime, runtimeDigits, timeBrush, new RectangleF(0, yOffset, timeRight, 34), align);
                     }
                 }
@@ -2057,7 +2057,7 @@ namespace BarracudaOverlay
                     Status.PassiveHeadset == reading.PassiveHeadset && Status.ReceiverMissing == reading.ReceiverMissing &&
                     Status.Detail == reading.Detail && Status.Link == reading.Link && Status.LastContactUtc == reading.LastContactUtc &&
                     Status.RemainingMinutes == reading.RemainingMinutes && Status.IsLastKnown == reading.IsLastKnown &&
-                    Status.ForecastCharging == reading.ForecastCharging && Status.ForecastIsFallback == reading.ForecastIsFallback)
+                    Status.HasOtherForecastHistory == reading.HasOtherForecastHistory && Status.ForecastIsFallback == reading.ForecastIsFallback)
                     return false;
 
                 if (reading.Link == HeadsetLink.Unknown)

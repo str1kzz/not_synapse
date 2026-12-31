@@ -30,10 +30,15 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.31.2";
+        internal const string CurrentVersion = "0.31.3";
         internal const string CurrentDate = "31.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Сохранение прогноза батарей",
+            new AppRelease(CurrentVersion, CurrentDate, "Прогноз для текущего режима батареи",
+                "Barracuda и Basilisk показывают время зарядки только во время зарядки, а время работы — при разряде. Сохранённая оценка для текущего режима видна до нового расчёта.",
+                new string[0], new[] {
+                    "Если пригодная история есть только для другого режима, в оверлее отображается процент заряда."
+                }),
+            new AppRelease("0.31.2", "31.12.2026", "Сохранение прогноза батарей",
                 "Barracuda и Basilisk показывают оценку по сохранённым замерам, пока собираются данные для нового прогноза. Это работает после смены режима и перезапуска приложения.",
                 new string[0], new[] {
                     "При смене режима зарядки или разряда стрелка показывает направление сохранённой оценки, пока не готов новый прогноз.",

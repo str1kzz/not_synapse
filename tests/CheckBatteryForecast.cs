@@ -24,7 +24,7 @@ internal static class CheckBatteryForecast
         return new BatteryStatus(percent,charging,"Demo",HeadsetLink.Connected);
     }
 
-    private static void OppositeDirection(string folder,DateTime now)
+    private static void CurrentDirection(string folder,DateTime now)
     {
         var headset=new BatteryForecast(false,folder,()=>now);
         Check(BatteryTime.Compact(headset.ForDisplay(Reading(84,true)))=="Замер","New history can show measurement");
@@ -35,37 +35,40 @@ internal static class CheckBatteryForecast
         var mouse=new BatteryForecast(true,folder,()=>now);
 
         var headsetStatus=headset.ForDisplay(Reading(84,true));
-        var mouseStatus=mouse.ForDisplay(Reading(94,false));
-        Check(headsetStatus.Charging && !headsetStatus.ForecastCharging && headsetStatus.ForecastIsFallback &&
-            BatteryTime.Compact(headsetStatus)=="↓ ≈ 7 ч" && BatteryTime.Detail(headsetStatus).Contains("до разряда"),
-            "Headset shows saved discharge while charging");
-        Check(!mouseStatus.Charging && mouseStatus.ForecastCharging && mouseStatus.ForecastIsFallback &&
-            BatteryTime.Compact(mouseStatus)=="↑ ≈ 9 мин" && BatteryTime.Detail(mouseStatus).Contains("до 100%"),
-            "Mouse shows saved charge while discharging");
-        string tray=BatteryTime.SharedTooltip(headsetStatus,mouseStatus,false);
-        Check(tray.Contains("84% ↓7 ч") && tray.Contains("94% ↑9 мин"),"Tray uses the forecast direction");
+        var mouseStatus=mouse.ForDisplay(Reading(93,false));
+        Check(headsetStatus.HasOtherForecastHistory && BatteryTime.Compact(headsetStatus)==null,
+            "Headset hides discharge time while charging");
+        Check(mouseStatus.HasOtherForecastHistory && BatteryTime.Compact(mouseStatus)==null &&
+            !mouseStatus.RemainingMinutes.HasValue && BatteryTime.Detail(mouseStatus)=="Demo",
+            "Mouse with charge history shows only percent while discharging");
+        Check(BatteryTime.Compact(headset.ForDisplay(Reading(84,false)))=="↓ ≈ 7 ч" &&
+            BatteryTime.Compact(mouse.ForDisplay(Reading(94,true)))=="↑ ≈ 9 мин",
+            "Returning to a mode restores its saved forecast immediately");
 
         headset.Observe(Reading(84,true),"usb",false,TimeSpan.Zero);
         for(int i=1;i<=5;i++)
         {
             now=now.AddMinutes(1);
             headsetStatus=headset.Observe(Reading(84+i,true),"usb",false,TimeSpan.FromMinutes(i));
-            Check(headsetStatus.ForecastIsFallback==(i<5) && headsetStatus.ForecastCharging==(i==5),
-                "Only a complete current history replaces the previous forecast");
+            Check(headsetStatus.RemainingMinutes.HasValue==(i==5) && !headsetStatus.ForecastIsFallback,
+                "Only a complete current history displays a forecast");
         }
         Check(headset.Get(true).Points==5,"Preserved incomplete current history contributes to the forecast");
         var reopened=new BatteryForecast(false,folder,()=>now);
         var restored=reopened.ForDisplay(Reading(89,true));
-        Check(!restored.ForecastIsFallback && restored.ForecastCharging && restored.RemainingMinutes==10,
+        Check(!restored.ForecastIsFallback && restored.Charging && restored.RemainingMinutes==10,
             "Restart displays the stored current forecast immediately");
+        string tray=BatteryTime.SharedTooltip(reopened.ForDisplay(Reading(94,true)),mouseStatus,false);
+        Check(tray.Contains("94% ↑6 мин") && tray.EndsWith("Мышь 93%",StringComparison.Ordinal),
+            "Tray shows the headset charging estimate and only the mouse percentage");
 
         reopened.Reset(true);
         var afterReset=reopened.ForDisplay(restored);
-        Check(afterReset.ForecastIsFallback && !afterReset.ForecastCharging && afterReset.RemainingMinutes==445,
-            "A queued estimate for a reset series switches to the other available direction");
+        Check(afterReset.HasOtherForecastHistory && BatteryTime.Compact(afterReset)==null &&
+            !afterReset.RemainingMinutes.HasValue,"Reset drops queued estimates and keeps the other mode hidden");
         reopened.Reset(false);
         Check(BatteryTime.Compact(reopened.ForDisplay(afterReset))=="Замер","Explicit reset discards the saved forecast");
-        Check(mouse.ForDisplay(Reading(94,false)).RemainingMinutes==9,"Separate device history survives resets");
+        Check(mouse.ForDisplay(Reading(94,true)).RemainingMinutes==9,"Separate device history survives resets");
         var noBatteryUse=Reading(94,false);
         noBatteryUse.ExternalPower=true;
         Check(BatteryTime.Compact(mouse.ForDisplay(noBatteryUse))==null,"USB power without charging shows no estimate");
@@ -79,7 +82,7 @@ internal static class CheckBatteryForecast
         Seed(folder,"battery-basilisk-discharge",now.AddDays(-31),5,10,75);
         var model=new BatteryForecast(true,folder,()=>now);
         var fallback=model.ForDisplay(Reading(94,false));
-        Check(fallback.RemainingMinutes==940 && fallback.ForecastIsFallback && !fallback.ForecastCharging,
+        Check(fallback.RemainingMinutes==940 && fallback.ForecastIsFallback && !fallback.Charging,
             "Older saved history survives restart and expiration of the recent window");
 
         model.Observe(Reading(94,false),"receiver",true,TimeSpan.Zero);
@@ -96,6 +99,17 @@ internal static class CheckBatteryForecast
         Check(reopened.ForDisplay(Reading(88,false)).RemainingMinutes==1760,"Fresh estimate survives restart");
     }
 
+    private static void DeleteEmptyFolder(string folder)
+    {
+        try { Directory.Delete(folder); }
+        catch(IOException)
+        {
+            // Windows can briefly retain directory entries for files pending deletion.
+            System.Threading.Thread.Sleep(100);
+            Directory.Delete(folder);
+        }
+    }
+
     private static void Main()
     {
         var folder=Path.Combine(Path.GetTempPath(),"not-synapse-forecast-"+Guid.NewGuid().ToString("N"));
@@ -104,7 +118,7 @@ internal static class CheckBatteryForecast
         try
         {
             var now=new DateTime(2026,12,31,15,0,0,DateTimeKind.Utc);
-            OppositeDirection(modes.FullName,now);
+            CurrentDirection(modes.FullName,now);
             OlderHistory(older.FullName,now);
             Console.WriteLine("OK: both devices, direction changes, fresh and older histories, restart, reset and display labels");
         }
@@ -113,9 +127,9 @@ internal static class CheckBatteryForecast
             foreach(var fixture in new[]{modes,older})
             {
                 foreach(var file in fixture.GetFiles()) file.Delete();
-                fixture.Delete();
+                DeleteEmptyFolder(fixture.FullName);
             }
-            Directory.Delete(folder);
+            DeleteEmptyFolder(folder);
         }
     }
 }
