@@ -24,14 +24,8 @@ namespace BarracudaOverlay
             return args.Skip(2).SequenceEqual(Spectrum) || args.Skip(2).SequenceEqual(ZeroParameterSpectrum);
         }
 
-        internal static byte ApplyLighting(int[] colors, int[] brightness, MouseLightAction action)
-        {
-            return WithReceiver((get, write) => SetLighting(colors, brightness, action, get,
-                payload => write(15, payload.Length == 3 ? (byte)4 : (byte)2, payload)));
-        }
-
         // Only snapshot commands that can change. Power buttons never touch the effect.
-        // Bank zero is only read to verify the effective state. Never write to it.
+        // The persistent writer only reads bank zero. DirectFrames handles transient effects separately.
         private static List<byte[]> ReadLights(QuerySetting get, byte bank, byte slot, bool includeEffect)
         {
             var commands = new List<byte[]>();
@@ -40,16 +34,16 @@ namespace BarracudaOverlay
                 if (includeEffect)
                 {
                     byte[] effect = get(15, 0x82, 12, bank, zone);
-                    if (effect == null || effect[0] != 0 || effect[1] != zone)
+                    if (effect == null || effect.Length!=12 || effect[0] != 0 || effect[1] != zone)
                         throw new IOException("Не удалось проверить эффект подсветки.");
                     var color = effect.Take(effect[2] == 1 ? 9 : 12).ToArray();
                     color[0] = slot;
-                    if (!ValidLightingWrite(2, color))
+                    if (!ValidLightingWrite(2, color) || effect.Skip(color.Length).Any(b=>b!=0))
                         throw new IOException("Текущий эффект не распознан. Можно включить или выключить подсветку без смены эффекта.");
                     commands.Add(color);
                 }
                 byte[] level = get(15, 0x84, 3, bank, zone);
-                if (level == null || level[0] != bank || level[1] != zone)
+                if (level == null || level.Length!=3 || level[0] != bank || level[1] != zone)
                     throw new IOException("Не удалось проверить все зоны подсветки.");
                 commands.Add(new byte[] { slot, zone, level[2] });
             }
@@ -70,12 +64,21 @@ namespace BarracudaOverlay
         internal static byte SetLighting(int[] colors, int[] brightness, MouseLightAction action,
             QuerySetting get, Action<byte[]> write)
         {
+            byte slot;
+            var plan=PrepareLighting(colors,brightness,action,get,out slot);
+            return CommitLighting(slot,plan,get,write);
+        }
+
+        private static List<Setting> PrepareLighting(int[] colors,int[] brightness,MouseLightAction action,
+            QuerySetting get,out byte slot)
+        {
+            if (!Enum.IsDefined(typeof(MouseLightAction),action)) throw new ArgumentOutOfRangeException("action");
             if (colors.Length != 3 || brightness.Length != 3 || colors.Any(c => c < 0 || c > 0xffffff) ||
                 brightness.Any(n => n < 0 || n > 100)) throw new ArgumentException("Проверьте цвет и яркость.");
             bool includeEffect = action == MouseLightAction.Colors || action == MouseLightAction.Spectrum;
             if (action == MouseLightAction.Off) brightness = new int[3];
             if (action == MouseLightAction.On && brightness.All(n => n == 0)) brightness = new[] { 33, 33, 33 };
-            byte slot = ReadInventory(get).Active;
+            slot = ReadInventory(get).Active;
             if (slot == 0) throw new IOException("Не удалось определить активный слот мыши.");
             var before = ReadLights(get, slot, slot, includeEffect);
             var live = ReadLights(get, 0, slot, includeEffect);
@@ -97,17 +100,23 @@ namespace BarracudaOverlay
             if (live.Where((v, i) => !v.SequenceEqual(before[i])).Any())
                 throw new IOException("Текущая подсветка отличается от профиля. Отключите сторонние эффекты.");
             CheckSlot(get, slot);
+            return target.Select((row,i)=>new Setting { Type=15,Command=row.Length==3 ? (byte)4 : (byte)2,
+                Before=before[i],Target=row }).ToList();
+        }
+
+        private static byte CommitLighting(byte slot,List<Setting> plan,QuerySetting get,Action<byte[]> write)
+        {
+            bool includeEffect=plan.Any(field=>field.Command==2);
             var undo = new Stack<byte[]>();
             try
             {
-                for (int i = 0; i < target.Count; i++)
+                foreach (var field in plan.Where(f=>f.Changed))
                 {
-                    if (target[i].SequenceEqual(before[i])) continue;
                     // A missing acknowledgement does not mean the command was ignored.
-                    undo.Push(before[i]);
-                    write(target[i]);
+                    undo.Push(field.Before);
+                    write(field.Target);
                 }
-                if (undo.Count > 0) VerifyLights(get, slot, target, includeEffect);
+                if (undo.Count > 0) VerifyLights(get, slot, plan.Select(f=>f.Target).ToList(), includeEffect);
                 return slot;
             }
             catch (IOException error)
@@ -117,7 +126,7 @@ namespace BarracudaOverlay
                     try { write(old); }
                     catch (IOException) { /* Read back even if a reply was lost. */ }
                 }
-                try { VerifyLights(get, slot, before, includeEffect); }
+                try { VerifyLights(get, slot, plan.Select(f=>f.Before).ToList(), includeEffect); }
                 catch (IOException)
                 {
                     throw new IOException(error.Message + " Проверьте подсветку слота " + slot +

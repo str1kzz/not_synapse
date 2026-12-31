@@ -51,7 +51,7 @@ namespace BarracudaOverlay
         private static extern bool SetProcessDPIAware();
     }
 
-    internal sealed class BatteryOverlay : Form
+    internal sealed partial class BatteryOverlay : Form
     {
         private const int CompactWidth = 103;
         private const int RuntimeMinWidth = 132;
@@ -129,6 +129,12 @@ namespace BarracudaOverlay
         private KeyboardHookProc keyboardHookProc;
         private readonly HashSet<Keys> consumedKeys = new HashSet<Keys>();
         private SettingsDialog settingsDialog;
+        private BasiliskLocalRuntime localActions;
+        private BasiliskGameSlotRuntime gameSlots;
+        private bool openingSettings;
+        private BasiliskLightRuntime automaticLights;
+        private BasiliskChroma chroma;
+        private bool displaySleeping;
         private bool SettingsWindowOpen
         {
             get { return settingsDialog != null && settingsDialog.WindowState != FormWindowState.Minimized; }
@@ -238,6 +244,7 @@ namespace BarracudaOverlay
             menu.Items.Add(new NocturneActionItem("Выход", NocturneIcon.Exit, delegate { Close(); }) { Danger = true });
             trayChargingTimer.Tick += delegate { RefreshTrayIcons(true); };
             ApplyTrayMode();
+            if (IsHandleCreated) ReloadLocalActions();
 
             linkTimer.Tick += delegate
             {
@@ -271,10 +278,77 @@ namespace BarracudaOverlay
             TryStageShortcut(settings.MicrophoneHotkey, registeredShortcuts);
             if (HasChord(settings))
                 StartKeyboardHook();
+            if (sharedTray!=null) ReloadLocalActions();
+        }
+
+        private void ReloadLocalActions()
+        {
+            // A custom settings path belongs to an isolated test instance.
+            if (settingsPath!=null || !IsHandleCreated || closing) return;
+            string error;
+            var profiles=BasiliskProfiles.LoadForApp(BasiliskProfiles.FileName,out error);
+            bool liveLighting=error==null && !profiles.Current.LightOff && profiles.UsesChroma;
+            if (liveLighting && chroma==null) chroma=new BasiliskChroma(Handle,LocalActionWarning);
+            if (chroma!=null)
+            {
+                chroma.DisplayChanged(displaySleeping);
+                chroma.Reload(liveLighting ? profiles : null);
+            }
+            bool directRules=error==null && !profiles.Current.LightOff && !liveLighting && !profiles.PauseLightRules;
+            if (automaticLights==null && directRules && profiles.AutoLighting)
+            {
+                automaticLights=new BasiliskLightRuntime(AutomaticLightWarning);
+                automaticLights.DisplayChanged(displaySleeping);
+            }
+            if (automaticLights!=null)
+                automaticLights.Reload(directRules && profiles.LightsOnDisplayOff,
+                    directRules ? profiles.LightsIdleMinutes : 0);
+            if (gameSlots==null && error==null && profiles.Profiles.Any(p=>p.GameSlot!=0))
+            {
+                gameSlots=new BasiliskGameSlotRuntime(AutomaticLightWarning,
+                    ()=>automaticLights!=null && automaticLights.BlocksSlotSwitch);
+                if (settingsDialog!=null || openingSettings) gameSlots.PauseAsync();
+            }
+            if (gameSlots!=null) gameSlots.Reload(error==null ? profiles : null);
+            if (error!=null || !profiles.Profiles.Any(p=>p.LocalActions!=null && p.LocalActions.Length>0))
+            {
+                if (localActions!=null) localActions.Dispose();
+                localActions=null;
+                return;
+            }
+            if (localActions==null) localActions=new BasiliskLocalRuntime(Handle,LocalActionWarning);
+            localActions.ProfileChanged=name=>{
+                if (closing || !IsHandleCreated || IsDisposed || Disposing) return;
+                string text="Профиль действий на ПК · "+name;
+                if (sharedTray.Visible) sharedTray.ShowBalloonTip(3000,"Basilisk",text,ToolTipIcon.Info);
+                else mouse.LocalProfile(text);
+            };
+            localActions.ChromaCommand=command=>chroma!=null && chroma.Adjust(command);
+            localActions.Reload(profiles);
+        }
+
+        private void AutomaticLightWarning(string warning)
+        {
+            if (cancellation.IsCancellationRequested || IsDisposed || Disposing) return;
+            if (closing)
+                MessageBox.Show(warning,"Basilisk",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            else LocalActionWarning(warning);
+        }
+
+        private void LocalActionWarning(string warning)
+        {
+            if (closing || !IsHandleCreated || IsDisposed || Disposing) return;
+            if (InvokeRequired) { BeginInvoke(new Action<string>(LocalActionWarning),warning); return; }
+            if (sharedTray.Visible) sharedTray.ShowBalloonTip(4500,"Basilisk",warning,ToolTipIcon.Warning);
+            else mouse.LocalWarning(warning);
         }
 
         protected override void OnHandleDestroyed(EventArgs e)
         {
+            if (chroma!=null) chroma.Dispose();
+            chroma=null;
+            if (localActions!=null) localActions.Dispose();
+            localActions=null;
             StopKeyboardHook();
             foreach (int id in registeredShortcuts.Values)
                 UnregisterHotKey(hotkeyWindow, id);
@@ -285,9 +359,16 @@ namespace BarracudaOverlay
 
         protected override void WndProc(ref Message message)
         {
+            if (chroma!=null && message.Msg==0xff) chroma.Process(ref message);
+            if (localActions!=null && message.Msg==0xff) localActions.ProcessDpiInput(ref message);
             bool? displayOff = LightingSensors.ReadDisplay(message.Msg, message.WParam, message.LParam);
             if (displayOff.HasValue && lighting != null)
+            {
                 lighting.DisplayChanged(displayOff.Value);
+                displaySleeping=displayOff.Value;
+                if (chroma!=null) chroma.DisplayChanged(displaySleeping);
+                if (automaticLights!=null) automaticLights.DisplayChanged(displaySleeping);
+            }
             if (message.Msg == ChordMessage)
             {
                 if (!SettingsWindowOpen && !cancellation.IsCancellationRequested)
@@ -299,6 +380,7 @@ namespace BarracudaOverlay
                 if (!cancellation.IsCancellationRequested)
                 {
                     int id = message.WParam.ToInt32();
+                    if (localActions!=null && localActions.HandleHotkey(id)) return;
                     foreach (var binding in registeredShortcuts)
                     {
                         if (binding.Value != id)
@@ -792,6 +874,7 @@ namespace BarracudaOverlay
                 linkTimer.Start();
             if (device == headset)
             {
+                headsetSession.Observe(reading, DateTime.Now);
                 if (audioDialog != null && previous.Link != reading.Link)
                     audioDialog.RefreshHeadset();
                 autoOffMenu.ObserveLink(previous.Link, reading.Link);
@@ -1149,6 +1232,19 @@ namespace BarracudaOverlay
 
         private async void StopReading(object sender, FormClosingEventArgs e)
         {
+            // Let the user keep editing before stopping timers and device services.
+            if (e.CloseReason == CloseReason.UserClosing && !canClose && !closing &&
+                settingsDialog != null && settingsDialog.HasUnsavedChanges)
+            {
+                closing = true;
+                try
+                {
+                    settingsDialog.ActivateFromTray();
+                    settingsDialog.Close();
+                    if (settingsDialog != null) { e.Cancel = true; return; }
+                }
+                finally { closing = false; }
+            }
             chargingTimer.Stop();
             trayChargingTimer.Stop();
             if (canClose || mouseWatch == null)
@@ -1157,6 +1253,12 @@ namespace BarracudaOverlay
             if (e.CloseReason == CloseReason.WindowsShutDown)
             {
                 cancellation.Cancel();
+                var inputStop=localActions==null ? Task.FromResult(0) : localActions.ShutdownAsync();
+                if (chroma!=null) chroma.Dispose();
+                await BasiliskChroma.StopLedTest();
+                if (automaticLights!=null) await automaticLights.ShutdownAsync();
+                if (gameSlots!=null) await gameSlots.ShutdownAsync();
+                await inputStop;
                 return;
             }
 
@@ -1164,8 +1266,14 @@ namespace BarracudaOverlay
             if (closing || cancellation.IsCancellationRequested)
                 return;
             closing = true;
+            await BasiliskChroma.StopLedTest();
+            var chromaStop=chroma==null ? Task.FromResult(0) : chroma.ShutdownAsync();
+            if (localActions!=null) await localActions.ShutdownAsync();
+            await chromaStop;
             if (settingsDialog != null && settingsDialog.MouseWriteTask != null)
                 await settingsDialog.MouseWriteTask;
+            if (automaticLights!=null) await automaticLights.ShutdownAsync();
+            if (gameSlots!=null) await gameSlots.ShutdownAsync();
             if (settingsDialog != null)
                 settingsDialog.Close();
             if (audioDialog != null)
@@ -1306,9 +1414,9 @@ namespace BarracudaOverlay
             OpenSettings(true);
         }
 
-        private void OpenSettings(bool showUpdates = false)
+        private async void OpenSettings(bool showUpdates = false)
         {
-            if (closing || cancellation.IsCancellationRequested)
+            if (openingSettings || closing || cancellation.IsCancellationRequested)
                 return;
             if (settingsDialog != null)
             {
@@ -1316,6 +1424,13 @@ namespace BarracudaOverlay
                     settingsDialog.SelectUpdatesPage();
                 settingsDialog.ActivateFromTray();
                 return;
+            }
+            if (gameSlots!=null)
+            {
+                openingSettings=true;
+                try { await gameSlots.PauseAsync(); }
+                finally { openingSettings=false; }
+                if (closing || cancellation.IsCancellationRequested || IsDisposed) return;
             }
             string warning = null;
             if (!ShortcutAvailable(settings.Hotkey))
@@ -1332,7 +1447,19 @@ namespace BarracudaOverlay
 
             var dialog = new SettingsDialog(settings, Location, warning, ApplySettings,
                 delegate { SetMoveMode(true); }, updates, lighting) { GetOverlayLocation = delegate { return Location; } };
-            dialog.FormClosed += delegate { settingsDialog = null; };
+            dialog.MouseProfilesSaved=ReloadLocalActions;
+            if (settingsPath==null)
+            {
+                dialog.MouseLightingAvailable=()=>!closing && !displaySleeping &&
+                    (automaticLights==null || !automaticLights.BlocksSlotSwitch);
+                dialog.PauseLiveLighting=()=>chroma==null ? Task.FromResult(0) : chroma.PauseForSettings();
+            }
+            dialog.OpenHeadsetSection = OpenHeadsetSection;
+            dialog.ReadHeadsetStatus = () => headset.Status;
+            dialog.FormClosed += delegate {
+                settingsDialog=null;
+                if (gameSlots!=null && !closing && !cancellation.IsCancellationRequested) gameSlots.Resume();
+            };
             settingsDialog = dialog;
             dialog.Show();
             if (showUpdates)
@@ -1361,7 +1488,7 @@ namespace BarracudaOverlay
             BeginInvoke((Action)Close);
         }
 
-        private void OpenAudio()
+        private void OpenAudio(bool? volume = null)
         {
             if (closing || cancellation.IsCancellationRequested)
                 return;
@@ -1370,8 +1497,14 @@ namespace BarracudaOverlay
                 audioDialog = new NocturneAudioDialog(microphone, () => headset.Status.Link, settings.MonitorLevel,
                     level => SaveOverlayPreference(settings.WithPreferences(monitorLevel: level)));
                 audioDialog.FormClosed += delegate { audioDialog = null; };
-                audioDialog.Show();
+                if (volume.HasValue)
+                {
+                    audioDialog.ShowPage(volume.Value);
+                    audioDialog.Show(settingsDialog);
+                }
+                else audioDialog.Show();
             }
+            else if (volume.HasValue) audioDialog.ShowPage(volume.Value);
             audioDialog.Activate();
         }
 
@@ -1683,6 +1816,10 @@ namespace BarracudaOverlay
             if (disposing && !IsDisposed)
             {
                 LightingSensors.UnregisterDisplay(displayNotification);
+                if (gameSlots!=null) gameSlots.Dispose();
+                gameSlots=null;
+                if (automaticLights!=null) automaticLights.Dispose();
+                automaticLights=null;
                 displayNotification = IntPtr.Zero;
                 if (updates != null)
                 {
@@ -1749,6 +1886,8 @@ namespace BarracudaOverlay
             public BatteryStatus Status { get; private set; }
             public string Description { get; private set; }
             public bool TrayVisible { set { tray.Visible = value; } }
+            public void LocalWarning(string warning) { tray.ShowBalloonTip(4500,"Basilisk",warning,ToolTipIcon.Warning); }
+            public void LocalProfile(string text) { tray.ShowBalloonTip(3000,"Basilisk",text,ToolTipIcon.Info); }
             public bool AnimatingLink
             {
                 get { return linkClock.IsRunning && linkClock.ElapsedMilliseconds < DeviceLinkVisuals.AnimationMs; }

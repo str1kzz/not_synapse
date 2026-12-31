@@ -35,14 +35,16 @@ namespace BarracudaOverlay
             if (BasiliskActions.IsClutch(action))
             {
                 byte[] block = {6,5,5,0,0,0,0};
-                PutWord(block,3,action & 0xffff);
-                PutWord(block,5,action & 0xffff);
+                PutWord(block,3,BasiliskActions.ClutchX(action));
+                PutWord(block,5,BasiliskActions.ClutchY(action));
                 return block;
             }
             return ActionBlocks[action];
         }
 
-        private static byte WithReceiver(Func<QuerySetting, Action<byte,byte,byte[]>, byte> apply)
+        private enum WriteScope { Standard, Hypershift, Slot, Copy, MacroLink, MacroUpload }
+
+        private static T WithReceiver<T>(Func<string,QuerySetting,Action<byte,byte,byte[]>,T> apply, WriteScope scope = WriteScope.Standard)
         {
             lock (Channel)
             {
@@ -50,16 +52,15 @@ namespace BarracudaOverlay
                 string[] paths = CandidatePaths(Battery.PresentHidPaths());
                 if (paths.Any(p => p.IndexOf("pid_00aa", StringComparison.OrdinalIgnoreCase) >= 0))
                     throw new IOException("Отключите кабель мыши и выберите подключение 2,4 ГГц.");
-                using (SafeFileHandle handle = OpenReceiver(paths))
+                string receiver;
+                using (SafeFileHandle handle = OpenReceiver(paths,out receiver))
                 {
                     QuerySetting get = (type, cmd, size, args) =>
                         ReadSetting(handle, CancellationToken.None, type, cmd, size, args);
-                    var mode = get(0, 0x84, 2);
-                    if (mode == null || mode[0] != 0 || mode[1] != 0)
-                        throw new IOException("Закройте ПО Razer и проверьте режим мыши.");
-                    return apply(get, (type, cmd, payload) =>
+                    RequireReceiverMode(get);
+                    return apply(receiver,get, (type, cmd, payload) =>
                     {
-                        byte[] ack = ExchangeSetting(handle, CancellationToken.None, type, cmd, payload.Length, payload);
+                        byte[] ack = ExchangeSetting(handle, CancellationToken.None, type, cmd, payload.Length, payload, scope);
                         if (ack == null || !ack.SequenceEqual(payload))
                             throw new IOException(String.Format("Мышь не подтвердила команду {0:X2}/{1:X2}.",type,cmd));
                     });
@@ -67,8 +68,20 @@ namespace BarracudaOverlay
             }
         }
 
-        private static SafeFileHandle OpenReceiver(string[] paths)
+        // A missing GET is transient on some reconnects. A nonzero mode is
+        // definitive and must never be polled until it changes.
+        internal static void RequireReceiverMode(QuerySetting get)
         {
+            var mode=SlotReader(get,CancellationToken.None)(0,0x84,2);
+            if (mode==null)
+                throw new IOException("Мышь не отвечает. Проверьте режим 2,4 ГГц и подвигайте мышью.");
+            if (mode.Length!=2 || mode[0]!=0 || mode[1]!=0)
+                throw new IOException("Закройте ПО Razer и проверьте режим мыши.");
+        }
+
+        private static SafeFileHandle OpenReceiver(string[] paths,out string receiver)
+        {
+            receiver = null;
             SafeFileHandle found = null;
             try
             {
@@ -84,6 +97,7 @@ namespace BarracudaOverlay
                             throw new IOException("Запись доступна для приёмника 1532:00AB ревизии 0100.");
                         if (found != null) throw new IOException("Оставьте один приёмник Basilisk.");
                         found = handle;
+                        receiver = path;
                     }
                     finally { if (handle != found) handle.Dispose(); }
                 }
@@ -100,16 +114,19 @@ namespace BarracudaOverlay
         private static void CheckSlot(QuerySetting get, byte slot)
         {
             var active = get(5, 0x84, 0);
-            if (active == null || active[0] != slot)
+            if (active == null || active.Length!=1 || active[0] != slot)
                 throw new IOException("Не удалось подтвердить активный слот мыши.");
         }
 
         internal static bool ValidControlWrite(byte type, byte command, byte[] b)
         {
+            if (b==null) return false;
+            if (type == 11) return BasiliskCalibration.ValidWrite(command,b);
             if (type == 0) return command == 5 && b.Length == 1 && (b[0] == 1 || b[0] == 2 || b[0] == 8);
             if (type == 7)
             {
-                if (command == 1) return b.Length == 1 && b[0] >= 12 && b[0] <= 77;
+                // 00AB rev 0100, Synapse 4.0.896: 30% = 4D, 50% = 80, 100% = FF.
+                if (command == 1) return b.Length == 1 && b[0] >= 12;
                 if (command != 3 || b.Length != 2) return false;
                 int seconds = Word(b,0);
                 return seconds >= 60 && seconds <= 900 && seconds % 60 == 0;
@@ -138,19 +155,38 @@ namespace BarracudaOverlay
 
             // Global controls have no bank. For banked controls compare both the assigned
             // profile and the effective state. Keep the original payload for exact rollback.
-            internal byte[] Read(QuerySetting get)
+            internal byte[] Read(QuerySetting get,bool verifyLive=true)
             {
                 bool banked = Type == 2 || Type == 4;
                 byte[] args = banked ? Target.Take(Command == 12 ? 3 : 1).ToArray() : new byte[0];
                 byte[] value = get(Type,(byte)(Command | 128),Target.Length,args);
-                if (value == null || !value.Take(args.Length).SequenceEqual(args) ||
+                // After a Hypershift edit, normal GET also carries marker 1. Check both banks
+                // and the other selector before constructing a normal-layer SET or rollback.
+                if (Type==2 && Command==12 && value!=null && value.Length==10 && value[2]==1)
+                {
+                    int key=Array.IndexOf(ButtonIds,args[1]);
+                    if (key<1 || value[0]!=args[0] || value[1]!=args[1])
+                        throw new IOException("Изменился слот или номер кнопки.");
+                    var pair=ReadLayerPair(args[0],key,get,CancellationToken.None);
+                    if (!value.Skip(1).SequenceEqual(pair.NormalReport.Skip(1)))
+                        throw new IOException("Обычный слой изменился. Прочитайте назначения заново.");
+                    value=(byte[])value.Clone();
+                    value[2]=0;
+                    if (!ValidControlWrite(Type,Command,value))
+                        throw new IOException("Назначение защищено от изменения. Проверьте Hypershift.");
+                    return value;
+                }
+                if (Type==2 && Command==12 && value!=null && value.Length==10 &&
+                    value.Take(3).SequenceEqual(args) && DecodeAction(value)<0)
+                    throw new IOException("Назначение выбранной кнопки не поддерживается (02/0C). Оно останется без изменений.");
+                if (value == null || value.Length!=Target.Length || !value.Take(args.Length).SequenceEqual(args) ||
                     !ValidControlWrite(Type,Command,value))
                     throw new IOException(String.Format("Не удалось прочитать или распознать параметр {0:X2}/{1:X2}.",Type,Command));
-                if (banked)
+                if (banked && verifyLive)
                 {
                     args[0] = 0;
                     byte[] live = get(Type,(byte)(Command | 128),Target.Length,args);
-                    if (live == null || live[0] != 0 || !value.Skip(1).SequenceEqual(live.Skip(1)))
+                    if (live == null || live.Length!=value.Length || live[0] != 0 || !value.Skip(1).SequenceEqual(live.Skip(1)))
                         throw new IOException("Текущие параметры мыши отличаются от выбранного слота.");
                 }
                 return value;
@@ -190,17 +226,20 @@ namespace BarracudaOverlay
             return result;
         }
 
-        internal static byte ApplyControls(BasiliskProfiles data, MouseSection section, int key)
-        {
-            return WithReceiver((get,write) => SetControls(data,section,key,get,write));
-        }
-
         internal static byte SetControls(BasiliskProfiles data, MouseSection section, int key,
             QuerySetting get, Action<byte,byte,byte[]> write)
         {
+            byte slot;
+            var plan=PrepareControls(data,section,key,get,out slot);
+            return CommitControls(section,slot,plan,get,write);
+        }
+
+        private static List<Setting> PrepareControls(BasiliskProfiles data,MouseSection section,int key,
+            QuerySetting get,out byte slot)
+        {
             if (!data.Valid()) throw new ArgumentException("Проверьте значения в профиле мыши.");
             var p = data.Current;
-            byte slot = ReadInventory(get).Active;
+            slot = ReadInventory(get).Active;
             if (slot == 0) throw new IOException("Не удалось определить активный слот мыши.");
             var plan = new List<Setting>();
             Func<byte,byte,byte[],Setting> add = (type,cmd,target) => {
@@ -215,6 +254,8 @@ namespace BarracudaOverlay
                     var table = new byte[38];
                     table[0] = slot;
                     var stages = add(4,6,table);
+                    if (stages.Before.Skip(3+7*stages.Before[2]).Any(value=>value!=0))
+                        throw new IOException("За пределами ступеней DPI есть неизвестные данные. Запись отменена.");
                     stages.Target = EncodeStages(stages.Before,p);
                     byte[] scalar = {slot,0,0,0,0,0,0};
                     PutWord(scalar,1,p.X[p.Stage]);
@@ -234,6 +275,8 @@ namespace BarracudaOverlay
                     add(2,20,new byte[] {slot,(byte)(p.FreeSpin ? 1 : 0)});
                     if (p.Smart) add(2,23,new byte[] {slot,1});
                     add(2,22,new byte[] {slot,(byte)(p.Acceleration ? 1 : 0)});
+                    if (plan.Where(f=>f.Command==20 || f.Command==23).All(f=>f.Before[1]==1))
+                        throw new IOException("Одновременно включены свободная прокрутка и Smart-Reel. Проверьте режим колеса.");
                     break;
                 case MouseSection.Power:
                     var low = add(7,1,new byte[] {(byte)((data.Threshold*255+50)/100)});
@@ -248,32 +291,58 @@ namespace BarracudaOverlay
             if (plan.Any(f => !ValidControlWrite(f.Type,f.Command,f.Target)))
                 throw new IOException("Проверьте параметры записи.");
             CheckSlot(get,slot);
+            return plan;
+        }
+
+        private static byte CommitControls(MouseSection section,byte slot,List<Setting> plan,
+            QuerySetting get,Action<byte,byte,byte[]> write)
+        {
             if (!plan.Any(f => f.Changed)) return slot;
             var sent = new List<Setting>();
+            bool staged=section==MouseSection.Wheel || section==MouseSection.Power;
             try
             {
                 foreach (var f in plan.Where(f => f.Changed))
                 {
+                    // A selector ACK cannot prove the other wheel mode is off.
+                    // Check pending fields too before issuing a dependent SET.
+                    if (staged && sent.Count>0) VerifyControls(get,slot,plan,sent);
                     sent.Add(f);
                     write(f.Type,f.Command,f.Target);
                 }
-                VerifyControls(get,slot,plan,false);
+                VerifyControls(get,slot,plan,sent);
             }
             catch (IOException error)
             {
                 // A table write can also update the scalar. Restore the table first and scalar last.
-                sent.Reverse();
+                // On power rollback keep the sleep timer last, just as on apply.
+                if (section!=MouseSection.Power) sent.Reverse();
                 if (section == MouseSection.Sensor && plan[0].Changed)
                 {
                     sent.Remove(plan[1]);
                     sent.Add(plan[1]);
                 }
-                foreach (var f in sent)
+                try
                 {
-                    try { write(f.Type,f.Command,f.Before); }
-                    catch (IOException) { /* Verify actual state even after a lost response. */ }
+                    foreach (var f in sent)
+                    {
+                        if (staged)
+                        {
+                            // A lost ACK can mean no change, and the live wheel
+                            // may lag the stored value. Only undo our exact SET.
+                            if (!f.Read(get,false).SequenceEqual(f.Target)) continue;
+                            if (section==MouseSection.Wheel && f.Before[1]==1 && (f.Command==20 || f.Command==23))
+                            {
+                                var other=plan.Single(p=>p.Command==(f.Command==20 ? 23 : 20));
+                                if (other.Read(get)[1]!=0) continue;
+                            }
+                            CheckSlot(get,slot);
+                        }
+                        try { write(f.Type,f.Command,f.Before); }
+                        catch (IOException) { /* Verify actual state even after a lost response. */ }
+                    }
+                    VerifyControls(get,slot,plan,null);
                 }
-                try { VerifyControls(get,slot,plan,true); }
                 catch (IOException)
                 {
                     throw new IOException(error.Message+" Восстановление не подтверждено. Проверьте раздел и слот "+slot+".",error);
@@ -283,10 +352,10 @@ namespace BarracudaOverlay
             return slot;
         }
 
-        private static void VerifyControls(QuerySetting get, byte slot, List<Setting> plan, bool restore)
+        private static void VerifyControls(QuerySetting get,byte slot,List<Setting> plan,List<Setting> sent)
         {
             foreach (var f in plan)
-                if (!f.Read(get).SequenceEqual(restore ? f.Before : f.Target))
+                if (!f.Read(get).SequenceEqual(sent!=null && sent.Contains(f) ? f.Target : f.Before))
                     throw new IOException(String.Format("Не совпало значение {0:X2}/{1:X2}.",f.Type,f.Command));
             CheckSlot(get,slot);
         }

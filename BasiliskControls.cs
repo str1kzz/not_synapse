@@ -210,7 +210,7 @@ namespace BarracudaOverlay
             int x = ui.S(profile ? 34 : 11);
             if (SelectedIndex >= 0)
                 MouseUi.TextAt(g, Items[SelectedIndex].ToString(), Font, new Rectangle(x,0,Width-x-ui.S(26),Height),
-                    Enabled ? MouseUi.Ink : MouseUi.C(0x868a90));
+                    Enabled ? MouseUi.Ink : MouseUi.C(0x868a90),TextFormatFlags.EndEllipsis);
             g.ScaleTransform(ui.Scale, ui.Scale);
             using (var p = new Pen(MouseUi.C(Enabled ? 0xacb7c4 : 0x636b73), 1.25f))
             {
@@ -238,6 +238,7 @@ namespace BarracudaOverlay
             Invalidate();
         }
         internal int Value { get; set; }
+        internal string MappingAction { get; set; }
         private bool Hot, Down;
         internal MouseButton(MouseUi ui, MouseStyle style, bool selected)
         {
@@ -298,7 +299,7 @@ namespace BarracudaOverlay
                         if (offset >= ui.S(7))
                         {
                             int left = (Width - MouseUi.Measure(Text,Font) - offset) / 2;
-                            using (var b = new SolidBrush(green)) g.FillEllipse(b,left,mid-ui.S(2),ui.S(5),ui.S(5));
+                            using (var b = new SolidBrush(MouseUi.C(Value))) g.FillEllipse(b,left,mid-ui.S(2),ui.S(5),ui.S(5));
                             r.X += offset/2;
                         }
                     }
@@ -313,6 +314,25 @@ namespace BarracudaOverlay
                     ink = selected ? green : MouseUi.Ink;
                     break;
                 case MouseStyle.Mapping:
+                    if (MappingAction!=null)
+                    {
+                        if (selected || hover) MouseUi.Box(g,r,ui.S(8),
+                            selected ? MouseUi.C(0x273329) : over,selected ? MouseUi.C(0x44583b) : clear);
+                        var badge=new Rectangle(ui.S(6),mid-ui.S(11),ui.S(22),ui.S(22));
+                        MouseUi.Box(g,badge,ui.S(6),selected ? green : MouseUi.C(0x2a3038),clear);
+                        MouseUi.TextAt(g,Value.ToString(),ui.Face(12,true),badge,selected ? Color.Black : muted,align);
+                        bool stack=Height>=ui.S(40) && Width<ui.S(300);
+                        int left=ui.S(36);
+                        int split=stack ? Width-ui.S(5) : Math.Min(ui.S(196),Math.Max(ui.S(147),Width/2));
+                        int line=stack ? Height/2 : Height;
+                        MouseUi.TextAt(g,Text,Font,new Rectangle(left,0,split-left,line),MouseUi.Ink,TextFormatFlags.EndEllipsis);
+                        int x=stack ? left : split+ui.S(5);
+                        MouseUi.TextAt(g,MappingAction,ui.Face(stack ? 12 : 13),
+                            new Rectangle(x,stack ? line : 0,Width-x-ui.S(6),line),
+                            selected ? green : muted,TextFormatFlags.EndEllipsis | (stack ? TextFormatFlags.Left : TextFormatFlags.Right));
+                        if (Focused && ShowFocusCues) MouseUi.Box(g,r,ui.S(8),clear,green);
+                        return;
+                    }
                     if (selected) MouseUi.Box(g,r,ui.S(6),MouseUi.C(0x293720),clear);
                     ink = hover ? Color.White : selected ? green : MouseUi.C(0xb7c1ce);
                     MouseUi.TextAt(g,Value.ToString(),ui.Face(12),new Rectangle(ui.S(6),0,ui.S(18),Height),ink,align);
@@ -384,6 +404,8 @@ namespace BarracudaOverlay
     // Keep NumericUpDown's validation, exact values and keyboard handling, replacing only the spinner.
     internal sealed class MouseNumber : NumericUpDown
     {
+        internal bool HideSpinner;
+        internal void CommitText() { if (UserEdit && !IsDisposed) ValidateEditText(); }
         internal MouseNumber()
         {
             BorderStyle = BorderStyle.None;
@@ -397,6 +419,8 @@ namespace BarracudaOverlay
             // UpDownBase always reserves the system spinner width, even if it is hidden.
             // Size the actual edit to the requested width and clip the spinner out of hit testing.
             var editor = Controls.OfType<TextBox>().Single();
+            if (HideSpinner)
+                foreach (Control child in Controls) if (child!=editor) child.Visible=false;
             if (Region != null) return;
             int requested = Width;
             Width += Width-editor.Width;

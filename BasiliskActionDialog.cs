@@ -9,23 +9,54 @@ namespace BarracudaOverlay
     {
         private static readonly string[] Categories = { "Мышь", "Клавиатура", "DPI", "Мультимедиа" };
         private static readonly string[] KeyGroups = { "A – M", "N – Z", "Цифры", "Ввод", "Символы", "F1 – F12",
-            "Навигация", "Цифровой блок", "Num 1 – 0", "Другие" };
-        private static readonly int[] Starts = { 4,17,30,40,45,58,70,83,89,99,102 };
+            "Навигация", "Цифровой блок", "Num 1 – 0", "Другие", "F13 – F24" };
+        private static readonly int[] Starts = { 4,17,30,40,45,58,70,83,89,99,104,116 };
+        // All presets use the existing single-key HID format, including the Win modifier.
+        private sealed class Shortcut
+        {
+            internal readonly string Title;
+            internal readonly int Mask,Code;
+            internal Shortcut(string title,int mask,Keys key)
+            {
+                Title=title;
+                Mask=mask;
+                Code=BasiliskActions.Usage(key);
+            }
+        }
+        private static readonly Shortcut[] Shortcuts = {
+            new Shortcut("Рабочий стол",8,Keys.D),new Shortcut("Проводник",8,Keys.E),
+            new Shortcut("Просмотр задач",8,Keys.Tab),new Shortcut("Переключить окно",4,Keys.Tab),
+            new Shortcut("Параметры",8,Keys.I),new Shortcut("Поиск",8,Keys.S),
+            new Shortcut("Диспетчер задач",3,Keys.Escape),new Shortcut("Снимок области",10,Keys.S),
+            new Shortcut("История буфера",8,Keys.V),new Shortcut("Закрепить слева",8,Keys.Left),
+            new Shortcut("Закрепить справа",8,Keys.Right),new Shortcut("Новый рабочий стол",9,Keys.D),
+            new Shortcut("Стол слева",9,Keys.Left),new Shortcut("Стол справа",9,Keys.Right),
+            new Shortcut("Закрыть окно",4,Keys.F4),new Shortcut("Блокировка ПК",8,Keys.L),
+            new Shortcut("Вырезать",1,Keys.X),new Shortcut("Обновить",0,Keys.F5),
+            new Shortcut("Меню кнопки «Пуск»",8,Keys.X),new Shortcut("Лупа · увеличить",8,Keys.Oemplus),
+            new Shortcut("Лупа · уменьшить",8,Keys.OemMinus),new Shortcut("Закрыть лупу",8,Keys.Escape)
+        };
         private readonly MouseUi ui;
         private readonly Panel body;
         private readonly Label summary;
         private readonly MouseButton save;
         private readonly MouseButton[] tabs = new MouseButton[4];
-        private readonly int[] choices = { 0,11,6,21 };
-        private int group, usage, mask, dpi;
+        private int usage, mask, dpiX, dpiY;
+        private bool separateAxes;
         private MouseButton capture;
         private bool listening;
-        internal int Selection { get { return choices[group]; } }
+        private readonly bool embedded;
+        private readonly Action cancel;
+        internal int Selection { get; private set; }
 
-        internal BasiliskActionDialog(int key, int action, float scale)
+        internal BasiliskActionDialog(int key, int action, float scale, string saveText="В черновик",
+            Action<int> acceptAction=null,Action cancelAction=null)
         {
+            embedded=acceptAction!=null;
+            cancel=cancelAction ?? Close;
+            if (embedded) TopLevel=false;
             ui = new MouseUi(scale);
-            NocturneHelp.Install(this);
+            if (!embedded) NocturneHelp.Install(this);
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterParent;
@@ -33,24 +64,40 @@ namespace BarracudaOverlay
             DoubleBuffered = true;
             BackColor = MouseUi.Page;
             Text = AccessibleName = "Действие кнопки";
-            ClientSize = new Size(ui.S(510),ui.S(390));
-            using (var path = NocturneTheme.Rounded(ClientRectangle,ui.S(16))) Region = new Region(path);
-            var title = ui.Label(this,(key+1)+". "+BasiliskProfile.Buttons[key],20,12,412,32,19,true);
-            NocturneHelp.Bind(title,"Назначения кнопок");
-            NocturneHelp.Mark(title);
-            ui.Button(this,"×",460,12,32,32,Close,MouseStyle.Close,false,21).AccessibleName = "Закрыть";
+            ClientSize = embedded ? new Size(ui.S(528),ui.S(449)) : new Size(ui.S(510),ui.S(390));
+            if (!embedded)
+            {
+                using (var path = NocturneTheme.Rounded(ClientRectangle,ui.S(16))) Region = new Region(path);
+                var title = ui.Label(this,(key+1)+". "+BasiliskProfile.Buttons[key],20,12,412,32,19,true);
+                NocturneHelp.Bind(title,"Назначения кнопок");
+                NocturneHelp.Mark(title);
+                ui.Button(this,"×",460,12,32,32,Close,MouseStyle.Close,false,21).AccessibleName = "Закрыть";
+            }
             for (int i=0;i<tabs.Length;i++)
             {
                 int index=i;
-                tabs[i]=ui.Button(this,Categories[i],20+i*119,54,113,34,() => ShowGroup(index),MouseStyle.Segment);
+                tabs[i]=ui.Button(this,Categories[i],embedded ? i*133 : 20+i*119,embedded ? 0 : 54,
+                    embedded ? 129 : 113,34,() => ShowGroup(index),MouseStyle.Segment);
             }
-            body=ui.Put(this,new MousePanel(0,MouseUi.Page,Color.Empty),20,101,472,214);
-            summary=ui.Label(this,"",20,329,230,38,14,true,MouseUi.Green);
-            ui.Button(this,"Отмена",252,329,100,38,Close,MouseStyle.Secondary);
-            save=ui.Button(this,"В черновик",360,329,130,38,() => DialogResult=DialogResult.OK,MouseStyle.Primary);
+            body=ui.Put(this,new MousePanel(0,MouseUi.Page,Color.Empty),embedded ? 28 : 20,embedded ? 54 : 101,472,214);
+            if (embedded)
+            {
+                var help=ui.Put(this,new MousePanel(ui.S(10),MouseUi.Card,MouseUi.Line),0,279,528,86);
+                summary=ui.Label(help,"",12,5,504,25,14,true,MouseUi.Green);
+                ui.Note(help,"Встроенное действие работает без приложения. После настройки нажмите «Сохранить…» и подтвердите запись в мышь.",12,33,504);
+            }
+            else summary=ui.Label(this,"",20,329,230,38,14,true,MouseUi.Green);
+            int y=embedded ? 411 : 329;
+            ui.Button(this,"Отмена",embedded ? 259 : 252,y,embedded ? 114 : 100,38,cancel,MouseStyle.Secondary);
+            save=ui.Button(this,saveText,embedded ? 383 : 360,y,embedded ? 145 : 130,38,delegate {
+                if (embedded) acceptAction(Selection);
+                else DialogResult=DialogResult.OK;
+            },MouseStyle.Primary);
             int initial=BasiliskActions.Group(action);
-            choices[initial]=action;
-            dpi=BasiliskActions.IsClutch(action) ? action & 65535 : action==14 ? 800 : 400;
+            Selection=action;
+            dpiX=BasiliskActions.IsClutch(action) ? BasiliskActions.ClutchX(action) : 400;
+            dpiY=BasiliskActions.IsClutch(action) ? BasiliskActions.ClutchY(action) : 400;
+            separateAxes=dpiX!=dpiY;
             usage=BasiliskActions.IsKeyboard(action) ? action & 255 : action==12 ? 25 : 6;
             mask=BasiliskActions.IsKeyboard(action) ? (action >> 8) & 15 : 1;
             ShowGroup(initial);
@@ -59,12 +106,12 @@ namespace BarracudaOverlay
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            MouseUi.Box(e.Graphics,ClientRectangle,ui.S(16),Color.Transparent,MouseUi.C(0x454e59));
+            if (!embedded) MouseUi.Box(e.Graphics,ClientRectangle,ui.S(16),Color.Transparent,MouseUi.C(0x454e59));
         }
 
         private void Choose(int action)
         {
-            choices[group]=action;
+            Selection=action;
             summary.Text=BasiliskActions.Name(action);
             foreach (var b in body.Controls.OfType<MouseButton>())
                 if (b.Tag is int) { b.SetSelected((int)b.Tag==action); }
@@ -73,7 +120,6 @@ namespace BarracudaOverlay
         private void ShowGroup(int index)
         {
             StopCapture();
-            group=index;
             for (int i=0;i<tabs.Length;i++) tabs[i].SetSelected(i==index);
             body.SuspendLayout();
             while (body.Controls.Count>0) body.Controls[0].Dispose();
@@ -91,23 +137,56 @@ namespace BarracudaOverlay
                 }
                 if (index==2) Clutch();
             }
+            // Browsing another category must not replace the last explicit selection.
             Choose(Selection);
             body.ResumeLayout(true);
         }
 
         private void Clutch()
         {
-            NocturneHelp.Mark(ui.Label(body,"Свой DPI при удержании",0,95,215,34,14,true));
-            var n=new MouseNumber {Minimum=100, Maximum=30000, Increment=50, Value=dpi,
-                AccessibleName="DPI при удержании", Font=ui.Face()};
-            var box=ui.Put(body,new MousePanel(ui.S(8),n.BackColor,MouseUi.Line),218,95,122,34);
-            ui.Button(box,"−",1,3,28,28,n.DownButton,MouseStyle.Nudge,false,17).AccessibleName = "Уменьшить DPI при удержании";
-            ui.Button(box,"+",93,3,28,28,n.UpButton,MouseStyle.Nudge,false,17).AccessibleName = "Увеличить DPI при удержании";
+            NocturneHelp.Mark(ui.Label(body,"Свой DPI при удержании",0,86,215,30,14,true));
+            var split=ui.Put(body,new MouseSwitch(ui) { Text="Раздельно по X и Y",
+                AccessibleName="Раздельный DPI при удержании по X и Y", Font=ui.Face(), Checked=separateAxes },
+                250,86,220,30);
+            NocturneHelp.Bind(split,"Удержание DPI");
+            var xLabel=ui.Label(body,"",0,122,32,34,14,true);
+            var yLabel=ui.Label(body,"Y",171,122,20,34,14,true);
+            ClutchField(36,"X",dpiX,value=>dpiX=value);
+            MousePanel yField=null;
+            Action showAxes=delegate {
+                xLabel.Text=separateAxes ? "X" : "DPI";
+                yLabel.Visible=separateAxes;
+                if (separateAxes) yField=ClutchField(192,"Y",dpiY,value=>dpiY=value);
+                else if (yField!=null) { yField.Dispose(); yField=null; }
+            };
+            showAxes();
+            split.CheckedChanged+=delegate {
+                separateAxes=split.Checked;
+                showAxes();
+                ChooseClutch();
+            };
+            NocturneHelp.Bind(ui.Button(body,"Выбрать",335,122,135,34,ChooseClutch,MouseStyle.Secondary),"Удержание DPI");
+            ui.Note(body,"От 100 до 30 000 DPI. X задаёт чувствительность по горизонтали, Y по вертикали. После отпускания вернётся обычный DPI.",0,168,470);
+        }
+
+        private void ChooseClutch()
+        {
+            Choose(BasiliskActions.Clutch(dpiX,separateAxes ? dpiY : dpiX));
+        }
+
+        private MousePanel ClutchField(int left,string axis,int initial,Action<int> change)
+        {
+            string name="DPI при удержании по "+axis;
+            var n=new MouseNumber {Minimum=100, Maximum=30000, Increment=50, Value=initial,
+                AccessibleName=name, Font=ui.Face()};
+            NocturneHelp.Bind(n,"Удержание DPI");
+            var box=ui.Put(body,new MousePanel(ui.S(8),n.BackColor,MouseUi.Line),left,122,122,34);
+            ui.Button(box,"−",1,3,28,28,n.DownButton,MouseStyle.Nudge,false,17).AccessibleName = "Уменьшить "+name;
+            ui.Button(box,"+",93,3,28,28,n.UpButton,MouseStyle.Nudge,false,17).AccessibleName = "Увеличить "+name;
             var clip=ui.Put(box,new MousePanel(0,n.BackColor,Color.Empty),31,6,60,22);
             ui.Put(clip,n,0,0,60,22);
-            n.ValueChanged+=delegate { dpi=(int)n.Value; Choose(BasiliskActions.Clutch(dpi)); };
-            NocturneHelp.Bind(ui.Button(body,"Выбрать",350,95,120,34,() => Choose(BasiliskActions.Clutch(dpi)),MouseStyle.Secondary),"Удержание DPI");
-            ui.Note(body,"От 100 до 30 000 DPI. Пока кнопка нажата, обе оси работают с выбранной чувствительностью.",0,145,470);
+            n.ValueChanged+=delegate { change((int)n.Value); ChooseClutch(); };
+            return box;
         }
 
         internal bool RecordingShortcut { get { return listening; } }
@@ -122,7 +201,9 @@ namespace BarracudaOverlay
                 save.Enabled=false;
             },MouseStyle.Secondary);
             capture.Leave+=delegate { StopCapture(); };
-            ui.Label(body,"Или выберите клавишу и модификаторы",0,48,465,22,13,false,MouseUi.Muted);
+            ui.Label(body,"Или выберите клавишу и модификаторы",0,48,340,22,13,false,MouseUi.Muted);
+            var useKey=ui.Button(body,"Выбрать",355,43,115,31,
+                ()=>Choose(BasiliskActions.Keyboard(mask,usage)),MouseStyle.Secondary);
             int first=Array.FindLastIndex(Starts,x => x<=usage);
             MouseSelect keys=null;
             ui.Select(body,"Группа клавиш",KeyGroups,first,0,79,220,i => {
@@ -131,10 +212,11 @@ namespace BarracudaOverlay
                 keys.SelectedIndex=-1;
                 keys.Items.Clear();
                 keys.Items.AddRange(Names(first));
-                keys.SelectedIndex=0;
+                useKey.Enabled=false;
             });
             keys=ui.Select(body,"Клавиша",Names(first),usage-Starts[first],230,79,240,i => {
                 if (i<0) return;
+                useKey.Enabled=true;
                 usage=Starts[first]+i;
                 Choose(BasiliskActions.Keyboard(mask,usage));
             });
@@ -146,30 +228,35 @@ namespace BarracudaOverlay
                     Font=ui.Face(), Checked=(mask & bit)!=0 };
                 toggle.CheckedChanged+=delegate {
                     mask=toggle.Checked ? mask | bit : mask & ~bit;
-                    Choose(BasiliskActions.Keyboard(mask,usage));
+                    if (keys.SelectedIndex>=0) Choose(BasiliskActions.Keyboard(mask,usage));
                 };
                 ui.Put(body,toggle,i*118,130,96,26);
             }
             ui.Button(body,"Копировать",0,175,118,32,() => SetKeyboard(1,6),MouseStyle.Secondary);
             ui.Button(body,"Вставить",126,175,105,32,() => SetKeyboard(1,25),MouseStyle.Secondary);
-            ui.Note(body,"Системные сочетания можно выбрать вручную.",246,171,224);
+            const string label="Быстрые команды Windows";
+            var items=new[]{label}.Concat(Shortcuts.Select(s=>s.Title)).ToArray();
+            ui.Select(body,label,items,0,240,173,230,i=>{
+                if (i>0) SetKeyboard(Shortcuts[i-1].Mask,Shortcuts[i-1].Code);
+            });
         }
 
         private void SetKeyboard(int modifiers,int code)
         {
             usage=code;
             mask=modifiers;
-            choices[1]=BasiliskActions.Keyboard(mask,usage);
+            Selection=BasiliskActions.Keyboard(mask,usage);
             ShowGroup(1);
             save.Focus();
         }
 
         private static string[] Names(int index)
         {
+            if (Starts[index]==104) return Enumerable.Range(13,12).Select(n=>"F"+n).ToArray();
             return BasiliskActions.KeyNames.Skip(Starts[index]-4).Take(Starts[index+1]-Starts[index]).ToArray();
         }
 
-        private void StopCapture()
+        internal void StopCapture()
         {
             if (!listening) return;
             listening=false;
@@ -188,7 +275,7 @@ namespace BarracudaOverlay
             var key=keys & Keys.KeyCode;
             if (key==Keys.Escape)
             {
-                if (listening) StopCapture(); else Close();
+                if (listening) StopCapture(); else cancel();
                 return true;
             }
             if (!listening || !capture.Focused) return base.ProcessCmdKey(ref msg,keys);

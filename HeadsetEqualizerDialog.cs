@@ -585,7 +585,6 @@ namespace BarracudaOverlay
         private int value;
         private bool dragging;
 
-        internal event EventHandler ValueChanged;
 
         internal NocturneEqualizerBand(string frequency)
         {
@@ -622,9 +621,6 @@ namespace BarracudaOverlay
                 this.value = next;
                 AccessibleDescription = HeadsetEqualizerDialog.FormatGain(value) + " дБ";
                 Invalidate();
-                EventHandler handler = ValueChanged;
-                if (handler != null)
-                    handler(this, EventArgs.Empty);
             }
         }
 

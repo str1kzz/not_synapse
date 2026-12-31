@@ -85,9 +85,9 @@ internal static class CheckHelp
             var page = (NocturneMousePage)Field(form,"mousePage");
             var data = (BasiliskProfiles)Field(page,"data");
             data.Current.FreeSpin = false;
-            foreach (string tab in new[]{"Сенсор","Кнопки","Подсветка","Питание","Колесо"})
+            foreach (int section in new[]{1,0,3,4,2})
             {
-                Children(page).OfType<MouseButton>().First(c => c.Text == tab).PerformClick();
+                page.NavigateSection(section);
                 Application.DoEvents();
                 Coverage(page);
             }
@@ -103,12 +103,15 @@ internal static class CheckHelp
                     NocturneHelp.Lookup(toggle).Warning==free,"Disabled hit test");
                 Render(form,free ? "help-locked" : "help-smart",mark);
             }
+            page.NavigateSection(7);
+            Application.DoEvents();
             foreach (string state in new[]{"USB","Synapse",""})
             {
                 latest.SetValue(null,state == "" ? null : new BatteryStatus(state == "USB" ? (int?)72 : null,false,state));
                 typeof(NocturneMousePage).GetMethod("RefreshStatus",Flags).Invoke(page,null);
                 Application.DoEvents();
-                var button = Children(page).OfType<MouseButton>().Single(c=>c.Text=="Применить к мыши");
+                Check(!Children(page).OfType<MouseButton>().Any(c=>c.Text=="Применить к мыши"),"Duplicate mouse write");
+                var button = Children(page).OfType<MouseButton>().Single(c=>c.Text=="Сравнить с мышью…");
                 var tip = NocturneHelp.Lookup(button);
                 Check(!button.Enabled && tip.Warning && tip.Body.Contains(state),"Write blocked: "+state);
             }

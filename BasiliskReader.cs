@@ -15,12 +15,14 @@ namespace BarracudaOverlay
         internal int[] X, Y;
         internal int Stage;
         internal int[] Actions = Enumerable.Repeat(-1, BasiliskProfile.Buttons.Length).ToArray();
+        internal readonly string[] SkippedActions = new string[BasiliskProfile.Buttons.Length];
         internal int[] Colors = { -1, -1, -1 };
         internal int[] Brightness = { -1, -1, -1 };
         internal bool? FreeSpin, Acceleration, Smart;
         internal int Rate, Minutes, Threshold;
         internal bool ThresholdSkipped;
         internal int SpectrumZones;
+        internal BasiliskMacroStorage MacroStorage;
 
         internal string[] Summary()
         {
@@ -46,6 +48,7 @@ namespace BarracudaOverlay
             BasiliskProfile p = data.Current;
             if (selected[0] && X != null)
             {
+                p.ClearStageOptions();
                 p.X = (int[])X.Clone();
                 p.Y = (int[])Y.Clone();
                 p.Split = !X.SequenceEqual(Y);
@@ -53,7 +56,7 @@ namespace BarracudaOverlay
             }
             if (selected[1])
                 for (int i = 1; i < Actions.Length; i++)
-                    if (Actions[i] >= 0) p.Bindings[i] = Actions[i];
+                    if (Actions[i] >= 0 && p.Bindings[i]!=Actions[i]) p.Assign(i,Actions[i]);
             if (selected[2])
             {
                 p.FreeSpin = FreeSpin ?? p.FreeSpin;
@@ -61,11 +64,15 @@ namespace BarracudaOverlay
                 p.Acceleration = Acceleration ?? p.Acceleration;
             }
             if (selected[3])
+            {
+                if (SpectrumZones==3 || Colors.All(v=>v>=0)) p.Spectrum=SpectrumZones==3;
+                if (Brightness.All(v=>v>=0)) p.LightOff=Brightness.All(v=>v==0);
                 for (int i = 0; i < 3; i++)
                 {
                     if (Colors[i] >= 0) p.Colors[i] = Colors[i];
                     if (Brightness[i] >= 0) p.Brightness[i] = Brightness[i];
                 }
+            }
             if (selected[4] && Rate != 0) data.Rate = Rate;
             if (selected[5])
             {
@@ -91,6 +98,15 @@ namespace BarracudaOverlay
                     var result = ReadSnapshot(slot, (type, command, size, args) =>
                         ReadSetting(handle, token, type, command, size, args));
                     result.Link = attributes.ProductId == Wired ? "USB" : "2,4 ГГц";
+                    if (attributes.ProductId==Wireless && attributes.VersionNumber==0x0100)
+                    {
+                        try
+                        {
+                            result.MacroStorage=BasiliskMacroStorage.Read((type,cmd,size,args)=>
+                                ReadSetting(handle,token,type,cmd,size,args),token);
+                        }
+                        catch (IOException) { CheckAccess(token); } // Optional. Keep the decoded slot.
+                    }
                     return result;
                 }
                 throw new IOException("Подключите Basilisk V3 Pro по USB или через комплектный приёмник.");
@@ -112,9 +128,14 @@ namespace BarracudaOverlay
         }
 
         private static byte[] ExchangeSetting(SafeFileHandle device, CancellationToken token, byte type,
-            byte command, int size, byte[] args)
+            byte command, int size, byte[] args, WriteScope scope = WriteScope.Standard)
         {
-            if (command < 0x80 && (size != args.Length || !(type == 15
+            if (command < 0x80 && (size != args.Length || !(scope==WriteScope.MacroUpload
+                ? ValidMacroWrite(type,command,args) : scope==WriteScope.MacroLink
+                ? ValidMacroLinkWrite(type,command,args) : scope==WriteScope.Copy
+                ? ValidCopyWrite(type,command,args) : scope==WriteScope.Slot
+                ? ValidSlotSwitch(type,command,args) : scope==WriteScope.Hypershift
+                ? ValidHypershiftWrite(type,command,args) : type == 15
                 ? ValidLightingWrite(command, args) : ValidControlWrite(type, command, args))))
                 throw new ArgumentException("Недопустимая команда мыши.");
             byte[] request = new byte[FeatureLength], response = new byte[FeatureLength];
@@ -129,6 +150,16 @@ namespace BarracudaOverlay
             token.WaitHandle.WaitOne(50);
             CheckAccess(token);
             if (!HidD_GetFeature(device, response, response.Length)) throw new IOException("Нет ответа от мыши.");
+            // Profile metadata can still be busy on the final block. Poll the reply only.
+            for (int i=0; ((scope==WriteScope.Copy && type==5 && command==8) ||
+                (scope==WriteScope.MacroUpload && type==6)) && i<6 &&
+                response[1]==1 && response[2]==Transaction && response[7]==type &&
+                response[8]==command && response[89]==Checksum(response); i++)
+            {
+                token.WaitHandle.WaitOne(50);
+                CheckAccess(token);
+                if (!HidD_GetFeature(device,response,response.Length)) throw new IOException("Нет ответа от мыши.");
+            }
             return DecodeSetting(response, type, command, size);
         }
 
@@ -150,13 +181,14 @@ namespace BarracudaOverlay
         private static BasiliskSnapshot ReadInventory(QuerySetting get)
         {
             byte[] count = get(5, 0x80, 0), list = get(5, 0x81, 0), active = get(5, 0x84, 0);
-            if (count == null || list == null || count[0] < 1 || count[0] > 5 || list.Length <= count[0])
+            if (count == null || count.Length!=1 || list == null || count[0] < 1 || count[0] > 5 ||
+                list.Length <= count[0] || list.Length>6 || list[0]>5 || list.Skip(count[0]+1).Any(b=>b!=0))
                 throw new IOException("Не удалось прочитать список профилей. Проверьте подключение мыши.");
             byte[] slots = list.Skip(1).Take(count[0]).ToArray();
             if (slots.Any(s => s < 1 || s > 5 || s > list[0]) || slots.Distinct().Count() != slots.Length)
                 throw new IOException("Мышь вернула неверный список профилей.");
             var result = new BasiliskSnapshot { Slots = slots };
-            if (active != null && slots.Contains(active[0])) result.Active = active[0];
+            if (active != null && active.Length==1 && slots.Contains(active[0])) result.Active = active[0];
             return result;
         }
 
@@ -173,8 +205,16 @@ namespace BarracudaOverlay
             {
                 if (buttons[i] == 0) continue;
                 byte[] b = get(2, 0x8c, 10, id, buttons[i], 0);
-                if (b != null && b.Length == 10 && b[0] == id && b[1] == buttons[i] && b[2] == 0)
-                    result.Actions[i] = DecodeAction(b);
+                if (b == null || b.Length != 10 || b[0] != id || b[1] != buttons[i] || b[2] > 1)
+                {
+                    result.SkippedActions[i] = "нет достоверного ответа";
+                    continue;
+                }
+                result.Actions[i] = DecodeAction(b);
+                // Describe macro playback without making it writable through ordinary button edits.
+                if (result.Actions[i] < 0)
+                    result.SkippedActions[i] = IsShiftModifier(b) ? "модификатор Hypershift" :
+                        MacroLinkId(b)>0 ? "макрос, "+MacroPlaybackLabel(b) : "неизвестное действие";
             }
             result.FreeSpin = Flag(id, get(2, 0x94, 2, id));
             result.Acceleration = Flag(id, get(2, 0x96, 2, id));
@@ -198,7 +238,7 @@ namespace BarracudaOverlay
                 result.Rate = 1000 / rate[0];
             int seconds = sleep == null ? 0 : Word(sleep, 0);
             if (seconds >= 60 && seconds <= 900 && seconds % 60 == 0) result.Minutes = seconds / 60;
-            if (low != null && low[0] >= 12 && low[0] <= 77) result.Threshold = (low[0] * 100 + 127) / 255;
+            if (low != null && low.Length==1 && low[0] >= 12) result.Threshold = (low[0] * 100 + 127) / 255;
             result.ThresholdSkipped = low != null && result.Threshold == 0;
             return result;
         }
@@ -233,16 +273,21 @@ namespace BarracudaOverlay
 
         private static int DecodeAction(byte[] b)
         {
+            if (b==null || b.Length!=10) return -1;
             byte[] action = b.Skip(3).ToArray();
             int index = Array.FindIndex(ActionBlocks, a => a.SequenceEqual(action));
             if (index >= 0) return index;
             // Factory bindings can report length 1 even with extended action data.
             if (action[1] == 1 && action[0] == 14) action[1] = 3;
-            if (action[1] == 1 && action[0] == 6 && action[2] == 5) action[1] = 5;
+            if (action[0]==6 && action[2]==5)
+            {
+                int x=Word(action,3), y=Word(action,5);
+                // Short factory reports are only known for a single shared sensitivity.
+                if (action[1]==5 || (action[1]==1 && x==y)) return BasiliskActions.Clutch(x,y);
+                return -1;
+            }
             if (action[0] == 2 && action[1] == 2 && action.Skip(4).All(v => v == 0))
                 return BasiliskActions.Keyboard(action[2], action[3]);
-            if (action[0] == 6 && action[1] == 5 && action[2] == 5 && Word(action,3) == Word(action,5))
-                return BasiliskActions.Clutch(Word(action,3));
             return Array.FindIndex(ActionBlocks, a => a.SequenceEqual(action));
         }
     }

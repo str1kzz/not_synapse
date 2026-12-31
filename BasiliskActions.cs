@@ -8,7 +8,8 @@ namespace BarracudaOverlay
     internal static class BasiliskActions
     {
         // KeyTag | (left Ctrl/Shift/Alt/GUI mask << 8) | HID usage, or DpiTag | DPI.
-        private const int KeyTag = 0x10000, DpiTag = 0x20000;
+        // Two unequal axes use bit 30 and two 15-bit fields. Equal axes keep their original IDs.
+        private const int KeyTag = 0x10000, DpiTag = 0x20000, SplitTag = 0x40000000;
         internal static readonly int[][] Groups = {
             new[] {0,1,2,17,7,8,15,16,3,4,5,10,13},
             new[] {11,12},
@@ -27,7 +28,8 @@ namespace BarracudaOverlay
 
         internal static int Keyboard(int modifiers, int usage)
         {
-            if (modifiers < 0 || modifiers > 15 || usage < 4 || usage >= 4 + KeyNames.Length) return -1;
+            if (modifiers < 0 || modifiers > 15 || usage < 4 ||
+                (usage >= 4 + KeyNames.Length && (usage < 0x68 || usage > 0x73))) return -1;
             if (modifiers == 1 && usage == 6) return 11;
             if (modifiers == 1 && usage == 25) return 12;
             return KeyTag | (modifiers << 8) | usage;
@@ -39,22 +41,38 @@ namespace BarracudaOverlay
             return dpi == 400 ? 9 : dpi == 800 ? 14 : DpiTag | dpi;
         }
 
+        internal static int Clutch(int x,int y)
+        {
+            if (x==y) return Clutch(x);
+            if (!BasiliskProfile.ValidDpi(x) || !BasiliskProfile.ValidDpi(y)) return -1;
+            return SplitTag | (x << 15) | y;
+        }
+
+        private static bool IsSplit(int id) { return id >= SplitTag; }
+        internal static int ClutchX(int id)
+        {
+            if (IsSplit(id)) return (id >> 15) & 0x7fff;
+            return id==9 ? 400 : id==14 ? 800 : id & 0xffff;
+        }
+        internal static int ClutchY(int id) { return IsSplit(id) ? id & 0x7fff : ClutchX(id); }
+
         internal static bool IsKeyboard(int id) { return (id >> 16) == 1; }
-        internal static bool IsClutch(int id) { return (id >> 16) == 2; }
+        internal static bool IsClutch(int id) { return id==9 || id==14 || (id >> 16)==2 || IsSplit(id); }
         internal static bool Valid(int id)
         {
             if (IsKeyboard(id)) return Keyboard((id >> 8) & 255,id & 255) == id;
-            if (IsClutch(id)) return Clutch(id & 65535) == id;
+            if (IsClutch(id)) return Clutch(ClutchX(id),ClutchY(id)) == id;
             return id >= 0 && id < BasiliskProfile.Actions.Length;
         }
 
         internal static string Name(int id)
         {
-            if (IsClutch(id)) return "Удержание " + (id & 65535) + " DPI";
+            if (IsClutch(id)) return "Удержание " + ClutchX(id) + (IsSplit(id) ? "×"+ClutchY(id) : "") + " DPI";
             if (!IsKeyboard(id)) return BasiliskProfile.Actions[id];
             int mask = id >> 8;
             return ((mask & 1) != 0 ? "Ctrl+" : "") + ((mask & 2) != 0 ? "Shift+" : "") +
-                ((mask & 4) != 0 ? "Alt+" : "") + ((mask & 8) != 0 ? "Win+" : "") + KeyNames[(id & 255)-4];
+                ((mask & 4) != 0 ? "Alt+" : "") + ((mask & 8) != 0 ? "Win+" : "") +
+                ((id & 255)>=0x68 ? "F"+((id & 255)-0x68+13) : KeyNames[(id & 255)-4]);
         }
 
         internal static int Group(int id)
@@ -83,6 +101,7 @@ namespace BarracudaOverlay
             if (key >= Keys.D1 && key <= Keys.D9) return 30 + (key - Keys.D1);
             if (key == Keys.D0) return 39;
             if (key >= Keys.F1 && key <= Keys.F12) return 58 + (key - Keys.F1);
+            if (key >= Keys.F13 && key <= Keys.F24) return 0x68 + (key - Keys.F13);
             if (key == Keys.None) return -1;
             int index = Array.IndexOf(Special,key);
             if (index >= 0) return 40 + index;

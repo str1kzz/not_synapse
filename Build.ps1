@@ -11,37 +11,51 @@ if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) {
 
 [void][System.IO.Directory]::CreateDirectory($OutputDirectory)
 $executable = Join-Path $OutputDirectory 'PeripheralBatteryOverlay.exe'
-$batterySource = Join-Path $PSScriptRoot 'Battery.cs'
-$historySource = Join-Path $PSScriptRoot 'HeadsetChargeHistory.cs'
-$equalizerSource = Join-Path $PSScriptRoot 'HeadsetEqualizer.cs'
-$equalizerDialogSource = Join-Path $PSScriptRoot 'HeadsetEqualizerDialog.cs'
-$presetSource = Join-Path $PSScriptRoot 'HeadsetPresets.cs'
-$autoOffSource = Join-Path $PSScriptRoot 'HeadsetAutoOff.cs'
-$autoOffMenuSource = Join-Path $PSScriptRoot 'HeadsetAutoOffMenu.cs'
-$audioSources = 'CoreAudioInterop.cs', 'BarracudaAudio.cs', 'HeadsetMicrophone.cs', 'NocturneAudioDialog.cs' |
-    ForEach-Object { Join-Path $PSScriptRoot $_ }
-$lightingArgs = @()
-if ($ExperimentalHeadsetLighting) {
-    $lightingArgs = @('/define:EXPERIMENTAL_HEADSET_LIGHTING')
-}
-$lightingSources = 'HeadsetLighting.cs', 'LightingSettings.cs', 'LightingControl.cs', 'NocturneLightingPage.cs', 'NocturneColorDialog.cs' |
-    ForEach-Object { Join-Path $PSScriptRoot $_ }
-$dischargeSource = Join-Path $PSScriptRoot 'HeadsetDischarge.cs'
-$overlaySource = Join-Path $PSScriptRoot 'Overlay.cs'
-$basiliskSource = 'BasiliskCharge.cs', 'BasiliskProfiles.cs', 'NocturneHelp.cs', 'HelpTopics.cs', 'BasiliskActions.cs', 'BasiliskActionDialog.cs', 'BasiliskReader.cs', 'BasiliskLighting.cs', 'BasiliskWriter.cs', 'NocturneMousePage.cs', 'BasiliskPreview.cs', 'BasiliskControls.cs', 'BasiliskImportDialog.cs' |
-    ForEach-Object { Join-Path $PSScriptRoot $_ }
-$basiliskSource += "/resource:$(Join-Path $PSScriptRoot 'assets\basilisk.png'),basilisk.png"
-$settingsSource = Join-Path $PSScriptRoot 'OverlaySettings.cs'
-$startupSource = Join-Path $PSScriptRoot 'WindowsStartupRegistration.cs'
-$nocturneSource = Join-Path $PSScriptRoot 'NocturneMenu.cs'
-$settingsDialogSource = Join-Path $PSScriptRoot 'NocturneSettingsDialog.cs'
-$changelogSource = Join-Path $PSScriptRoot 'AppChangelog.cs'
-$deviceLinkVisualsSource = Join-Path $PSScriptRoot 'DeviceLinkVisuals.cs'
-$synapseCloserSource = Join-Path $PSScriptRoot 'SynapseCloser.cs'
-$updateSources = 'AppUpdates.cs', 'UpdateInstaller.cs', 'NocturneUpdatePage.cs', 'NocturneUpdateNotification.cs' |
-    ForEach-Object { Join-Path $PSScriptRoot $_ }
-$icon = Join-Path $PSScriptRoot 'assets\not-synapse.ico'
-$releaseKey = Join-Path $PSScriptRoot 'assets\release-public-key.xml'
-& $compiler /nologo /target:winexe /optimize+ "/out:$executable" "/win32icon:$icon" "/resource:$releaseKey,release-public-key.xml" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll /r:System.Runtime.Serialization.dll $batterySource $historySource $equalizerSource $equalizerDialogSource $presetSource $autoOffSource $autoOffMenuSource $dischargeSource $overlaySource $basiliskSource $settingsSource $startupSource $nocturneSource $settingsDialogSource $changelogSource $deviceLinkVisualsSource $synapseCloserSource @audioSources @updateSources @lightingSources @lightingArgs
+# Explicit list keeps local probes and verification entry points out of the application.
+$sources = @(
+    'BasiliskActionDialog.cs', 'BasiliskActions.cs', 'BasiliskCalibration.cs', 'BasiliskCalibrationDialog.cs',
+    'BasiliskCharge.cs', 'BasiliskChroma.cs', 'BasiliskChromaDialog.cs', 'BasiliskChromaFrames.cs',
+    'BasiliskChromaInput.cs', 'BasiliskChromaLedEditor.cs', 'BasiliskChromaProfiles.cs', 'BasiliskChromaSdk.cs',
+    'BasiliskControls.cs', 'BasiliskDirectFrames.cs', 'BasiliskDpiMeter.cs', 'BasiliskDpiWheel.cs',
+    'BasiliskGameSlot.cs', 'BasiliskGameSlotRuntime.cs', 'BasiliskHypershift.cs', 'BasiliskHypershiftDialog.cs',
+    'BasiliskImportDialog.cs', 'BasiliskLayerDialog.cs', 'BasiliskLightOptions.cs', 'BasiliskLightRuntime.cs',
+    'BasiliskLightSleep.cs', 'BasiliskLighting.cs', 'BasiliskLocalActions.cs', 'BasiliskLocalBindings.cs',
+    'BasiliskLocalDialog.cs', 'BasiliskLocalLaunch.cs', 'BasiliskLocalRuntime.cs', 'BasiliskMacroCatalog.cs',
+    'BasiliskMacroEncoder.cs', 'BasiliskMacroImport.cs', 'BasiliskMacroLibrary.cs', 'BasiliskMacroLink.cs',
+    'BasiliskMacroLinkDialog.cs', 'BasiliskMacroReferences.cs', 'BasiliskMacroStorage.cs',
+    'BasiliskMacroUpload.cs', 'BasiliskMacroUploadDialog.cs', 'BasiliskMacroXml.cs', 'BasiliskMemory.cs', 'BasiliskMemoryDialog.cs',
+    'BasiliskMicrophone.cs', 'BasiliskPcSlot.cs', 'BasiliskPreview.cs', 'BasiliskProfileDialog.cs',
+    'BasiliskProfiles.cs', 'BasiliskReader.cs', 'BasiliskServiceDialog.cs', 'BasiliskSlotBackup.cs',
+    'BasiliskSlotBackupDialog.cs', 'BasiliskSlotComparison.cs', 'BasiliskSlotCopy.cs', 'BasiliskSlotDialog.cs',
+    'BasiliskStageOptions.cs', 'BasiliskSynapseAssignments.cs', 'BasiliskSynapseComparison.cs',
+    'BasiliskSynapseExport.cs', 'BasiliskSynapseImport.cs', 'BasiliskSynapseOriginal.cs',
+    'BasiliskWritePreview.cs', 'BasiliskWritePreviewDialog.cs', 'BasiliskWriter.cs',
+
+    'BarracudaAudio.cs', 'CoreAudioInterop.cs', 'HeadsetAutoOff.cs', 'HeadsetAutoOffMenu.cs',
+    'HeadsetChargeHistory.cs', 'HeadsetDischarge.cs', 'HeadsetEqualizer.cs', 'HeadsetEqualizerDialog.cs',
+    'HeadsetLighting.cs', 'HeadsetMicrophone.cs', 'HeadsetNavigation.cs', 'HeadsetPresets.cs',
+    'LightingControl.cs', 'LightingSettings.cs',
+
+    'HelpTopics.cs', 'MouseDraftComparison.cs', 'MouseDraftDialog.cs', 'MouseDraftHistory.cs',
+    'MouseAssignmentsPage.cs', 'MouseLightingPage.cs', 'MouseToolsPage.cs', 'MouseSavePlan.cs', 'MouseSaveFlow.cs',
+    'NocturneAudioDialog.cs', 'NocturneColorDialog.cs', 'NocturneHelp.cs', 'NocturneLightingPage.cs',
+    'NocturneMenu.cs', 'NocturneMousePage.cs', 'NocturneSettingsDialog.cs', 'NocturneUpdateNotification.cs',
+    'NocturneUpdatePage.cs', 'SettingsSidebar.cs',
+
+    'AppChangelog.cs', 'AppUpdates.cs', 'Battery.cs', 'DeviceLinkVisuals.cs', 'Overlay.cs',
+    'OverlaySettings.cs', 'SynapseCloser.cs', 'UpdateInstaller.cs', 'WindowsStartupRegistration.cs'
+) | ForEach-Object { Join-Path $PSScriptRoot $_ }
+
+$compilerArgs = @(
+    '/nologo', '/target:winexe', '/optimize+', "/out:$executable",
+    "/win32icon:$(Join-Path $PSScriptRoot 'assets\not-synapse.ico')",
+    "/resource:$(Join-Path $PSScriptRoot 'assets\release-public-key.xml'),release-public-key.xml",
+    "/resource:$(Join-Path $PSScriptRoot 'assets\basilisk.png'),basilisk.png",
+    '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
+    '/r:System.ServiceProcess.dll', '/r:System.Runtime.Serialization.dll'
+)
+if ($ExperimentalHeadsetLighting) { $compilerArgs += '/define:EXPERIMENTAL_HEADSET_LIGHTING' }
+
+& $compiler @compilerArgs @sources
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed with exit code $LASTEXITCODE" }
 Get-Item -LiteralPath $executable

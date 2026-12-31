@@ -68,8 +68,18 @@ namespace BarracudaOverlay
                 connectionRevision++;
                 confirmed = null;
             }
-            if (Owner != null && Owner.Visible && (previous != current || availability != GetAvailability()))
+            if (MenuVisible && (previous != current || availability != GetAvailability()))
                 await UpdateTimer(null);
+        }
+
+        private bool MenuVisible { get { return DropDown.Visible || (Owner != null && Owner.Visible); } }
+
+        internal async void ShowFromSettings(Control anchor)
+        {
+            // Opening the child menu directly skips the tray menu's Opening callback.
+            var refresh = UpdateTimer(null);
+            DropDown.Show(anchor, anchor.Width, 0);
+            await refresh;
         }
 
         private Availability GetAvailability()
@@ -107,7 +117,7 @@ namespace BarracudaOverlay
             {
                 confirmed = null;
                 Render(null);
-                if (availability == Availability.Ready && Owner != null && Owner.Visible)
+                if (availability == Availability.Ready && MenuVisible)
                     await UpdateTimer(null);
                 return;
             }

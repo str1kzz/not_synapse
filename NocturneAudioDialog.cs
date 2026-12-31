@@ -216,7 +216,7 @@ namespace BarracudaOverlay
                 NocturneTheme.DrawRounded(e.Graphics, border, new RectangleF(.5f, .5f, Width - 1f, Height - 1f), 16);
         }
 
-        private void ShowPage(bool volume)
+        internal void ShowPage(bool volume)
         {
             if (volume)
                 StopTest();

@@ -30,10 +30,19 @@ namespace BarracudaOverlay
 
     internal static class AppChangelog
     {
-        internal const string CurrentVersion = "0.29.0";
-        internal const string CurrentDate = "30.12.2026";
+        internal const string CurrentVersion = "0.30.0";
+        internal const string CurrentDate = "31.12.2026";
         internal static readonly AppRelease[] Releases = {
-            new AppRelease(CurrentVersion, CurrentDate, "Назначения Basilisk и подсказки Nocturne",
+            new AppRelease(CurrentVersion, CurrentDate, "Новые настройки Basilisk V3 Pro",
+                "Настройки Basilisk V3 Pro 30K собраны в девяти разделах. Перед сохранением видно, что изменится на компьютере и в памяти мыши.",
+                new[] {
+                    "Проверяйте изменения перед записью, отменяйте отдельные правки и сохраняйте профили на ПК без приёмника.",
+                    "Настраивайте Hypershift, профили для приложений, макросы, память, DPI и колесо на поддерживаемом устройстве.",
+                    "В подсветке доступны общий переключатель, яркость каждой зоны и тест 13 светодиодов. Живые эффекты через комплектный приёмник требуют запущенного not_synapse."
+                }, new[] {
+                    "При записи приложение сверяет активный слот и значения, полученные от мыши, и сообщает, удалось ли подтвердить восстановление после сбоя."
+                }),
+            new AppRelease("0.29.0", "30.12.2026", "Назначения Basilisk и подсказки Nocturne",
                 "В настройках Basilisk появились расширенные назначения кнопок, включая клавиши, сочетания и DPI при удержании. Подсказки Nocturne объясняют параметры настроек, редакторов и меню трея.",
                 new[] {
                     "Выберите одно из 28 готовых действий или задайте клавишу и модификаторы. Вращение колеса вверх и вниз настраивается отдельно.",
@@ -76,7 +85,7 @@ namespace BarracudaOverlay
                     "При открытом Synapse или отсутствии данных вместо значения появляется прочерк."
                 }, new string[0]),
             new AppRelease("0.24.0", "29.12.2026", "Только устройства Razer",
-                "Поддерживаются только Barracuda X Chroma и Basilisk V3 Pro 30K. Если вы следите за зарядом другой мыши, останьтесь на версии 0.23.0.",
+                "Поддерживаются только Barracuda X Chroma и Basilisk V3 Pro 30K.",
                 new[] {
                     "Оверлей и трей показывают заряд только одной модели мыши — Razer Basilisk V3 Pro 30K.",
                     "При отключении кабеля и приёмника вместо процента появляется прочерк. После подключения показания возобновляются автоматически.",
@@ -1033,16 +1042,6 @@ namespace BarracudaOverlay
         {
             base.OnHandleCreated(e);
             SetWindowTheme(Handle, "DarkMode_Explorer", null);
-        }
-    }
-
-    internal sealed class NocturneVerticalScrollPanel : NocturneScrollPanel
-    {
-        protected override void AdjustFormScrollbars(bool displayScrollbars)
-        {
-            base.AdjustFormScrollbars(displayScrollbars);
-            HorizontalScroll.Visible = false;
-            VerticalScroll.Visible = AutoScroll && AutoScrollMinSize.Height > ClientSize.Height;
         }
     }
 

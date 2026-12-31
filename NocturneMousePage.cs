@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Linq;
 using System.Threading.Tasks;
@@ -6,26 +6,40 @@ using System.Windows.Forms;
 
 namespace BarracudaOverlay
 {
-    internal sealed class NocturneMousePage : NocturneResponsiveScrollPanel
+    internal sealed partial class NocturneMousePage : NocturneResponsiveScrollPanel
     {
-        private static readonly string[] Tabs = { "Сенсор", "Кнопки", "Колесо", "Подсветка", "Питание" };
+        private static readonly string[] Tabs = { "Сенсор и DPI", "Назначения кнопок", "Колесо", "Подсветка", "Питание",
+            "Профили", "Макросы", "Память мыши", "Диагностика" };
         private readonly Func<int, int> scale;
         private readonly Action changed;
         private readonly Timer refresh = new Timer { Interval = 1000 };
         private readonly Panel content = new MousePanel(0, MouseUi.Page, Color.Empty);
-        private readonly BasiliskProfiles data;
+        private BasiliskProfiles data;
         private readonly string loadError;
         private string saved;
-        private int tab, key = 9, zone;
+        private bool savedChroma;
+        private int tab, key = 7, zone;
+        private bool pcLayer;
+        internal event Action<int> SectionChanged;
+        // The hardware command enum starts with Sensor. Navigation starts with Buttons.
+        private static int SwapFirst(int section) { return section < 2 ? 1-section : section; }
+        internal int CurrentSection { get { return SwapFirst(tab); } }
+        internal void NavigateSection(int section)
+        {
+            if (section<0 || section>=Tabs.Length) throw new ArgumentOutOfRangeException("section");
+            if (WriteTask!=null) return;
+            ClearResult();
+            if (tab==7 && section!=7) memorySnapshot=null;
+            tab=SwapFirst(section);
+            if (SectionChanged!=null) SectionChanged(section);
+            Rebuild(true);
+        }
         private int width, pad, inset, gap, rule, bottom;
         private bool small, compact, building;
         private MouseUi ui;
         private BatteryStatus status;
         private BasiliskPreview preview;
-        private Panel writeNote, writeHint;
         internal Task WriteTask { get; private set; }
-        private string writeResult;
-        private bool writeFailed;
         private BasiliskProfile Profile { get { return data.Current; } }
         internal Action ArrangeContent;
         internal bool HasChanges { get; private set; }
@@ -38,13 +52,14 @@ namespace BarracudaOverlay
             AccessibleName = "Мышь";
             BackColor = MouseUi.Page;
             Controls.Add(content);
-            data = BasiliskProfiles.Load(BasiliskProfiles.FileName, out loadError);
+            data = BasiliskProfiles.LoadForApp(BasiliskProfiles.FileName, out loadError);
             saved = data.Serialize();
-            refresh.Tick += delegate { RefreshStatus(); };
+            savedChroma=data.UsesChroma;
+            refresh.Tick += delegate { RefreshStatus(); ReadDeviceLighting(); };
             VisibleChanged += delegate
             {
                 refresh.Enabled = Visible;
-                if (Visible) RefreshStatus();
+                if (Visible) { RefreshStatus(); ReadDeviceLighting(); }
             };
         }
 
@@ -62,25 +77,24 @@ namespace BarracudaOverlay
             if (error == null)
             {
                 saved = data.Serialize();
+                if (savedChroma!=data.UsesChroma) Rebuild();
+                savedChroma=data.UsesChroma;
                 HasChanges = false;
+                ResetDraftHistory();
             }
             return error;
         }
 
         private void ClearResult()
         {
-            if (writeResult != null)
-            {
-                writeResult = null;
-                if (writeNote != null && !writeNote.IsDisposed) writeNote.Visible = false;
-                if (writeHint != null && !writeHint.IsDisposed) writeHint.Visible = true;
-            }
+            if (SaveNotice!=null) SaveNotice=null;
         }
 
         private void Edit()
         {
             ClearResult();
-            HasChanges = saved != data.Serialize();
+            TrackDraft();
+            HasChanges = saved != currentDraft || RequestedLightPower.HasValue;
             changed();
         }
 
@@ -94,8 +108,13 @@ namespace BarracudaOverlay
             {
                 status = next;
                 if (hero != null) hero.Invalidate();
+                if (batteryGauge!=null && !batteryGauge.IsDisposed) batteryGauge.Invalidate();
                 return;
             }
+            if(WaitingForDevice && WriteTask==null) changed();
+            memorySnapshot=null;
+            DeviceLightOn=null;
+            nextPowerRead=DateTime.MinValue;
             Rebuild();
         }
 
@@ -115,14 +134,11 @@ namespace BarracudaOverlay
         {
             if (building) return content.Bottom;
             float factor = scale(100) / 100f;
-            // The common settings layout reserves the sidebar and resize border (200+7)
-            // and the caption and footer (75+70), independently of the visible scrollbar.
-            int windowWidth = (int)Math.Round(Width / factor) + 207;
             int windowHeight = (int)Math.Round(Height / factor) + 145;
-            bool narrow = windowWidth <= 750;
-            int left = narrow ? 22 : 24;
-            int room = windowWidth - 200 - left - (narrow ? 27 : 33);
-            int nextWidth = Math.Min(870,Math.Max(360,room));
+            int usable=(int)Math.Floor((Width-SystemInformation.VerticalScrollBarWidth)/factor);
+            int left=Math.Min(22,Math.Max(4,(usable-350)/2));
+            int room=usable-2*left;
+            int nextWidth=Math.Min(1200,Math.Max(330,room));
             bool nextCompact = windowHeight <= 755;
             if (ui == null || ui.Scale != factor || width != nextWidth || compact != nextCompact)
             {
@@ -137,7 +153,8 @@ namespace BarracudaOverlay
             }
             // The common window caption is 75px. Align the heading to the mockup's content origin.
             int top = windowHeight <= 705 ? 8 : compact ? 13 : 18;
-            content.SetBounds(ui.S(left + Math.Max(0,room-width)/2),ui.S(top),ui.S(width),ui.S(bottom));
+            content.SetBounds(ui.S(left + Math.Max(0,room-width)/2),ui.S(top),ui.S(width),
+                Math.Max(ui.S(bottom),content.Controls.Cast<Control>().Select(c=>c.Bottom).DefaultIfEmpty().Max()));
             // BindResponsiveLayout adds its own 16px scroll margin.
             int margin = compact ? 4 : 22;
             if (content.Bottom <= Height) margin = Math.Min(margin, (int)((Height-content.Bottom)/factor));
@@ -157,6 +174,10 @@ namespace BarracudaOverlay
             content.SuspendLayout();
             try
             {
+                // NumericUpDown defers parsing until validation. Commit before losing focus
+                // to a layout or link-status refresh while the old controls still exist.
+                foreach (var number in editors) number.CommitText();
+                editors.Clear();
                 while (content.Controls.Count != 0) content.Controls[0].Dispose();
                 small = width <= 480;
                 inset = small ? 14 : 17;
@@ -164,11 +185,7 @@ namespace BarracudaOverlay
                 gap = compact ? 10 : small ? 12 : 13;
                 rule = compact ? 10 : 13;
                 status = BasiliskCharge.Latest;
-                ui.Label(content,"Мышь",2,0,120,31,22,true);
-                int linkWidth = 142;
-                ui.Button(content,"Из памяти мыши",width-linkWidth-2,2,linkWidth,27,BeginTransfer,MouseStyle.Import).Enabled = loadError == null;
                 Device();
-                TabRow();
                 if (loadError != null)
                 {
                     var error = Card();
@@ -176,14 +193,18 @@ namespace BarracudaOverlay
                 }
                 else
                 {
-                    if (tab != (int)MouseSection.Lighting) ApplyBar();
+                    if (tab==(int)MouseSection.Lighting || tab==8) ReadDeviceLighting();
                     switch (tab)
                     {
-                        case 0: Sensor(); break;
+                        case 0: Columns(Sensor,SensorTools); break;
                         case 1: Buttons(); break;
-                        case 2: Wheel(); break;
-                        case 3: Lighting(); break;
-                        case 4: Power(); break;
+                        case 2: Columns(Wheel,WheelActions); break;
+                        case 3: Columns(LightingEffects,Lighting); break;
+                        case 4: Columns(Power,Connection); break;
+                        case 5: ProfilesPage(); break;
+                        case 6: MacrosPage(); break;
+                        case 7: MemoryPage(); break;
+                        case 8: DiagnosticsPage(); break;
                     }
                 }
             }
@@ -195,34 +216,49 @@ namespace BarracudaOverlay
         private bool Paused { get { return status != null && status.Detail.Contains("Synapse"); } }
         private string Link { get { return Connected ? status.Detail.Split('·')[0].Trim() : Paused ? "Synapse открыт" : "Нет связи"; } }
 
+        private bool Receiver { get { return Connected && !Paused && Link=="2,4 ГГц" && WriteTask==null; } }
         private void Device()
         {
-            int top = compact ? 41 : 46;
-            int margin = small ? 15 : 19;
-            int y = compact ? 13 : small ? 15 : 18;
-            int space = compact ? 6 : small ? 7 : 9;
-            int title = small ? 24 : 25;
-            int line = y + title + space;
-            int profile = line + 19 + space + 3;
-            int h = profile + 34 + y - (small ? 1 : 0);
-            hero = ui.Put(content,new MousePanel(ui.S(13),MouseUi.C(0x1c2229),MouseUi.C(0x303740)) { Hero = true },0,top,width,h);
+            int selectWidth=Math.Min(225,width/2-9);
+            int selectX=width-selectWidth;
+            int titleSize=width<438 ? 16 : small ? 19 : 23;
+            ui.Label(content,Tabs[tab],1,0,selectX-4,32,titleSize,true);
+            ui.Select(content,"Локальный профиль",data.Names,data.Selected,selectX,0,selectWidth,
+                i=>{RequestedLightPower=null;data.Selected=i;Edit();Rebuild();},true).Enabled=loadError==null;
+            hero=ui.Put(content,new MousePanel(0,MouseUi.Page,Color.Empty),0,36,width,23);
             NocturneHelp.Bind(hero,"Подключение");
-            hero.Paint += delegate(object sender, PaintEventArgs e)
+            hero.Paint+=delegate(object sender,PaintEventArgs e)
             {
-                MouseUi.TextAt(e.Graphics,"Razer Basilisk V3 Pro",ui.Face(small ? 17 : 18,true),
-                    new Rectangle(ui.S(margin),ui.S(y),ui.S(220),ui.S(title)),MouseUi.Ink);
-                DrawStatus(e.Graphics,margin,line);
+                if (width>=475)
+                    MouseUi.TextAt(e.Graphics,"Basilisk V3 Pro",ui.Face(13,true),
+                        new Rectangle(ui.S(2),0,ui.S(99),ui.S(19)),MouseUi.Muted);
+                DrawStatus(e.Graphics,width>=475 ? 108 : 2,0);
+                if (width>=620)
+                    MouseUi.TextAt(e.Graphics,"Профиль на ПК",ui.Face(12),
+                        new Rectangle(ui.S(selectX),0,ui.S(selectWidth),ui.S(19)),MouseUi.Muted,TextFormatFlags.Right);
             };
-            ui.Select(hero,"Локальный профиль",BasiliskProfiles.Names.Select(n => "Профиль · " + n).ToArray(),
-                data.Selected,margin,profile,211,i => { data.Selected = i; Edit(); Rebuild(); },true);
-            int art = Math.Min(width-margin-213,(int)Math.Round((width-2)*(small ? .48 : .46)));
-            int right = small ? 1 : 1 + width/100;
-            preview = ui.Put(hero,new BasiliskPreview(Profile),width-art-right,1,art,h-2);
-            bottom = top+h;
+            bottom=compact ? 61 : 69;
+            if (Link=="USB")
+                bottom+=ui.Note(content,"По USB доступно только чтение. Для записи в мышь нужен приёмник 2,4 ГГц.",2,bottom,width-4,MouseUi.C(0xffcf80))+8;
             if (!Connected)
             {
-                string message = Paused ? "Закройте Synapse для чтения мыши." : "Подключите мышь по USB или через приёмник.";
-                bottom += 10 + ui.Note(content,message+" Сейчас доступен локальный профиль.",2,bottom+10,width-4,MouseUi.C(0xffcf80));
+                string message = Paused && data.UsesChroma && !data.UsesDirectFrames && tab==(int)MouseSection.Lighting ?
+                    "Для Chroma оставьте Razer открытой и включите яркость Basilisk в Synapse." :
+                    Paused ? "Закройте Synapse для чтения мыши." : "Подключите мышь по USB или через приёмник.";
+                bottom+=ui.Note(content,message+" Сейчас доступен локальный профиль.",2,bottom,width-4,MouseUi.C(0xffcf80))+8;
+            }
+        }
+
+        private void ManageProfiles()
+        {
+            if (loadError!=null || WriteTask!=null) return;
+            using (var dialog=new BasiliskProfileDialog(data,ui.Scale))
+            {
+                if (dialog.ShowDialog(FindForm())!=DialogResult.OK) return;
+                RequestedLightPower=null;
+                data=dialog.Draft;
+                Edit();
+                Rebuild();
             }
         }
 
@@ -237,12 +273,15 @@ namespace BarracudaOverlay
             using (var p = new Pen(MouseUi.C(0x414751),ui.Scale))
                 g.DrawLine(p,sep,ui.S(y+2),sep,ui.S(y+16));
             int bx = sep + ui.S(14);
-            MouseUi.Box(g,new Rectangle(bx,ui.S(y+5),ui.S(15),ui.S(10)),ui.S(2),Color.Transparent,MouseUi.Green);
-            using (var p = new Pen(MouseUi.Green,ui.Scale))
+            var batteryColor = !Connected ? MouseUi.Muted : status.Charging ? MouseUi.C(0xffc167) :
+                status.Percent<=15 ? MouseUi.C(0xff9688) : MouseUi.Green;
+            MouseUi.Box(g,new Rectangle(bx,ui.S(y+4),ui.S(19),ui.S(12)),ui.S(3),Color.Transparent,batteryColor);
+            using (var p = new Pen(batteryColor,ui.Scale))
             {
-                g.DrawLine(p,bx+ui.S(17),ui.S(y+8),bx+ui.S(17),ui.S(y+11));
-                if (Connected)
-                    for (int i=0;i<4;i++) g.DrawLine(p,bx+ui.S(3+2.5f*i),ui.S(y+8),bx+ui.S(3+2.5f*i),ui.S(y+11));
+                g.DrawLine(p,bx+ui.S(21),ui.S(y+8),bx+ui.S(21),ui.S(y+11));
+                if (Connected && status.Percent.Value>0)
+                    using (var brush = new SolidBrush(batteryColor))
+                        g.FillRectangle(brush,bx+ui.S(2),ui.S(y+6),Math.Max(1,ui.S(15*status.Percent.Value/100f)),ui.S(8));
             }
             string level = Connected ? status.Percent + "%" : "—";
             int levelX = bx+ui.S(25);
@@ -252,29 +291,10 @@ namespace BarracudaOverlay
                     MouseUi.C(0xff9d46));
         }
 
-        private void TabRow()
-        {
-            int h = compact ? 40 : 44;
-            int y = bottom + (compact ? 4 : 7);
-            int[] sizes = small ? new[]{44,46,44,64,52} : new[]{48,49,47,69,56};
-            double space = small ? (width-4-sizes.Sum())/4.0 : Math.Min(33,width*.047);
-            double x = 2;
-            for (int i=0;i<Tabs.Length;i++)
-            {
-                int index = i;
-                var button = ui.Button(content,Tabs[i],(int)Math.Round(x),y,sizes[i],h,
-                    delegate { ClearResult(); tab = index; Rebuild(true); },MouseStyle.Tab,i==tab,small ? 13 : 14);
-                if (i == (int)MouseSection.Lighting) NocturneHelp.Bind(button,"Статичный цвет");
-                x += sizes[i]+space;
-            }
-            Divider(content,0,y+h,width);
-            bottom = y+h+1+(compact ? 11 : 14);
-        }
-
         private int Inner { get { return width-2*inset; } }
         private int RightEdge { get { return width-inset; } }
         private int CardGap { get { return compact ? 10 : 12; } }
-        private Panel Card()
+        private MousePanel Card()
         {
             return ui.Put(content,new MousePanel(ui.S(12),MouseUi.Card,MouseUi.Line),0,bottom,width,1);
         }
@@ -302,7 +322,7 @@ namespace BarracudaOverlay
         {
             int w = text.Length == 0 ? 31 : 150;
             var toggle = new MouseSwitch(ui) { Text=text,AccessibleName=name,Checked=value,
-                Font=ui.Face(small ? 12 : 13),Enabled=enabled };
+                Font=ui.Face(13),Enabled=enabled };
             if (name == "Smart-Reel") NocturneHelp.Bind(toggle,() => HelpTopics.Smart(Profile.FreeSpin));
             toggle.CheckedChanged += delegate { update(toggle.Checked); Edit(); };
             ui.Put(parent,toggle,RightEdge-w,y,w,20);
@@ -319,6 +339,8 @@ namespace BarracudaOverlay
             }
         }
 
+        private readonly System.Collections.Generic.List<MouseNumber> editors =
+            new System.Collections.Generic.List<MouseNumber>();
         private void Range(Control parent,string name,int min,int max,int step,int value,int y,Action<int> change,string unit = null)
         {
             bool dpi = unit == null;
@@ -327,6 +349,7 @@ namespace BarracudaOverlay
             int right = RightEdge - (dpi ? 117 : 55);
             var number = new MouseNumber { Minimum=min,Maximum=max,Increment=step,Value=value,
                 AccessibleName=name,Font=ui.Face(),Visible=dpi };
+            editors.Add(number);
             ui.Put(parent,new BasiliskTrack(ui,number),track,y,right-13-track,dpi ? 35 : 22);
             if (dpi)
             {
@@ -349,15 +372,73 @@ namespace BarracudaOverlay
             number.ValueChanged += delegate { change((int)number.Value); Edit(); };
         }
 
+        private void ToggleSingleStage()
+        {
+            Profile.ToggleSolo();
+            Edit();
+            Rebuild();
+        }
+
+        private void MoveStage(int delta)
+        {
+            var p=Profile;
+            int next=p.Stage+delta;
+            if (next<0 || next>=p.X.Length) return;
+            foreach (var axis in new[]{p.X,p.Y})
+            {
+                int value=axis[p.Stage];
+                axis[p.Stage]=axis[next];
+                axis[next]=value;
+            }
+            p.SwapStageColors(p.Stage,next);
+            p.SelectStage(next);
+            Edit();
+            Rebuild();
+        }
+
+        private void MouseProperties()
+        {
+            try
+            {
+                using (System.Diagnostics.Process.Start(System.IO.Path.Combine(Environment.SystemDirectory,"control.exe"),
+                    "/name Microsoft.Mouse")) { }
+            }
+            catch (System.ComponentModel.Win32Exception error)
+            {
+                MessageBox.Show(FindForm(),error.Message,"Свойства мыши Windows",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            }
+        }
+
+        private bool dual;
+        private void Columns(Action first,Action second)
+        {
+            if (width<800) { first(); second(); return; }
+            int full=width,top=bottom;
+            dual=true;
+            try
+            {
+                width=(full-CardGap)/2;
+                first();
+                int leftBottom=bottom;
+                int right=width+CardGap;
+                int count=content.Controls.Count;
+                bottom=top;
+                width=full-right;
+                second();
+                for (int i=count;i<content.Controls.Count;i++) content.Controls[i].Left+=ui.S(full)-ui.S(width);
+                bottom=Math.Max(bottom,leftBottom);
+            }
+            finally { width=full; dual=false; }
+        }
+
         private void Sensor()
         {
             var p = Profile;
             Panel card = Card();
-            Heading(card,"Чувствительность DPI",pad);
+            Heading(card,"Ступени DPI",pad);
             Toggle(card,"Раздельно X и Y","Раздельно X и Y",pad,p.Split,split =>
             {
-                p.Split = split;
-                if (!split) p.Y = (int[])p.X.Clone();
+                p.SetSplit(split);
                 Rebuild();
             });
             int y = pad+20+gap;
@@ -369,7 +450,8 @@ namespace BarracudaOverlay
                 int index = i;
                 int left = (Inner+spacing)*i/p.X.Length, right = (Inner+spacing)*(i+1)/p.X.Length;
                 var stage = ui.Button(card,Format(p.X[i]),inset+left,y,right-left-spacing,h,
-                    delegate { p.Stage = index; Edit(); Rebuild(); },MouseStyle.Step,i==p.Stage,small ? 13 : 14);
+                    delegate { p.SelectStage(index); Edit(); Rebuild(); },MouseStyle.Step,i==p.Stage,small ? 13 : 14);
+                stage.Value = p.StageColor(i);
                 stage.AccessibleName = "Ступень "+(i+1);
                 if (i==p.Stage) active = stage;
             }
@@ -386,9 +468,32 @@ namespace BarracudaOverlay
                 Range(card,"Y",100,30000,50,p.Y[p.Stage],y,v => p.Y[p.Stage]=v);
             }
             y = Rule(card,y+35+gap);
-            NocturneHelp.Mark(ui.Label(card,"Ступени DPI",inset,y,150,36));
-            ui.Select(card,"Число ступеней",new[]{"1 из 5","2 из 5","3 из 5","4 из 5","5 из 5"},
-                p.X.Length-1,RightEdge-82,y,82,i => { p.ResizeStages(i+1); Edit(); Rebuild(); });
+            var stageOptions=ui.Button(card,Inner<345 ? "Ступени…" : "Ступени DPI…",inset,y,Inner-232,36,delegate {
+                if (BasiliskStageDialog.Edit(this,p,ui.Scale)) { Edit(); Rebuild(); }
+            },MouseStyle.Secondary,false,13);
+            NocturneHelp.Bind(stageOptions,()=>new HelpTopic("Ступени DPI","Цвета и видимость ступеней на компьютере.",
+                "В мышь передаются только видимые значения DPI.",NocturneIcon.Mouse));
+            for (int delta=-1;delta<=1;delta+=2)
+            {
+                int shift=delta;
+                var move=ui.Button(card,shift<0 ? "←" : "→",RightEdge-(shift<0 ? 226 : 192),y,30,36,
+                    ()=>MoveStage(shift),MouseStyle.Secondary,false,16);
+                move.AccessibleName="Переместить ступень "+(shift<0 ? "влево" : "вправо");
+                move.Enabled=p.Stage+shift>=0 && p.Stage+shift<p.X.Length;
+                NocturneHelp.Bind(move,()=>new HelpTopic(move.AccessibleName,"Меняет порядок ступеней в профиле.",
+                    "Значения X и Y перемещаются вместе. Выбранная ступень остаётся активной.",NocturneIcon.Mouse));
+            }
+            bool single=p.HasHiddenStages && p.X.Length==1;
+            var toggle=ui.Button(card,single ? "Вернуть" : "Одна",RightEdge-156,y,68,36,ToggleSingleStage,MouseStyle.Secondary);
+            toggle.Enabled=single || (!p.HasHiddenStages && p.X.Length>1);
+            toggle.AccessibleName=single ? "Вернуть ступени DPI" : "Оставить текущую ступень DPI";
+            NocturneHelp.Bind(toggle,()=>new HelpTopic(toggle.AccessibleName,
+                "Скрытые ступени остаются в профиле на ПК.",
+                "Чтобы изменить видимость отдельных ступеней, откройте «Ступени DPI…».",NocturneIcon.Mouse));
+            var count=ui.Select(card,"Число ступеней",new[]{"1 из 5","2 из 5","3 из 5","4 из 5","5 из 5"},
+                p.X.Length-1,RightEdge-82,y,82,i => { p.ShowStageCount(i+1); Edit(); Rebuild(); });
+            NocturneHelp.Bind(count,()=>new HelpTopic("Число ступеней","Показывает первые ступени в выбранном количестве.",
+                "Остальные ступени скрываются. Обе оси и цвета остаются в профиле."));
             Finish(card,y+36);
             bottom += CardGap;
             var poll = Card();
@@ -397,58 +502,48 @@ namespace BarracudaOverlay
             Segments(poll,BasiliskProfiles.Rates.Select(rate => rate+" Гц").ToArray(),
                 Array.IndexOf(BasiliskProfiles.Rates,data.Rate),pad+20+gap,
                 i => { data.Rate = BasiliskProfiles.Rates[i]; Edit(); Rebuild(); });
-            Finish(poll,pad+20+gap+42);
+            Finish(poll,pad+20+gap+42+gap+ui.Note(poll,"Для всей мыши · частота одинакова во всех профилях.",inset,pad+20+gap+42+gap,Inner));
+        }
+
+        private void SensorTools()
+        {
+            if (dual)
+            {
+                ToolCard("Калибровка сенсора","Высота отслеживания, отрыв и приземление. Изменения подтверждаются отдельно.",
+                    "Калибровка…",Calibrate,Receiver);
+                ToolCard("Проверка DPI","Измерение необязательно. Настроить чувствительность можно без него.",
+                    "К диагностике →",()=>NavigateSection(8));
+                ToolCard("Параметры указателя","Настройки Windows влияют на все профили.",
+                    "Свойства мыши Windows ↗",MouseProperties);
+                return;
+            }
+            bool wrap=width<438;
+            var measure=ui.Button(content,"Диагностика →",1,bottom+4,112,24,()=>NavigateSection(8));
+            NocturneHelp.Bind(measure,()=>new HelpTopic("Измерить DPI",
+                "Необязательная проверка по листу А4, карте или линейке. Настройки не изменятся.",
+                "Если мышь не отвечает, укажите ориентиры вручную. Ноль отключает сравнение.",NocturneIcon.Mouse));
+            var windows=ui.Button(content,"Свойства мыши Windows ↗",width-194,bottom+4,192,24,MouseProperties);
+            NocturneHelp.Bind(windows,()=>new HelpTopic("Свойства мыши Windows",
+                "Открывает системные параметры указателя, кнопок и прокрутки.",
+                "Эти параметры Windows действуют для всех профилей.",NocturneIcon.Mouse));
+            if (wrap) bottom+=28;
+            var calibration=ui.Button(content,"Калибровка…",wrap ? 1 : (width-193)/2,bottom+4,112,24,Calibrate);
+            calibration.Enabled=Connected && !Paused && Link=="2,4 ГГц" && WriteTask==null;
+            NocturneHelp.Bind(calibration,()=>calibration.Enabled
+                ? new HelpTopic("Калибровка","Настраивает высоту отрыва и приземления Basilisk.",
+                    "Запись в мышь подтверждается отдельно от профиля на ПК.",NocturneIcon.Mouse)
+                : HelpTopics.Locked("Калибровка",WriteTask!=null ? "Идёт запись в мышь." :
+                    Paused ? "Управление приостановлено, пока открыт Synapse." : "Нужен приёмник 2,4 ГГц.",
+                    "Закройте Synapse, отключите кабель и дождитесь появления заряда мыши."));
+            bottom+=28;
+        }
+        private void Calibrate()
+        {
+            if (!Receiver) return;
+            BasiliskCalibrationDialog.Open(this,ui.Scale,task=>WriteTask=task);
+            Rebuild();
         }
         private static string Format(int n) { return n.ToString("#,0",System.Globalization.CultureInfo.GetCultureInfo("ru-RU")); }
-
-        private void Pick(int i) { ClearResult(); key = i; Rebuild(); }
-
-        private void Buttons()
-        {
-            var p = Profile;
-            var card = Card();
-            Heading(card,"Назначения кнопок",pad);
-            var reset = ui.Button(card,"Сбросить",RightEdge-90,pad,90,20,delegate
-            {
-                p.Bindings = BasiliskProfile.DefaultBindings();
-                Edit(); Rebuild();
-            });
-            NocturneHelp.Bind(reset,"Сбросить назначения");
-            int y = pad+20+gap;
-            int actionWidth = Math.Min(240,Inner-151);
-            string title = (key+1)+". "+BasiliskProfile.Buttons[key];
-            ui.Label(card,title,inset,y,Inner-actionWidth-6,36,small ? 13 : 14);
-            string name = BasiliskActions.Name(p.Bindings[key]);
-            var edit = ui.Button(card,name+(key==0 ? "" : "…"),RightEdge-actionWidth,y,actionWidth,36,delegate
-            {
-                using (var dialog = new BasiliskActionDialog(key,p.Bindings[key],ui.Scale))
-                {
-                    if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
-                    p.Bindings[key] = dialog.Selection;
-                    Edit();
-                    Rebuild();
-                }
-            },MouseStyle.Secondary,false,MouseUi.Measure(name+"…",ui.Face(13,true)) > ui.S(actionWidth-10) ? 11 : 13);
-            edit.AccessibleName = "Действие кнопки " + title + ". " + name;
-            edit.Enabled = key != 0;
-            if (key == 0) NocturneHelp.Bind(edit,LockedClick);
-            y = Rule(card,y+36+12);
-            int art = (int)Math.Round(Inner*.39);
-            ui.Put(card,new BasiliskPreview(p,key,Pick),inset,y+14,art,282);
-            for (int i=0;i<p.Bindings.Length;i++)
-            {
-                int index = i;
-                int top = i*24;
-                var row = ui.Button(card,BasiliskProfile.Buttons[i],inset+art+12,y+top,Inner-art-12,24,
-                    () => Pick(index),MouseStyle.Mapping,key==i);
-                row.Value = i+1;
-                NocturneHelp.Bind(row,() => index == 0 ? LockedClick() :
-                    new HelpTopic(BasiliskProfile.Buttons[index],"В черновике назначено действие «" +
-                        BasiliskActions.Name(p.Bindings[index]) + "».","Выберите эту кнопку и нажмите на её действие вверху.",NocturneIcon.Mouse));
-            }
-            y += 312+gap;
-            Finish(card,y+ui.Note(card,"Нажмите на действие, чтобы изменить его. Левый клик закреплён. Неизвестные назначения пропускаются.",inset,y,Inner));
-        }
 
         private void Wheel()
         {
@@ -458,8 +553,7 @@ namespace BarracudaOverlay
             int y = pad+20+gap;
             Segments(card,new[]{"С отсечками","Свободная"},p.FreeSpin ? 1 : 0,y,i =>
             {
-                p.FreeSpin = i == 1;
-                if (p.FreeSpin) p.Smart = false;
+                p.SetSpin(i==1);
                 Edit(); Rebuild();
             });
             y += 42+gap;
@@ -475,97 +569,32 @@ namespace BarracudaOverlay
             lines = ui.Note(card,"Быстрый поворот прокручивает больше строк.",inset,y+20,Inner-41);
             Toggle(card,"","Ускорение прокрутки",y+lines/2,p.Acceleration,v => p.Acceleration=v);
             Finish(card,y+20+lines);
-            bottom += CardGap;
-            card = Card();
-            Heading(card,"Наклоны колеса",pad);
-            ui.Button(card,"Назначить кнопки →",RightEdge-145,pad,145,20,delegate { ClearResult(); tab=1; key=3; Rebuild(true); });
-            Finish(card,pad+20);
         }
-
-        private void Lighting()
+        private void WheelActions()
         {
-            var p = Profile;
-            var card = Card();
-            bool busy = WriteTask != null;
-            bool enabled = Connected && Link == "2,4 ГГц" && !busy;
-            int powerWidth = Math.Min(130,(Inner-110)/2);
-            var title = ui.Label(card,"Подсветка",inset,pad,105,34,14,true);
-            NocturneHelp.Bind(title,"Статичный цвет");
-            NocturneHelp.Mark(title);
-            ui.Button(card,"Включить",RightEdge-2*powerWidth-8,pad,powerWidth,34,
-                () => SendSection(MouseLightAction.On),MouseStyle.Secondary).Enabled = enabled;
-            ui.Button(card,"Выключить",RightEdge-powerWidth,pad,powerWidth,34,
-                () => SendSection(MouseLightAction.Off),MouseStyle.Secondary).Enabled = enabled;
-            int y = Rule(card,pad+34+gap);
-            Heading(card,"Статичный цвет",y);
-            ui.Button(card,"Для всех зон",RightEdge-112,y,112,20,delegate
+            if (!dual) bottom+=CardGap;
+            var card=Card();
+            Heading(card,dual ? "Назначения колеса" : "Кнопки колеса",pad);
+            if (dual)
             {
-                for (int i=0;i<3;i++)
+                int y=pad+28;
+                foreach (int i in new[]{2,3,4,5,11,12})
                 {
-                    p.Colors[i]=p.Colors[zone];
-                    p.Brightness[i]=p.Brightness[zone];
+                    int index=i;
+                    var row=ui.Button(card,BasiliskProfile.Buttons[i],inset,y,Inner,38,delegate {
+                        key=index; pcLayer=false; NavigateSection(0);
+                    },MouseStyle.Mapping);
+                    row.Value=i+1;
+                    var local=Profile.Local(i);
+                    row.MappingAction=local==null ? BasiliskActions.Name(Profile.Bindings[i]) : "ПК · "+local.Title;
+                    NocturneHelp.Bind(row,"Назначить кнопки →");
+                    y+=39;
                 }
-                Edit(); Rebuild();
-            });
-            y += 20+gap;
-            Segments(card,BasiliskProfile.Zones,zone,y,i => { zone=i; Rebuild(); });
-            y += 42+gap;
-            int[] palette = NocturneColorDialog.Palette;
-            int stride = Math.Min(36,(Inner-102)/8);
-            for (int i=0;i<palette.Length;i++)
-            {
-                int rgb = palette[i];
-                var swatch = ui.Button(card,"",inset+i*stride-1,y+1,28,28,delegate
-                {
-                    p.Colors[zone]=rgb; Edit(); Rebuild();
-                },MouseStyle.Swatch,p.Colors[zone]==rgb);
-                swatch.Value = rgb;
-                swatch.AccessibleName = "#"+rgb.ToString("X6");
+                Finish(card,y);
+                return;
             }
-            var picker = ui.Button(card,"",inset+stride*8,y,36,30,delegate
-            {
-                int? color = NocturneColorDialog.Pick(this,p.Colors[zone]);
-                if (!color.HasValue) return;
-                p.Colors[zone]=color.Value;
-                Edit(); Rebuild();
-            },MouseStyle.Picker);
-            picker.Value = p.Colors[zone];
-            picker.AccessibleName = "Свой цвет";
-            ui.Label(card,"#"+picker.Value.ToString("X6"),inset+stride*8+46,y,Inner-stride*8-46,30,13,false,MouseUi.Muted);
-            y = Rule(card,y+30+gap);
-            Heading(card,"Яркость зоны",y);
-            y += 20+gap;
-            Range(card,"Яркость",0,100,1,p.Brightness[zone],y,v => { p.Brightness[zone]=v; preview.Relight(); },"%");
-            y = Rule(card,y+22+gap);
-            string hint = Link == "USB" ? "Для записи подсветки отключите кабель и используйте приёмник 2,4 ГГц." :
-                busy ? "Проверяем подсветку трёх зон…" :
-                "«Включить» применит яркость из профиля, «Выключить» погасит все зоны. Эффект на мыши сохранится.";
-            int noteHeight = MessageArea(card,hint,y,Inner);
-            y += noteHeight+gap;
-            int button = Math.Min(190,(Inner-10)/2);
-            ui.Button(card,"Применить цвета",inset,y,button,36,
-                () => SendSection(MouseLightAction.Colors),MouseStyle.Primary).Enabled = enabled;
-            ui.Button(card,"Включить спектр",inset+button+10,y,button,36,
-                () => SendSection(MouseLightAction.Spectrum),MouseStyle.Secondary).Enabled = enabled;
-            foreach (var action in card.Controls.OfType<MouseButton>())
-                if (!action.Enabled) NocturneHelp.Bind(action,() => WriteHelp(action.Text,false));
-            Finish(card,y+36);
-        }
-
-        private int MessageArea(Panel card,string hint,int y,int w)
-        {
-            writeHint = ui.Put(card,new Panel { BackColor=MouseUi.Card },inset,y,w,1);
-            int noteHeight = ui.Note(writeHint,hint,0,0,w);
-            writeHint.Height = ui.S(noteHeight);
-            if (writeResult != null)
-            {
-                writeHint.Visible = false;
-                writeNote = ui.Put(card,new Panel { BackColor=MouseUi.Card },inset,y,w,1);
-                int lines = ui.Note(writeNote,writeResult,0,0,w,writeFailed ? MouseUi.C(0xffcf80) : MouseUi.Green);
-                noteHeight = Math.Max(noteHeight,lines);
-                writeNote.Height = ui.S(noteHeight);
-            }
-            return noteHeight;
+            ui.Button(card,"Назначить кнопки →",RightEdge-145,pad,145,20,delegate { key=3; pcLayer=false; NavigateSection(0); });
+            Finish(card,pad+20);
         }
 
         private static HelpTopic LockedClick()
@@ -588,109 +617,31 @@ namespace BarracudaOverlay
             return HelpTopics.Get(action);
         }
 
-        private void ApplyBar()
+        private bool measuring;
+        private async void MeasureDpi()
         {
-            var section = (MouseSection)tab;
-            bool busy = WriteTask != null;
-            bool locked = section == MouseSection.Buttons && key == 0;
-            string detail = section == MouseSection.Sensor ? "Ступени DPI, оси и частота опроса" :
-                section == MouseSection.Wheel ? "Прокрутка, Smart-Reel и ускорение" :
-                section == MouseSection.Power ? "Таймер сна и порог энергосбережения" :
-                locked ? "Левый клик закреплён" : "Только кнопка №" + (key+1) + " · " + BasiliskProfile.Buttons[key];
-            if (section == MouseSection.Buttons && key == 10)
-                detail = "№11 · Профиль на дне. Избегайте частых переназначений.";
-            if (Link == "USB") detail = "Для записи отключите кабель и используйте приёмник 2,4 ГГц.";
-            var card = Card();
-            int button = 149;
-            int lines = MessageArea(card,detail,10,Inner-button-10);
-            int h = Math.Max(36,lines);
-            if (lines < h)
-            {
-                writeHint.Top = ui.S(10+(h-lines)/2);
-                if (writeResult != null) writeNote.Top = writeHint.Top;
-            }
-            var apply = ui.Button(card,busy ? "Проверка…" : "Применить к мыши",RightEdge-button,10+(h-36)/2,button,36,
-                () => SendSection(),MouseStyle.Primary);
-            NocturneHelp.Bind(apply,() => WriteHelp("Применить к мыши",locked));
-            apply.Enabled = Connected && Link=="2,4 ГГц" && !locked && !busy;
-            card.Height = ui.S(h+20);
-            bottom += h+20+CardGap;
-        }
-
-        private async void SendSection(MouseLightAction action = MouseLightAction.Colors)
-        {
-            if (WriteTask != null || !Connected || Link != "2,4 ГГц" || loadError != null) return;
-            var section = (MouseSection)tab;
-            var draft = data.Copy();
-            ClearResult();
-            content.Enabled = false;
-            WriteTask = WriteToMouse(draft,section,key,action);
-            Rebuild();
-            await WriteTask;
-            WriteTask = null;
-            if (IsDisposed || Disposing) return;
-            content.Enabled = true;
-            Rebuild();
-        }
-
-        private async Task WriteToMouse(BasiliskProfiles draft,MouseSection section,int button,MouseLightAction action)
-        {
+            if (measuring) return;
+            measuring=true;
+            var owner=FindForm();
             try
             {
-                bool light = section == MouseSection.Lighting;
-                byte slot = await Task.Run(() => light ?
-                    BasiliskCharge.ApplyLighting(draft.Current.Colors,draft.Current.Brightness,action) :
-                    BasiliskCharge.ApplyControls(draft,section,button));
-                writeFailed = false;
-                string detail = light ? LightingResult(action,draft.Current.Brightness) :
-                    section == MouseSection.Buttons ? "Кнопка №" + (button+1) + " проверена" :
-                    section == MouseSection.Sensor ? "DPI и частота проверены" :
-                    section == MouseSection.Power ? "Питание проверено" : "Колесо проверено";
-                writeResult = "Слот " + slot + " · " + detail;
+                int[] dpi=null;
+                if (!Paused && WriteTask==null)
+                {
+                    try { dpi=await Task.Run(()=>BasiliskCharge.DpiReference()); }
+                    catch (System.IO.IOException) { }
+                    catch (System.ComponentModel.Win32Exception) { }
+                }
+                if (!IsDisposed && Visible && owner!=null && !owner.IsDisposed && owner.Enabled &&
+                    (tab==(int)MouseSection.Sensor || tab==8))
+                    BasiliskDpiMeter.Open(owner,ui.Scale,dpi==null ? 0 : dpi[0],dpi==null ? 0 : dpi[1]);
             }
-            catch (Exception error)
-            {
-                writeFailed = true;
-                writeResult = error.Message;
-            }
-        }
-
-        private static string LightingResult(MouseLightAction action, int[] brightness)
-        {
-            if (action == MouseLightAction.Off) return "Подсветка выключена во всех зонах.";
-            bool dark = brightness.All(n => n == 0);
-            if (action == MouseLightAction.On)
-                return dark ? "Подсветка включена на 33%. В профиле все зоны на нуле." :
-                    "Яркость зон установлена на " + String.Join(" / ",brightness.Select(n => n+"%")) + ". Эффект сохранён.";
-            string effect = action == MouseLightAction.Spectrum ? "Спектр" : "Статичный цвет";
-            return effect + (dark ? ". Яркость всех зон 0%. Нажмите «Включить»." : ". Все три зоны проверены.");
-        }
-
-        private void Power()
-        {
-            var card = Card();
-            Heading(card,"Спящий режим",pad);
-            ui.Label(card,"Без движения",RightEdge-105,pad,105,20,13,false,MouseUi.Muted,true);
-            int y = pad+20+gap;
-            Range(card,"Таймер сна",1,15,1,data.Minutes,y,v => data.Minutes=v," мин");
-            y = Rule(card,y+22+gap);
-            Heading(card,"Порог энергосбережения",y);
-            y += 20+gap;
-            Range(card,"Порог",5,30,1,data.Threshold,y,v => data.Threshold=v,"%");
-            y += 22+gap;
-            Finish(card,y+ui.Note(card,"Параметры питания общие для всех профилей. Перед применением разбудите мышь движением.",inset,y,Inner));
-            bottom += CardGap;
-            card = Card();
-            Heading(card,"Подключение",pad);
-            ui.Label(card,Link,RightEdge-130,pad,130,20,13,false,MouseUi.Muted,true);
-            y = pad+20+gap;
-            string detail = Connected ? (Link=="USB" ? "USB-кабель · 1532:00AA" : "Комплектный приёмник · 1532:00AB")
-                : Paused ? "Опрос приостановлен." : status == null || status.Detail == Link ? "Показаний нет." : status.Detail;
-            Finish(card,y+ui.Note(card,detail,inset,y,Inner));
+            finally { measuring=false; }
         }
 
         private void BeginTransfer()
         {
+            if (!Connected || Paused || WriteTask!=null) return;
             using (var dialog = new BasiliskImportDialog(data,FindForm(),ui.Scale))
             {
                 if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;

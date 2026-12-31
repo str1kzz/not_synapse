@@ -1,5 +1,5 @@
 // Run from the repository root in PowerShell. No hardware traffic or persistent UI changes.
-// & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /main:CheckBasiliskSettings /out:dist\check\CheckBasiliskSettings.exe /r:System.Runtime.Serialization.dll /resource:assets\basilisk.png,basilisk.png *.cs tests\CheckBasiliskSettings.cs
+// & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /main:CheckBasiliskSettings /out:dist\check\CheckBasiliskSettings.exe /r:System.Runtime.Serialization.dll /r:System.Management.dll /resource:assets\basilisk.png,basilisk.png *.cs tests\CheckBasiliskSettings.cs
 // .\dist\check\CheckBasiliskSettings.exe
 using System;
 using System.Drawing;
@@ -28,13 +28,17 @@ internal static class CheckBasiliskSettings
             new byte[] { 3, 7, 2, 4, 1, 144, 1, 144, 0, 0, 7, 3, 32, 6, 64 }.CopyTo(data, 0);
             return data;
         }
+        if (type == 2 && command == 0x8c && args[1] == 0x09)
+            return new byte[] { 3, 9, 0, 2, 2, 3, 22, 0, 0, 0 };
+        if (type == 2 && command == 0x8c && args[1] == 0x0a)
+            return new byte[] { 3, 10, 0, 2, 2, 1, 25, 0, 0, 0 };
         if (type == 2 && command == 0x8c)
             return new byte[] { 3, 5, 0, 2, 2, 1, 6, 0, 0, 0 };
         if (type == 2 && command == 0x94) return new byte[] { 3, 1 };
         if (type == 15 && command == 0x82)
             return new byte[] { 0, 1, 1, 0, 0, 1, 0x91, 0x22, 0x31, 0, 0, 0 };
         if (type == 0 && command == 0x85) return new byte[] { 2 };
-        if (type == 7 && command == 0x81) return new byte[] { 0x4e };
+        if (type == 7 && command == 0x81) return new byte[] { 0x0b };
         return null;
     }
 
@@ -53,8 +57,10 @@ internal static class CheckBasiliskSettings
         var p = saved.Current;
         Check(p.Stage == 1 && p.Split && p.X[1] == 800 && p.Y[1] == 1600, "Stage ID and axes");
         Check(!p.FreeSpin && p.Bindings[7] == 11 && p.Bindings[8] == 8, "Selective import and slot echoes");
+        Check(p.Bindings[11] == BasiliskActions.Keyboard(3,22) && p.Bindings[12] == 12,
+            "Distinct rotation shortcuts from active slot 3");
         Check(p.Colors[0] == 0x912231 && p.Colors[1] == 0x41efc3, "Static and skipped LEDs");
-        Check(saved.Rate == 500 && saved.Threshold == 15 && saved.Valid(), "Device-wide settings");
+        Check(saved.Rate == 500 && saved.Threshold == 15 && snapshot.ThresholdSkipped && saved.Valid(), "Device-wide settings");
         try { BasiliskCharge.ReadSnapshot(2, Query); throw new Exception("Unassigned slot"); }
         catch (IOException) { }
         string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
@@ -72,12 +78,203 @@ internal static class CheckBasiliskSettings
             Check(saved.Save(path)==null,"Save extended bindings");
             var loaded=BasiliskProfiles.Load(path,out error);
             Check(error==null && loaded.Current.Bindings.SequenceEqual(saved.Current.Bindings)
-                && loaded.Profiles[0].Bindings[7]==11, "Load extended bindings and preserve other profiles");
+                && loaded.Profiles[0].Bindings.SequenceEqual(p.Bindings), "Load extended bindings and preserve other profiles");
             File.WriteAllText(path, "{}");
             BasiliskProfiles.Load(path, out error);
             Check(error != null && File.ReadAllText(path) == "{}", "Keep invalid file");
         }
         finally { File.Delete(path); }
+    }
+
+    static void Profiles()
+    {
+        string dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        string path=Path.Combine(dir,"set.json"),file=Path.Combine(dir,"one.json");
+        try
+        {
+            var data=new BasiliskProfiles { Rate=500, Selected=1 };
+            data.Current.Smart=true;
+            data.Current.Bindings[11]=BasiliskActions.Keyboard(1,65);
+            string old=data.Serialize(),error;
+            Check(!old.Contains("\"Name\"") && data.Save(path)==null,"Unchanged v1");
+            data=BasiliskProfiles.Load(path,out error);
+            data.Add(true);
+            Check(data.Selected==3 && data.Names[3]=="Игры (2)" && data.Version==2,"Duplicate and migrate");
+            data.Current.X[0]=data.Current.Y[0]=350;
+            data.Current.Bindings[12]=21;
+            Check(data.Profiles[1].X[0]==400 && data.Profiles[1].Bindings[12]==16,"Independent arrays");
+            data.Rename("  Тест  ");
+            try { data.Rename("иГрЫ"); throw new Exception("Duplicate name"); } catch(ArgumentException) {}
+            Check(data.Names[3]=="Тест" && data.Save(path)==null,"Save named set");
+            Check(File.ReadAllText(Directory.GetFiles(dir,"*.bak").Single())==old,"Exact legacy backup");
+            string power=Path.Combine(dir,"power.json");
+            var wide=new BasiliskProfiles();
+            Check(wide.Save(power)==null,"Initial power file");
+            wide.Threshold=100;
+            Check(wide.Save(power)==null && wide.Version==2 && Directory.GetFiles(dir,"power.json.v1-*.bak").Length==1 &&
+                BasiliskProfiles.Load(power,out error).Threshold==100 && error==null,"Extended power migration");
+            wide.Threshold=101;
+            Check(!wide.Valid(),"Upper bound");
+            wide.Threshold=4;
+            Check(!wide.Valid(),"Lower bound");
+            Check(BasiliskProfiles.Load(path,out error).Serialize()==data.Serialize() && error==null,"Reload v2");
+            data.ExportProfile(file);
+            data.Rate=125;
+            data.ImportProfile(file);
+            Check(data.Names[4]=="Тест (2)" && data.Rate==125 && data.Current.X[0]==350 &&
+                data.Current.Bindings.SequenceEqual(data.Profiles[3].Bindings),"Independent import");
+            data.ResetCurrent();
+            Check(data.Names[4]=="Тест (2)" && data.Rate==125 && data.Current.X[0]==400 &&
+                data.Profiles[3].X[0]==350 && data.Current.Bindings[11]==15,"Reset just one profile");
+            File.WriteAllText(file,File.ReadAllText(file).Replace("\"FreeSpin\":false","\"FreeSpin\":true"));
+            try { data.ImportProfile(file); throw new Exception("FreeSpin with Smart-Reel"); }
+            catch(InvalidDataException) {}
+            data.Add(false);
+            Check(data.Current.Bindings.SequenceEqual(BasiliskProfile.DefaultBindings()),"New defaults");
+            string before=data.Serialize();
+            File.WriteAllText(file,"{}");
+            try { data.ImportProfile(file); throw new Exception("Accepted invalid file"); }
+            catch(System.Runtime.Serialization.SerializationException) {}
+            Check(data.Serialize()==before,"Bad import changed draft");
+            data.SetLocal(7,new BasiliskLocalBinding {Key=7,Kind="text",Value="Частное сообщение"});
+            data.LinkApplication(@"C:\Games\Test.exe");
+            Check(data.Current.Bindings[7]==BasiliskActions.Keyboard(7,64) && data.Valid(),"Local F7 trigger");
+            Check(data.Save(path)==null && BasiliskProfiles.Load(path,out error).Serialize()==data.Serialize(),"Local reload");
+            data=BasiliskProfiles.Load(path,out error);
+            Check(!data.Serialize().Contains("AdditionalApplicationPaths") && data.Current.HasApplications &&
+                data.Current.ApplicationPaths.SequenceEqual(new[]{@"C:\Games\Test.exe"}),"Legacy v2 single application");
+            data.LinkApplication(@"D:\Games\Test.exe");
+            data.LinkApplication(@"D:\Apps\Example.exe");
+            Check(data.Save(path)==null && BasiliskProfiles.Load(path,out error).Serialize()==data.Serialize(),"Multiple EXE reload");
+            int linked=data.Selected;
+            data.Add(true);
+            Check(data.Valid() && !data.Current.HasApplications && data.Current.LocalActions==null &&
+                data.Current.Bindings[7]==7 && data.Profiles[linked].Local(7)!=null,"Clone must not make restricted actions global");
+            Check(data.SelectForApplication(@"d:\games\TEST.EXE")==linked &&
+                data.SelectForApplication(@"E:\Games\Test.exe")==data.Selected &&
+                !data.Profiles[linked].MatchesApplication(null),"Match full paths only");
+            before=data.Serialize();
+            try { data.SetApplications(new[]{@"C:\OK.exe",@"d:\apps\example.exe"}); throw new Exception("Batch conflict"); }
+            catch(ArgumentException) {}
+            Check(data.Serialize()==before,"Conflict must roll back entire batch");
+            var invalid=data.Copy();
+            invalid.Current.ApplicationPath=@"d:\apps\EXAMPLE.exe";
+            Check(!invalid.Valid(),"Reject conflicting saved paths");
+            data.Selected=linked;
+            data.ExportProfile(file);
+            string json=File.ReadAllText(file);
+            Check(!json.Contains("LocalActions") && !json.Contains("ApplicationPath") &&
+                !json.Contains("Test.exe") && !json.Contains("Example.exe") && !json.Contains("Частное"),"Private actions exported");
+            before=data.Serialize();
+            foreach(string extra in new[]{"\"ApplicationPath\":\"C:\\\\Game.exe\",","\"AdditionalApplicationPaths\":[\"D:\\\\Game.exe\"],"})
+            {
+                File.WriteAllText(file,json.Replace("\"Profile\":{","\"Profile\":{"+extra));
+                try { data.ImportProfile(file); throw new Exception("Imported linked EXE"); }
+                catch(InvalidDataException) {}
+                Check(data.Serialize()==before,"Rejected EXE import changed data");
+            }
+            File.WriteAllText(file,json);
+            data.ImportProfile(file);
+            Check(data.Current.Bindings[7]==7 && data.Current.Local(7)==null,"Portable profile restores prior command");
+            try { data.LinkApplication(@"c:\games\test.exe"); throw new Exception("Duplicate link"); }
+            catch(ArgumentException) {}
+            data.Selected=linked;
+            foreach (string bad in new[]{@"c:\GAMES\TEST.EXE",@"C:\Games\..\Test.exe",@"\\server\share\Test.exe",
+                @"C:\Games\*.exe",@"C:\Game.exe:other.exe",@"C:\Game.exe /s"})
+            {
+                try { data.LinkApplication(bad); throw new Exception("Accepted duplicate or invalid path"); }
+                catch(ArgumentException) {}
+            }
+            data.UnlinkApplication(@"c:\GAMES\Test.exe");
+            Check(data.Current.ApplicationPath==@"D:\Games\Test.exe" && data.Current.ApplicationPaths.Length==2 &&
+                data.Current.MatchesApplication(@"D:\Apps\Example.exe") && data.Valid(),"Promote next EXE");
+            data.SetLocal(7,new BasiliskLocalBinding {Key=7,Kind="tool",Value="paint"});
+            data.SetLocal(7,null);
+            Check(data.Current.Bindings[7]==7 && data.Current.LocalActions==null,"Unlink after edit");
+            data.LinkApplication(null);
+            Check(!data.Current.HasApplications && data.Current.ApplicationPaths.Length==0,"Clear all paths");
+            while(data.Profiles.Length>1) data.RemoveCurrent();
+            try { data.RemoveCurrent(); throw new Exception("Deleted last profile"); } catch(InvalidOperationException) {}
+            Check(data.Selected==0 && data.Valid(),"Preserve last profile");
+            data.Rename(new string('Я',32));
+            while(data.Profiles.Length<BasiliskProfiles.Limit) data.Add(true);
+            Check(data.Valid() && data.Save(path)==null && Directory.GetFiles(dir,"set.json.v1-*.bak").Length==1 &&
+                BasiliskProfiles.Load(path,out error).Serialize()==data.Serialize(),"Full library");
+            try { data.Add(false); throw new Exception("Limit"); } catch(InvalidOperationException) {}
+        }
+        finally
+        {
+            if(Directory.Exists(dir)) {
+                foreach(string item in Directory.GetFiles(dir)) File.Delete(item);
+                Directory.Delete(dir);
+            }
+        }
+        foreach(float scale in new[]{1f,1.25f,1.5f,2f})
+        {
+            var source=new BasiliskProfiles();
+            using(var dialog=new BasiliskProfileDialog(source,scale))
+            {
+                dialog.TopLevel=false;
+                dialog.Show();
+                var buttons=dialog.Controls.OfType<Button>();
+                buttons.Single(b=>b.Text=="Дублировать").PerformClick();
+                var name=dialog.Controls.OfType<TextBox>().Single();
+                name.Text="Тест";
+                buttons.Single(b=>b.Text=="Переименовать").PerformClick();
+                Check(dialog.Draft.Names.Last()=="Тест" && source.Version==1,"Dialog isolated");
+                var list=dialog.Controls.OfType<ListBox>().Single();
+                name.Text="Новый тест";
+                list.SelectedIndex=0;
+                Check(dialog.Draft.Names.Last()=="Новый тест" && dialog.Draft.Selected==0,"Commit on selection");
+                name.Text="игры";
+                list.SelectedIndex=1;
+                Check(list.SelectedIndex==0 && dialog.Draft.Selected==0,"Keep selection on invalid edit");
+                name.Text="Основной";
+                list.SelectedIndex=3;
+                foreach(Control c in dialog.Controls) Check(dialog.ClientRectangle.Contains(c.Bounds),"Profile layout");
+                if(scale==1) using(var image=new Bitmap(dialog.Width,dialog.Height))
+                {
+                    dialog.DrawToBitmap(image,dialog.ClientRectangle);
+                    image.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"profiles.png"));
+                }
+                buttons.Single(b=>b.Text=="Отмена").PerformClick();
+                Check(source.Profiles.Length==3,"Cancel profile changes");
+            }
+            source.LinkApplication(@"C:\Games\Test.exe");
+            Check(source.Version==2 && source.Valid(),"Migrate v1 on first link");
+            using (var dialog=new BasiliskApplicationDialog(source,scale))
+            {
+                dialog.TopLevel=false;
+                dialog.Show();
+                var buttons=dialog.Controls.OfType<Button>();
+                var list=dialog.Controls.OfType<ListBox>().Single();
+                dialog.AddPaths(new[]{@"D:\Games\Test.exe",@"D:\Apps\Example.exe"});
+                foreach(Control c in dialog.Controls) Check(dialog.ClientRectangle.Contains(c.Bounds),"App layout");
+                if(scale==1) using(var image=new Bitmap(dialog.Width,dialog.Height))
+                {
+                    dialog.DrawToBitmap(image,dialog.ClientRectangle);
+                    image.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"profile-applications.png"));
+                }
+                dialog.AddPaths(new[]{@"D:\Other.exe",@"D:\Apps\EXAMPLE.exe"});
+                Check(list.Items.Count==3 && list.SelectedIndex==1 && dialog.Paths.Length==3,"Multiselect and duplicate rollback");
+                buttons.Single(b=>b.Text=="Отвязать").PerformClick();
+                Check(dialog.Paths.SequenceEqual(new[]{@"C:\Games\Test.exe",@"D:\Apps\Example.exe"}),"Remove selected EXE");
+                buttons.Single(b=>b.Text=="Отвязать все").PerformClick();
+                Check(dialog.Paths.Length==0 && !buttons.Single(b=>b.Text=="Отвязать").Enabled,"Empty applications UI");
+                buttons.Single(b=>b.Text=="Отмена").PerformClick();
+                Check(dialog.DialogResult!=DialogResult.OK && source.Current.ApplicationPath==@"C:\Games\Test.exe","Cancel applications");
+            }
+            using (var dialog=new BasiliskApplicationDialog(source,scale))
+            {
+                dialog.TopLevel=false;
+                dialog.Show();
+                dialog.AddPaths(new[]{@"D:\Games\Test.exe"});
+                dialog.Controls.OfType<Button>().Single(b=>b.Text=="Готово").PerformClick();
+                Check(dialog.DialogResult==DialogResult.OK && dialog.Paths.Length==2 && source.Current.ApplicationPaths.Length==1,
+                    "Confirm app choices for draft only");
+            }
+        }
+        Console.WriteLine("PASS: named profiles, migration backup, clone, private multi-EXE links, import/export, cancellation and layout at 100/125/150/200%");
     }
 
     static void Lighting()
@@ -177,6 +374,27 @@ internal static class CheckBasiliskSettings
 
     static void Actions()
     {
+        var profiles=new BasiliskProfiles();
+        for(int key=1;key<=12;key++)
+        {
+            var binding=new BasiliskLocalBinding { Key=key, Kind="macro", Value="A", Repeat=-2, Interval=50 };
+            profiles.SetLocal(key,binding);
+            Check(BasiliskLocalBinding.Trigger(key,true)==Keys.F13+key-1 &&
+                BasiliskLocalBinding.Chord(key,true)=="F"+(12+key) &&
+                binding.ActionId==BasiliskActions.Keyboard(0,0x68+key-1),"Hold mapping");
+        }
+        Check(profiles.Copy().Valid() && profiles.Copy().Current.Local(12).Interval==50,"Hold serialization");
+        foreach (int repeat in new[]{-3,-2,-1,0,1,100,101})
+        foreach (int interval in new[]{-1,0,49,50,2000,2001})
+        foreach (bool queue in new[]{false,true})
+        {
+            var binding=new BasiliskLocalBinding { Key=1, Kind="macro", Value="A", Repeat=repeat, Interval=interval, Queue=queue };
+            bool valid=repeat>=-2 && repeat<=100 && (!queue || repeat>=0) &&
+                (interval==0 || repeat!=0 && interval>=50 && interval<=2000);
+            Check(binding.Valid()==valid,"Macro interval, repeat and queue bounds");
+            binding.Kind="text";
+            Check(binding.Valid()==(repeat==0 && interval==0 && !queue),"Reject macro options on text");
+        }
         Check(BasiliskActions.Usage(Keys.F12)==69 && BasiliskActions.Usage(Keys.D0)==39 &&
             BasiliskActions.Usage(Keys.PageDown)==78 && BasiliskActions.Usage(Keys.NumPad0)==98 &&
             BasiliskActions.Usage(Keys.S)==22 && BasiliskActions.Usage(Keys.ControlKey)==-1,"Keyboard usages");
@@ -199,7 +417,22 @@ internal static class CheckBasiliskSettings
             body.Controls.OfType<Button>().Single(b=>b.Text=="Стоп").PerformClick();
             Check(dialog.Selection==27,"Media selection");
             dialog.Controls.OfType<Button>().Single(b=>b.Text=="Клавиатура").PerformClick();
-            Check(dialog.Selection==BasiliskActions.Keyboard(3,22),"Keep combination");
+            Check(dialog.Selection==27,"Browsing keyboard must keep the selected media action");
+            var lastKey=body.Controls.OfType<MouseSelect>().Single(c=>c.AccessibleName=="Клавиша");
+            Check(lastKey.Items[lastKey.SelectedIndex].ToString()=="S",
+                "Keep the last combination in the editor without assigning it");
+            body.Controls.OfType<Button>().Single(b=>b.Text=="Выбрать").PerformClick();
+            Check(dialog.Selection==BasiliskActions.Keyboard(3,22),"Explicitly restore the combination");
+            string[] shortcuts={"Win+D","Win+E","Win+Tab","Alt+Tab","Win+I","Win+S","Ctrl+Shift+Esc",
+                "Shift+Win+S","Win+V","Win+Влево","Win+Вправо","Ctrl+Win+D","Ctrl+Win+Влево",
+                "Ctrl+Win+Вправо","Alt+F4","Win+L","Ctrl+X","F5","Win+X","Win+=","Win+-","Win+Esc"};
+            for(int i=0;i<shortcuts.Length;i++)
+            {
+                var menu=body.Controls.OfType<MouseSelect>().Single(c=>c.AccessibleName=="Быстрые команды Windows");
+                Check(menu.Items.Count==shortcuts.Length+1,"Coverage of shortcut list");
+                menu.SelectedIndex=i+1;
+                Check(BasiliskActions.Name(dialog.Selection)==shortcuts[i],"Shortcut "+shortcuts[i]);
+            }
             dialog.Controls.OfType<Button>().Single(b=>b.Text=="Отмена").PerformClick();
             Check(dialog.DialogResult!=DialogResult.OK,"Cancel draft");
         }
@@ -235,7 +468,7 @@ internal static class CheckBasiliskSettings
                     }
                 }
                 body.Controls.OfType<MouseSwitch>().Single(c=>c.Text=="Win").Checked=true;
-                Check(BasiliskActions.Name(dialog.Selection)=="Ctrl+Shift+Win+Меню","Modifier switch");
+                Check(BasiliskActions.Name(dialog.Selection)=="Ctrl+Shift+Win+F24","Modifier switch on F24");
             }
             if(group==2)
             {
@@ -246,11 +479,21 @@ internal static class CheckBasiliskSettings
         }
     }
 
+    static System.Collections.Generic.IEnumerable<Control> Descendants(Control parent)
+    {
+        foreach(Control item in parent.Controls)
+        {
+            yield return item;
+            foreach(var child in Descendants(item)) yield return child;
+        }
+    }
+
     static void Run()
     {
         Transfer();
         Lighting();
         Application.EnableVisualStyles();
+        Profiles();
         Actions();
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var latest = typeof(BasiliskCharge).GetField("latest", BindingFlags.Static | BindingFlags.NonPublic);
@@ -258,6 +501,11 @@ internal static class CheckBasiliskSettings
         using (var page = new NocturneMousePage(n => n, delegate { }))
         {
             page.Size = new Size(497, 760);
+            // The owner's Chroma settings must not affect the synthetic wireless fixture.
+            var fixture = new BasiliskProfiles();
+            typeof(NocturneMousePage).GetField("data",flags).SetValue(page,fixture);
+            typeof(NocturneMousePage).GetField("saved",flags).SetValue(page,fixture.Serialize());
+            typeof(NocturneMousePage).GetField("savedChroma",flags).SetValue(page,false);
             page.CreateControl();
             var content = (Panel)typeof(NocturneMousePage).GetField("content", flags).GetValue(page);
             for (int i = 0; i < 5; i++)
@@ -266,25 +514,22 @@ internal static class CheckBasiliskSettings
                 typeof(NocturneMousePage).GetMethod("Build", flags).Invoke(page, null);
                 int extent = page.Arrange(432, false)+16;
                 Check(extent >= content.Bottom, "Scroll extent " + i);
-                Check(content.Height > 300 && content.Height <= (i==1 ? 810 : 730), "Layout " + i);
+                Check(content.Height>200 && content.Controls.Cast<Control>().All(c=>content.ClientRectangle.Contains(c.Bounds)), "Layout " + i);
+                Check(!page.HorizontalScroll.Visible && extent >= content.Top + content.Controls.Cast<Control>().Max(c=>c.Bottom),
+                    "Reachable controls "+i);
+                Console.WriteLine("Page {0}: {1}px, extent {2}px",i,content.Height,extent);
                 using (var bitmap = new Bitmap(content.Width, content.Height))
                 {
                     content.DrawToBitmap(bitmap, content.ClientRectangle);
                     bitmap.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "mouse-page-" + i + ".png"));
                 }
-                if (i == 3)
+                var controls=Descendants(content).ToArray();
+                Check(!controls.Any(c=>c.Text=="Применить к мыши"),"Duplicate primary button "+i);
+                if (i==3)
                 {
-                    var buttons = content.Controls.OfType<Panel>().SelectMany(c => c.Controls.OfType<Button>());
-                    Check(buttons.Single(c => c.Text=="Применить цвета").Enabled &&
-                        buttons.Single(c => c.Text=="Включить").Enabled &&
-                        buttons.Single(c => c.Text=="Выключить").Enabled &&
-                        buttons.Single(c => c.Text=="Включить спектр").Enabled, "Wireless controls");
-                }
-                else
-                {
-                    var apply = content.Controls.OfType<Panel>().SelectMany(c => c.Controls.OfType<Button>())
-                        .Single(c => c.Text=="Применить к мыши");
-                    Check(apply.Enabled && apply.Parent.Bottom < page.Height, "Apply visible on tab " + i);
+                    Check(controls.OfType<MouseSwitch>().Single(c=>c.AccessibleName=="Подсветка").Checked,"Light switch");
+                    Check(controls.Single(c=>c.Text=="Спектр").Enabled &&
+                        controls.Single(c=>c.Text=="Тест 13 точек").Enabled,"Wireless controls");
                 }
                 if (i == 0)
                 {
@@ -300,9 +545,9 @@ internal static class CheckBasiliskSettings
             Check(page.Arrange(432,false)+16 >= content.Bottom, "Offline button list fits scroll range");
             typeof(NocturneMousePage).GetField("tab",flags).SetValue(page,3);
             typeof(NocturneMousePage).GetMethod("Build",flags).Invoke(page,null);
-            var offline = content.Controls.OfType<Panel>().SelectMany(c => c.Controls.OfType<Button>());
-            foreach (string text in new[] {"Применить цвета","Включить спектр","Включить","Выключить"})
-                Check(!offline.Single(c => c.Text==text).Enabled, "Offline " + text);
+            var offline = Descendants(content).OfType<MouseButton>();
+            Check(!offline.Single(c=>c.Text=="Тест 13 точек").Enabled,"Test without receiver");
+            Check(offline.Single(c=>c.Text=="Спектр").Enabled,"Offline editing");
         }
         Console.WriteLine("PASS: HID fixtures, lighting and rollback, selective import, JSON, five pages, shortcut capture, cancel and action editor at 100/125/150%");
     }
