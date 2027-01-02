@@ -10,7 +10,7 @@ Nocturne — портативное приложение для управлен
 
 **Стабильная версия 0.32.0 · 02.01.2027**. Программа получила название Nocturne, значок с тремя зелёными полосами и новое окно истории с поиском, фильтрами и лентой.
 
-[Скачать стабильный EXE](https://github.com/str1kzz/not_synapse/releases/latest/download/PeripheralBatteryOverlay.exe) · [Как читается прогноз батарей](docs/BATTERIES.md#как-читать-экран) · [Релиз v0.32.0](https://github.com/str1kzz/not_synapse/releases/tag/v0.32.0)
+[Скачать Nocturne.exe](https://github.com/str1kzz/not_synapse/releases/latest/download/Nocturne.exe) · [Как читается прогноз батарей](docs/BATTERIES.md#как-читать-экран) · [Релиз v0.32.0](https://github.com/str1kzz/not_synapse/releases/tag/v0.32.0)
 
 | Выше 30% | От 16 до 30% | До 15% включительно | Потеря связи | Связь восстановлена |
 |:---:|:---:|:---:|:---:|:---:|
@@ -105,13 +105,13 @@ Nocturne — портативное приложение для управлен
 
 | Для чего | Какой файл открыть |
 |---|---|
-| Запуск приложения | [Скачать PeripheralBatteryOverlay.exe](https://github.com/str1kzz/not_synapse/releases/latest/download/PeripheralBatteryOverlay.exe) · [Описание выпуска](https://github.com/str1kzz/not_synapse/releases/latest) |
+| Запуск приложения | [Скачать Nocturne.exe](https://github.com/str1kzz/not_synapse/releases/latest/download/Nocturne.exe) · [Описание выпуска](https://github.com/str1kzz/not_synapse/releases/latest) |
 | Профили Basilisk V3 Pro | [Инструкция](docs/BASILISK_SETTINGS.md) · [Демонстрационный HTML-макет](mockups/nocturne-basilisk.html) |
 | Автозагрузка Windows | [Интерактивный HTML-макет](mockups/nocturne-windows-startup.html) |
 | Интерактивный макет библиотеки подсветки | [HTML-макет v0.20.15](mockups/nocturne-lighting-library-all-widths.html) |
 | Интерактивный макет вкладки «Обновления» из 0.18.2 | [HTML-макет](mockups/nocturne-updates-redesign.html) |
 
-Для ручной установки скачайте только **PeripheralBatteryOverlay.exe**. Файл `update.json` использует встроенный обновлятор. Чтобы обновить уже установленную версию, откройте [«Настройки → Обновления»](#обновления).
+Для новой установки скачайте **Nocturne.exe**. Чтобы обновить уже установленную версию, откройте [«Настройки → Обновления»](#обновления). Обновлятор заменяет текущий EXE по прежнему пути, поэтому существующие ярлыки и автозагрузка продолжают работать. Вложение `PeripheralBatteryOverlay.exe` служит прежним версиям обновлятора.
 
 В рабочей папке проекта основной EXE находится в `dist/Nocturne.exe`. Перед переходом на другую копию закройте запущенную командой «Выход» в трее. При первом запуске общая панель появляется справа вверху, а в трее видны синий значок с зарядом наушников и зелёный с зарядом мыши. Левый клик по значку скрывает или показывает панель, правый открывает общее меню.
 

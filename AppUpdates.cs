@@ -174,7 +174,7 @@ namespace BarracudaOverlay
     {
         private const string Product = "str1kzz/not_synapse";
         private const string Releases = "https://github.com/" + Product + "/releases/";
-        internal const string Asset = "PeripheralBatteryOverlay.exe";
+        internal const string Asset = "Nocturne.exe";
         internal const string Manifest = "update.json";
         internal const int ManifestLimit = 32 * 1024;
         private const int AssetLimit = 32 * 1024 * 1024;

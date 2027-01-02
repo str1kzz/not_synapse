@@ -1,7 +1,6 @@
 param(
     [string] $OutputDirectory = (Join-Path $PSScriptRoot 'dist'),
-    [switch] $ExperimentalHeadsetLighting,
-    [switch] $UpdateAsset
+    [switch] $ExperimentalHeadsetLighting
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,9 +10,7 @@ if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) {
 }
 
 [void][System.IO.Directory]::CreateDirectory($OutputDirectory)
-# Published versions request the original GitHub attachment name.
-$fileName = if ($UpdateAsset) { 'PeripheralBatteryOverlay.exe' } else { 'Nocturne.exe' }
-$executable = Join-Path $OutputDirectory $fileName
+$executable = Join-Path $OutputDirectory 'Nocturne.exe'
 # Explicit list keeps local probes and verification entry points out of the application.
 $sources = @(
     'BasiliskActionDialog.cs', 'BasiliskActions.cs', 'BasiliskCalibration.cs', 'BasiliskCalibrationDialog.cs',

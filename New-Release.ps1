@@ -51,7 +51,7 @@ try {
     $OutputDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
     $manifest = Join-Path $OutputDirectory 'update.json'
     if (Test-Path -LiteralPath $manifest) { throw 'The release already has a signed manifest. Use an empty output directory.' }
-    $executable = & (Join-Path $PSScriptRoot 'Build.ps1') -OutputDirectory $OutputDirectory -UpdateAsset
+    $executable = & (Join-Path $PSScriptRoot 'Build.ps1') -OutputDirectory $OutputDirectory
     $releases = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($executable.FullName)).GetType('BarracudaOverlay.AppChangelog')
     $binding = [Reflection.BindingFlags]'Static,NonPublic'
     $release = $releases.GetField('Releases', $binding).GetValue($null)[0]
@@ -65,8 +65,11 @@ try {
     } | ConvertTo-Json -Compress))
     $signature = $rsa.SignData($payload, [Security.Cryptography.CryptoConfig]::MapNameToOID('SHA256'))
     $signedManifest = @{ payload = [Convert]::ToBase64String($payload); signature = [Convert]::ToBase64String($signature) }
+    # Older updaters use this exact attachment name.
+    $legacyAsset = Join-Path $OutputDirectory 'PeripheralBatteryOverlay.exe'
+    [IO.File]::Copy($executable.FullName, $legacyAsset, $true)
     [IO.File]::WriteAllText($manifest, ($signedManifest | ConvertTo-Json -Compress), $utf8)
-    Write-Output "Release v$appVersion`: $($executable.FullName) and $manifest"
+    Write-Output "Release v$appVersion`: $($executable.FullName), $legacyAsset and $manifest"
 } finally {
     $rsa.Dispose()
 }
