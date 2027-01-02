@@ -885,7 +885,6 @@ namespace BarracudaOverlay
             sharedTrayOption.TabIndex = 1;
             sharedTrayOption.Checked = current.TrayMode == TrayIconMode.Shared;
             Action updatePreview = () => trayPreview.UpdateIcons(sharedTrayOption.Checked, trayAppearance);
-            sharedTrayOption.CheckedChanged += delegate { updatePreview(); UpdateStatus(); };
             modeCard.Controls.Add(separate);
             modeCard.Controls.Add(sharedTrayOption);
             trayAppearance = current.TrayAppearance;
@@ -921,13 +920,21 @@ namespace BarracudaOverlay
                 separate.SetBounds(gap, ScaleLength(40), inner, ScaleLength(55));
                 sharedTrayOption.SetBounds(gap, separate.Bottom + ScaleLength(6), inner, ScaleLength(55));
                 modeCard.SetBounds(margin, top, settingsWidth, sharedTrayOption.Bottom + gap);
-                designHeading.SetBounds(gap, ScaleLength(8), inner, ScaleLength(25));
-                int optionGap = ScaleLength(5), optionWidth = (inner - 2 * optionGap) / 3;
-                bool row = optionWidth >= ScaleLength(102);
-                for (int i = 0; i < buttons.Length; i++)
-                    buttons[i].SetBounds(row ? gap + i * (optionWidth + optionGap) : gap,
-                        ScaleLength(39) + (row ? 0 : i * ScaleLength(39)), row ? optionWidth : inner, ScaleLength(34));
-                designCard.SetBounds(margin, modeCard.Bottom + gap, settingsWidth, buttons[2].Bottom + gap);
+
+                bool showDesign = !sharedTrayOption.Checked;
+                int settingsBottom = modeCard.Bottom;
+                if (showDesign)
+                {
+                    designHeading.SetBounds(gap, ScaleLength(8), inner, ScaleLength(25));
+                    int optionGap = ScaleLength(5), optionWidth = (inner - 2 * optionGap) / 3;
+                    bool row = optionWidth >= ScaleLength(102);
+                    for (int i = 0; i < buttons.Length; i++)
+                        buttons[i].SetBounds(row ? gap + i * (optionWidth + optionGap) : gap,
+                            ScaleLength(39) + (row ? 0 : i * ScaleLength(39)), row ? optionWidth : inner, ScaleLength(34));
+                    designCard.SetBounds(margin, modeCard.Bottom + gap, settingsWidth, buttons[buttons.Length - 1].Bottom + gap);
+                    settingsBottom = designCard.Bottom;
+                }
+                designCard.Visible = showDesign;
 
                 int previewWidth = wide ? width - settingsWidth - gap : width;
                 int previewInner = previewWidth - 2 * gap;
@@ -938,10 +945,16 @@ namespace BarracudaOverlay
                 headsetReading.SetBounds(gap, ScaleLength(5), previewInner - 2 * gap, ScaleLength(27));
                 mouseReading.SetBounds(gap, headsetReading.Bottom, previewInner - 2 * gap, ScaleLength(27));
                 int previewBottom = menuOpen ? previewMenu.Bottom : menuButton.Bottom;
-                previewCard.SetBounds(wide ? modeCard.Right + gap : margin, wide ? top : designCard.Bottom + gap,
+                previewCard.SetBounds(wide ? modeCard.Right + gap : margin, wide ? top : settingsBottom + gap,
                     previewWidth, previewBottom + gap);
-                return Math.Max(previewCard.Bottom, designCard.Bottom);
+                return Math.Max(previewCard.Bottom, settingsBottom);
             });
+            sharedTrayOption.CheckedChanged += delegate
+            {
+                updatePreview();
+                arrange();
+                UpdateStatus();
+            };
             menuButton.Click += delegate
             {
                 menuOpen = !menuOpen;
@@ -2367,7 +2380,8 @@ namespace BarracudaOverlay
 
     internal sealed class NocturneTrayPreview : Control
     {
-        private Bitmap first, second;
+        private bool shared;
+        private TrayDesign design;
 
         internal NocturneTrayPreview()
         {
@@ -2380,15 +2394,8 @@ namespace BarracudaOverlay
 
         internal void UpdateIcons(bool shared, TrayDesign design)
         {
-            if (first != null) first.Dispose();
-            if (second != null) second.Dispose();
-            using (var icon = shared ? TrayIcons.CreateShared(false, design) :
-                TrayIcons.CreateNumber(57, Color.FromArgb(129, 203, 255), design: design, charging: true, frame: 9))
-                first = icon.ToBitmap();
-            second = null;
-            if (!shared)
-                using (var icon = TrayIcons.CreateNumber(76, Color.FromArgb(117, 230, 169), design: design, charging: true, frame: 9))
-                    second = icon.ToBitmap();
+            this.shared = shared;
+            this.design = design;
             AccessibleName = shared ? "Общий значок трея" : "Значки трея: наушники 57%, мышь 76%";
             Invalidate();
         }
@@ -2396,26 +2403,19 @@ namespace BarracudaOverlay
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            if (first == null) return;
-            int count = second == null ? 1 : 2;
             int size = Math.Max(1, Math.Min(Height / 2, Math.Min(Width / 3, 64 * DeviceDpi / 96)));
             int gap = Math.Max(4, size / 4);
-            int x = (Width - count * size - (count - 1) * gap) / 2;
-            int y = (Height - size) / 2;
-            e.Graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
-            e.Graphics.PixelOffsetMode = PixelOffsetMode.Half;
-            e.Graphics.DrawImage(first, x, y, size, size);
-            if (second != null) e.Graphics.DrawImage(second, x + size + gap, y, size, size);
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
+            int totalWidth = shared ? size : 2 * size + gap;
+            var bounds = new RectangleF((Width - totalWidth) / 2, (Height - size) / 2, size, size);
+            if (shared)
             {
-                if (first != null) first.Dispose();
-                if (second != null) second.Dispose();
+                TrayIcons.DrawShared(e.Graphics, bounds);
+                return;
             }
-            base.Dispose(disposing);
+
+            TrayIcons.DrawNumber(e.Graphics, bounds, 57, TrayIcons.HeadsetNumberColor, design, charging: true, frame: 9);
+            bounds.Offset(size + gap, 0);
+            TrayIcons.DrawNumber(e.Graphics, bounds, 76, TrayIcons.MouseNumberColor, design, charging: true, frame: 9);
         }
     }
 

@@ -2145,18 +2145,22 @@ namespace BarracudaOverlay
             using (var bitmap = new Bitmap(size.Width, size.Height))
             using (Graphics g = Graphics.FromImage(bitmap))
             {
-                if (design == TrayDesign.Classic)
-                    DrawNumber(g, new RectangleF(0, 0, size.Width, size.Height), percent, accent);
-                else
-                    DrawModernNumber(g, size, percent, accent, design, charging, frame);
+                DrawNumber(g, new RectangleF(0, 0, size.Width, size.Height), percent, accent, design, charging, frame);
                 if (updateBadge)
                     DrawUpdateBadge(g, size);
                 return CopyIcon(bitmap);
             }
         }
 
-        internal static void DrawNumber(Graphics g, RectangleF bounds, int? percent, Color accent)
+        internal static void DrawNumber(Graphics g, RectangleF bounds, int? percent, Color accent,
+            TrayDesign design = TrayDesign.Classic, bool charging = false, int frame = 0)
         {
+            if (design != TrayDesign.Classic)
+            {
+                DrawModernNumber(g, bounds, percent, accent, design, charging, frame);
+                return;
+            }
+
             GraphicsState state = g.Save();
             try
             {
@@ -2217,13 +2221,14 @@ namespace BarracudaOverlay
             }
         }
 
-        private static void DrawModernNumber(Graphics graphics, Size size, int? percent, Color accent,
+        private static void DrawModernNumber(Graphics graphics, RectangleF bounds, int? percent, Color accent,
             TrayDesign design, bool charging, int frame)
         {
             GraphicsState state = graphics.Save();
             try
             {
-                graphics.ScaleTransform(size.Width / 16f, size.Height / 16f);
+                graphics.TranslateTransform(bounds.X, bounds.Y);
+                graphics.ScaleTransform(bounds.Width / 16f, bounds.Height / 16f);
                 graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
                 bool battery = design == TrayDesign.Battery;
@@ -2236,9 +2241,9 @@ namespace BarracudaOverlay
                     using (var plate = new SolidBrush(Color.FromArgb(38, 51, 69)))
                     using (var border = new Pen(Color.FromArgb(102, 124, 156), .7f))
                     {
-                        var bounds = new RectangleF(.55f, .55f, 14.9f, 14.9f);
-                        NocturneTheme.FillRounded(graphics, plate, bounds, 3f);
-                        NocturneTheme.DrawRounded(graphics, border, bounds, 3f);
+                        var plateBounds = new RectangleF(.55f, .55f, 14.9f, 14.9f);
+                        NocturneTheme.FillRounded(graphics, plate, plateBounds, 3f);
+                        NocturneTheme.DrawRounded(graphics, border, plateBounds, 3f);
                     }
                     DrawFluentTrack(graphics, new RectangleF(3f, 12.15f, 10f, 1.65f), accent, charging, frame);
                 }
