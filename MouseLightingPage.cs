@@ -176,7 +176,7 @@ namespace BarracudaOverlay
             {
                 segment.Enabled=on;
                 NocturneHelp.Bind(segment,()=>new HelpTopic("Режим подсветки","Статика и спектр работают в памяти мыши.",
-                    "Живой эффект управляет 13 точками, пока запущен not_synapse."));
+                    "Живой эффект управляет 13 точками, пока запущен " + AppBrand.Name + "."));
             }
             y+=42+gap;
             if (!on)
@@ -210,9 +210,9 @@ namespace BarracudaOverlay
             automatic.Enabled=on;
             NocturneHelp.Bind(automatic,()=>new HelpTopic("Автовыключение подсветки",
                 "Можно гасить свет при отключении экрана или простое от 1 до 15 минут.",
-                "Для всех профилей, пока открыт not_synapse."));
+                "Для всех профилей, пока открыт " + AppBrand.Name + "."));
             string info=!on ? "Недоступно при выключенной подсветке." : data.PauseLightRules && !data.UsesChroma ?
-                "На паузе. Проверьте параметры гашения." : !data.AutoLighting ? "Выкл. · нужен not_synapse" :
+                "На паузе. Проверьте параметры гашения." : !data.AutoLighting ? "Выкл. · нужен " + AppBrand.Name :
                 (data.LightsOnDisplayOff ? "С экраном" : "")+
                 (data.LightsOnDisplayOff && data.LightsIdleMinutes>0 ? " · " : "")+
                 (data.LightsIdleMinutes>0 ? "Простой "+data.LightsIdleMinutes+" мин" : "")+" · на ПК";
@@ -246,7 +246,7 @@ namespace BarracudaOverlay
             },"%");
             y=Rule(card,y+46+gap);
             return y+ui.Note(card,(data.UsesDirectFrames ? "13 точек через приёмник 2,4 ГГц." : "Выбран внешний Chroma SDK.")+
-                " Работает, пока открыт not_synapse. При выходе вернутся цвета слота.",inset,y,Inner);
+                " Работает, пока открыт " + AppBrand.Name + ". При выходе вернутся цвета слота.",inset,y,Inner);
         }
 
         private int ZoneEditor(Panel card,int y)

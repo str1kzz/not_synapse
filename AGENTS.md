@@ -1,4 +1,4 @@
-# Инструкции Codex для not_synapse
+# Инструкции Codex для Nocturne
 
 ## Работа с кодом
 

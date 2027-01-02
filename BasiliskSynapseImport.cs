@@ -488,7 +488,7 @@ namespace BarracudaOverlay
             original=ui.Button(this,"Сохранить оригинал…",20,462,212,38,SaveOriginal,MouseStyle.Secondary);
             NocturneHelp.Bind(original,()=>new HelpTopic("Копия для Synapse 4",
                 "Сохраняет выбранный исходный профиль и связанные макросы в отдельный файл.",
-                "Флажки переноса в not_synapse на эту копию не влияют."));
+                "Флажки переноса в " + AppBrand.Name + " на эту копию не влияют."));
             ui.Button(this,"Отмена",246,462,116,38,Close,MouseStyle.Secondary);
             add=ui.Button(this,"Добавить профиль",372,462,158,38,()=>DialogResult=DialogResult.OK,MouseStyle.Primary);
             ShowItem(0);

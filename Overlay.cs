@@ -226,7 +226,7 @@ namespace BarracudaOverlay
             updates = new AppUpdates(updateState, UpdateRestartBlocker, CloseForUpdate);
 #endif
             runtimeHintOffset = CenteredBaseline(digits) - CenteredBaseline(runtimeDigits);
-            Text = "Peripheral Battery Overlay";
+            Text = AppBrand.Name;
             AccessibleName = "Заряд наушников и мыши";
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -2212,9 +2212,9 @@ namespace BarracudaOverlay
             using (var bitmap = new Bitmap(size.Width, size.Height))
             using (Graphics graphics = Graphics.FromImage(bitmap))
             {
-                DrawShared(graphics, new RectangleF(0, 0, size.Width, size.Height));
+                AppBrand.DrawIcon(graphics, new RectangleF(0, 0, size.Width, size.Height));
                 if (design != TrayDesign.Classic)
-                    DrawSharedCharging(graphics, size, design, headset, mouse, frame);
+                    DrawSharedCharging(graphics, size, headset, mouse, frame);
                 if (updateBadge)
                     DrawUpdateBadge(graphics, size);
                 return CopyIcon(bitmap);
@@ -2257,8 +2257,8 @@ namespace BarracudaOverlay
             finally { graphics.Restore(state); }
         }
 
-        private static void DrawSharedCharging(Graphics graphics, Size size, TrayDesign design,
-            BatteryStatus headset, BatteryStatus mouse, int frame)
+        private static void DrawSharedCharging(Graphics graphics, Size size, BatteryStatus headset,
+            BatteryStatus mouse, int frame)
         {
             GraphicsState state = graphics.Save();
             try
@@ -2266,20 +2266,11 @@ namespace BarracudaOverlay
                 graphics.ScaleTransform(size.Width / 16f, size.Height / 16f);
                 graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 if (headset != null && headset.Charging)
-                    DrawSharedTrack(graphics, design, 1.25f, headset.Percent, HeadsetNumberColor, frame);
+                    DrawFluentTrack(graphics, new RectangleF(2.5f, 13.65f, 4.7f, 1.1f), HeadsetNumberColor, true, frame);
                 if (mouse != null && mouse.Charging)
-                    DrawSharedTrack(graphics, design, 6.1f, mouse.Percent, MouseNumberColor, frame);
+                    DrawFluentTrack(graphics, new RectangleF(8.8f, 13.65f, 4.7f, 1.1f), MouseNumberColor, true, frame);
             }
             finally { graphics.Restore(state); }
-        }
-
-        private static void DrawSharedTrack(Graphics graphics, TrayDesign design, float left, int? percent,
-            Color accent, int frame)
-        {
-            if (design == TrayDesign.Battery)
-                DrawBattery(graphics, new RectangleF(left, 1.15f, 3.4f, 3.2f), percent, accent, true, frame);
-            else
-                DrawFluentTrack(graphics, new RectangleF(left, 1.45f, 4.4f, 1.55f), accent, true, frame);
         }
 
         private static void DrawFluentTrack(Graphics graphics, RectangleF bounds, Color accent, bool charging, int frame)
@@ -2338,49 +2329,6 @@ namespace BarracudaOverlay
                 graphics.FillEllipse(outline, 11, 0, 5, 5);
                 graphics.FillEllipse(fill, 12, 0, 4, 4);
             }
-        }
-
-        internal static void DrawShared(Graphics graphics, RectangleF bounds)
-        {
-            GraphicsState state = graphics.Save();
-            try
-            {
-                graphics.TranslateTransform(bounds.X, bounds.Y);
-                graphics.ScaleTransform(bounds.Width / 16f, bounds.Height / 16f);
-                graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                var plate = new RectangleF(.55f, .55f, 14.9f, 14.9f);
-                using (var fill = new LinearGradientBrush(new PointF(1, 1), new PointF(13, 16),
-                    Color.FromArgb(40, 78, 34), Color.FromArgb(8, 12, 9)))
-                using (var border = new Pen(Color.FromArgb(85, 168, 237, 109), .55f))
-                using (GraphicsPath path = NocturneTheme.Rounded(plate, 3.8f))
-                {
-                    graphics.FillPath(fill, path);
-                    graphics.DrawPath(border, path);
-                }
-
-                graphics.TranslateTransform(1, 1);
-                graphics.ScaleTransform(.875f, .875f);
-                using (var green = new LinearGradientBrush(new PointF(2, 2), new PointF(8, 12),
-                    Color.FromArgb(217, 255, 169), Color.FromArgb(147, 237, 84)))
-                using (var pen = new Pen(green, 1.48f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round })
-                using (var band = new GraphicsPath())
-                {
-                    band.AddLine(1.9f, 8.65f, 1.9f, 7.15f);
-                    band.AddBezier(1.9f, 7.15f, 1.9f, 2.45f, 9.35f, 2.45f, 9.35f, 7.15f);
-                    band.AddLine(9.35f, 7.15f, 9.35f, 8.65f);
-                    graphics.DrawPath(pen, band);
-                    NocturneTheme.FillRounded(graphics, green, new RectangleF(1.15f, 7.65f, 2.72f, 4.55f), 1.15f);
-                    NocturneTheme.FillRounded(graphics, green, new RectangleF(7.4f, 7.65f, 2.7f, 4.55f), 1.15f);
-                }
-
-                using (var green = new LinearGradientBrush(new PointF(11, 6), new PointF(14.5f, 14.2f),
-                    Color.FromArgb(194, 255, 143), Color.FromArgb(98, 217, 108)))
-                using (var pen = new Pen(green, 1.23f))
-                    NocturneTheme.DrawRounded(graphics, pen, new RectangleF(11.25f, 6.35f, 3.95f, 7.4f), 1.975f);
-                using (var wheel = new Pen(Color.FromArgb(225, 255, 191), 1.05f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-                    graphics.DrawLine(wheel, 13.225f, 7.95f, 13.225f, 9.45f);
-            }
-            finally { graphics.Restore(state); }
         }
 
         private static Icon CopyIcon(Bitmap bitmap)

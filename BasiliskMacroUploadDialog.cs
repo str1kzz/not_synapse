@@ -67,7 +67,7 @@ namespace BarracudaOverlay
             upload.SetSelected(!deleting);
             remove.SetSelected(deleting);
             caption.Text=deleting ? "Собственные макросы в памяти мыши" : "Макрос из текущей библиотеки на ПК";
-            limits.Text=deleting ? "Удалять можно только макросы, загруженные через not_synapse." :
+            limits.Text=deleting ? "Удалять можно только макросы, загруженные через " + AppBrand.Name + "." :
                 "Клавиши, сочетания, удержания, паузы, клики, вертикальная прокрутка и CALL.";
             tip.Text=deleting ? "Сначала снимите все привязки макроса в обоих слоях всех слотов." :
                 "До 2048 байт. Имя до 32 символов и 99 байт UTF-8. Без TEXT и запуска программ.";

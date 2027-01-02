@@ -280,7 +280,7 @@ namespace BarracudaOverlay
 
         private static void ShowError(string message)
         {
-            MessageBox.Show(message, "Обновление not_synapse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(message, "Обновление " + AppBrand.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 }

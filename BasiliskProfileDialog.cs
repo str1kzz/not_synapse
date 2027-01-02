@@ -200,7 +200,7 @@ namespace BarracudaOverlay
                 Change(Draft.RemoveCurrent,false);
         }
 
-        private const string Filter="Профиль Basilisk в not_synapse (*.json)|*.json";
+        private const string Filter="Профиль Basilisk в " + AppBrand.Name + " (*.json)|*.json";
         private void Import()
         {
             if (!CommitName()) return;
@@ -231,7 +231,7 @@ namespace BarracudaOverlay
                     RefreshList();
                 }
                 catch (InvalidDataException ex) { Error(ex.Message); }
-                catch (Exception) { Error("Проверьте файл Basilisk. Поддерживаются JSON not_synapse и экспорт Synapse 4."); }
+                catch (Exception) { Error("Проверьте файл Basilisk. Поддерживаются JSON " + AppBrand.Name + " и экспорт Synapse 4."); }
             }
         }
 

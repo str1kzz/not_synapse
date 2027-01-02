@@ -140,7 +140,7 @@ namespace BarracudaOverlay
             }
             if (conflicts.Count!=0)
                 notify("Заняты или недоступны сочетания "+String.Join(", ",conflicts)+
-                    ". Освободите их и перезапустите not_synapse.");
+                    ". Освободите их и перезапустите " + AppBrand.Name + ".");
         }
 
         internal bool HandleHotkey(int id)

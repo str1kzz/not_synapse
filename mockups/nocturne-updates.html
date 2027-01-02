@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Интерактивный макет обновлений not_synapse 0.18.0">
-  <title>Обновления · not_synapse</title>
+  <meta name="description" content="Интерактивный макет обновлений Nocturne 0.18.0">
+  <title>Обновления · Nocturne</title>
   <style>
     :root {
       color-scheme: dark;
@@ -207,7 +207,7 @@
   </svg>
 
   <header class="demo-header">
-    <h1>Обновления not_synapse</h1>
+    <h1>Обновления Nocturne</h1>
     <p>Интерактивный макет версии 0.18.0. Выпуск 0.18.1 показан для примера.</p>
   </header>
 
@@ -221,7 +221,7 @@
       <section class="window" id="settings-window" aria-label="Настройки оверлея">
         <header class="caption">
           <span class="caption-icon"><svg class="glyph" aria-hidden="true"><use href="#icon-overlay"/></svg></span>
-          <span class="caption-title"><strong>Настройки</strong><small>Peripheral Battery Overlay</small></span>
+          <span class="caption-title"><strong>Настройки</strong><small>Nocturne</small></span>
           <button type="button" class="caption-close" id="close-window" aria-label="Закрыть настройки"><svg class="glyph" aria-hidden="true"><use href="#icon-close"/></svg></button>
         </header>
         <div class="layout">
@@ -289,7 +289,7 @@
 
       <section class="desktop" id="desktop" aria-label="Рабочий стол Windows" hidden>
         <section class="warning-window" id="worker-warning" aria-labelledby="warning-heading" hidden>
-          <h2 id="warning-heading">Обновление not_synapse</h2>
+          <h2 id="warning-heading">Обновление Nocturne</h2>
           <div class="warning-body"><span class="warning-sign" aria-hidden="true">!</span><p id="warning-text"></p></div>
           <div class="warning-footer"><button type="button" id="dismiss-warning">ОК</button></div>
         </section>
@@ -356,7 +356,7 @@
       failed: { label: 'Ошибка установки', title: 'Не удалось установить обновление', text: 'Проверьте доступ к папке приложения и повторите попытку.', tone: 'error', action: retry },
       restored: { label: 'После отката', title: 'Восстановлена версия ' + baseVersion, text: 'Новая версия не подтвердила запуск. Восстановлена предыдущая копия.', tone: 'warning', action: checkAgain },
       workerWaiting: { label: 'Прежний процесс ещё работает', view: 'warning', text: 'Текущая версия ещё работает. Обновление отложено.' },
-      workerRecovery: { label: 'Прежняя версия не запустилась', view: 'warning', text: 'Не удалось запустить прежнюю версию. Если файл резервной копии сохранился, его можно восстановить: C:\\Программы\\not_synapse\\PeripheralBatteryOverlay.exe.previous' }
+      workerRecovery: { label: 'Прежняя версия не запустилась', view: 'warning', text: 'Не удалось запустить прежнюю версию. Если файл резервной копии сохранился, его можно восстановить: C:\\Программы\\Nocturne\\PeripheralBatteryOverlay.exe.previous' }
     };
 
     const groups = [

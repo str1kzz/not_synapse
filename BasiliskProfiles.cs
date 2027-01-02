@@ -222,7 +222,7 @@ namespace BarracudaOverlay
                     item.Profile.LocalActions!=null || item.Profile.LocalId!=null || item.Profile.HasApplications ||
                     item.Profile.GameSlot!=0 ||
                     !ValidName(item.Profile.Name) || !item.Profile.Valid() || item.Profile.Smart && item.Profile.FreeSpin)
-                    throw new InvalidDataException("Нужен профиль Basilisk 30K из not_synapse.");
+                    throw new InvalidDataException("Нужен профиль Basilisk 30K из " + AppBrand.Name + ".");
                 Append(item.Profile,item.Profile.Name);
             }
         }

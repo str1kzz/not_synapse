@@ -265,7 +265,7 @@ namespace BarracudaOverlay
             bool elevated,Action<ProcessStartInfo> start)
         {
             token.ThrowIfCancellationRequested();
-            if (elevated) throw new InvalidOperationException("Для запуска программ откройте not_synapse без прав администратора.");
+            if (elevated) throw new InvalidOperationException("Для запуска программ откройте " + AppBrand.Name + " без прав администратора.");
             var info=ProgramStart(kind,value);
             if (BasiliskLocalLaunch.Supports(kind) && checkTrigger!=null) checkTrigger();
             token.ThrowIfCancellationRequested();

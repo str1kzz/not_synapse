@@ -123,7 +123,7 @@ namespace BarracudaOverlay
             launchHelp=ui.Put(pages[0],new Label {AccessibleName="Ограничения запуска",UseMnemonic=false,
                 Font=ui.Face(13),ForeColor=MouseUi.Muted},0,148,528,72);
             Hint(0,"Выберите программу, папку, документ или введите адрес сайта.",
-                "Команды действуют при запущенном not_synapse без прав администратора. Закройте Synapse.",
+                "Команды действуют при запущенном " + AppBrand.Name + " без прав администратора. Закройте Synapse.",
                 program,browse,launchType);
             NocturneHelp.Bind(arguments,()=>new HelpTopic("Аргументы программы",
                 "Например, -windowed для игры, которая поддерживает этот режим. Пути с пробелами заключайте в кавычки.",
@@ -251,7 +251,7 @@ namespace BarracudaOverlay
                 Text="Кнопки переключения сохранённого профиля сохраняют приоритет. Повторный выбор того же профиля по имени вернёт исходный." },20,280-offset,528,52);
             var help=ui.Put(localPage,new MousePanel(ui.S(10),MouseUi.Card,MouseUi.Line),20,334-offset,528,86);
             trigger=ui.Label(help,"",12,5,504,25,14,true,MouseUi.Green);
-            ui.Note(help,"Нужен запущенный not_synapse. Сочетание работает и с клавиатуры. При сохранении подтвердите запись сочетания в мышь.",12,33,504);
+            ui.Note(help,"Нужен запущенный " + AppBrand.Name + ". Сочетание работает и с клавиатуры. При сохранении подтвердите запись сочетания в мышь.",12,33,504);
             error=ui.Put(localPage,new Label { AutoSize=false,AutoEllipsis=true,UseMnemonic=false,
                 AccessibleName="Ошибка действия",Font=ui.Face(13),ForeColor=MouseUi.C(0xffcf80),
                 TextAlign=ContentAlignment.MiddleLeft },20,422-offset,528,40);

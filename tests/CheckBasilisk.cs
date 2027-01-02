@@ -15,7 +15,15 @@ internal static class CheckBasilisk
 {
     const BindingFlags Instance = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
     const BindingFlags Static = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
-    static readonly Assembly App = Assembly.LoadFile(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "PeripheralBatteryOverlay.exe"));
+    static readonly Assembly App = Assembly.LoadFile(BuildPath());
+
+    static string BuildPath()
+    {
+        string directory = AppDomain.CurrentDomain.BaseDirectory;
+        string localBuild = Path.Combine(directory, "Nocturne.exe");
+        return File.Exists(localBuild) ? localBuild : Path.Combine(directory, "PeripheralBatteryOverlay.exe");
+    }
+
     static Type T(string name) { return App.GetType("BarracudaOverlay." + name, true); }
     static object Field(object obj, string name) { return obj.GetType().GetField(name, Instance).GetValue(obj); }
     static object Call(object obj, string method, params object[] args)

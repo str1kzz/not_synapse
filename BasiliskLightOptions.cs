@@ -34,7 +34,7 @@ namespace BarracudaOverlay
             using (var path=NocturneTheme.Rounded(ClientRectangle,ui.S(16))) Region=new Region(path);
             ui.Label(this,Text,20,12,430,34,19,true);
             ui.Note(this,data.UsesChroma ? "Для всех профилей Basilisk. Во время живых эффектов оверлей гасит свет без записи в слот." :
-                "Для всех профилей Basilisk, пока запущен not_synapse. Нужен комплектный приёмник и закрытый Synapse.",20,53,436);
+                "Для всех профилей Basilisk, пока запущен " + AppBrand.Name + ". Нужен комплектный приёмник и закрытый Synapse.",20,53,436);
             screen=Option("Когда Windows выключает экран",103,data.LightsOnDisplayOff);
             idle=Option("После простоя компьютера",145,data.LightsIdleMinutes!=0);
             minutes=ui.Put(this,new MouseStepper {

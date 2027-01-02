@@ -1,6 +1,7 @@
 param(
     [string] $OutputDirectory = (Join-Path $PSScriptRoot 'dist'),
-    [switch] $ExperimentalHeadsetLighting
+    [switch] $ExperimentalHeadsetLighting,
+    [switch] $UpdateAsset
 )
 
 $ErrorActionPreference = 'Stop'
@@ -10,7 +11,9 @@ if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) {
 }
 
 [void][System.IO.Directory]::CreateDirectory($OutputDirectory)
-$executable = Join-Path $OutputDirectory 'PeripheralBatteryOverlay.exe'
+# Published versions request the original GitHub attachment name.
+$fileName = if ($UpdateAsset) { 'PeripheralBatteryOverlay.exe' } else { 'Nocturne.exe' }
+$executable = Join-Path $OutputDirectory $fileName
 # Explicit list keeps local probes and verification entry points out of the application.
 $sources = @(
     'BasiliskActionDialog.cs', 'BasiliskActions.cs', 'BasiliskCalibration.cs', 'BasiliskCalibrationDialog.cs',
@@ -41,17 +44,17 @@ $sources = @(
 
     'HelpTopics.cs', 'MouseDraftComparison.cs', 'MouseDraftDialog.cs', 'MouseDraftHistory.cs',
     'MouseAssignmentsPage.cs', 'MouseLightingPage.cs', 'MouseToolsPage.cs', 'MouseSavePlan.cs', 'MouseSaveFlow.cs',
-    'NocturneAudioDialog.cs', 'NocturneColorDialog.cs', 'NocturneHelp.cs', 'NocturneLightingPage.cs',
+    'NocturneAudioDialog.cs', 'NocturneChangelogDialog.cs', 'NocturneColorDialog.cs', 'NocturneHelp.cs', 'NocturneLightingPage.cs',
     'NocturneMenu.cs', 'NocturneMousePage.cs', 'NocturneSettingsDialog.cs', 'NocturneUpdateNotification.cs',
     'NocturneUpdatePage.cs', 'SettingsSidebar.cs', 'SettingsGuidePage.cs',
 
-    'AppChangelog.cs', 'AppUpdates.cs', 'Battery.cs', 'DeviceLinkVisuals.cs', 'Overlay.cs',
+    'AppBrand.cs', 'AppChangelog.cs', 'AppUpdates.cs', 'Battery.cs', 'DeviceLinkVisuals.cs', 'Overlay.cs',
     'OverlaySettings.cs', 'SynapseCloser.cs', 'UpdateInstaller.cs', 'WindowsStartupRegistration.cs'
 ) | ForEach-Object { Join-Path $PSScriptRoot $_ }
 
 $compilerArgs = @(
     '/nologo', '/target:winexe', '/optimize+', "/out:$executable",
-    "/win32icon:$(Join-Path $PSScriptRoot 'assets\not-synapse.ico')",
+    "/win32icon:$(Join-Path $PSScriptRoot 'assets\nocturne.ico')",
     "/resource:$(Join-Path $PSScriptRoot 'assets\release-public-key.xml'),release-public-key.xml",
     "/resource:$(Join-Path $PSScriptRoot 'assets\basilisk.png'),basilisk.png",
     '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',

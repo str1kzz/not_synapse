@@ -90,7 +90,7 @@ namespace BarracudaOverlay
     {
         public NocturneCaptionItem()
         {
-            Text = "Меню оверлея";
+            Text = AppBrand.Name;
             Enabled = false;
             AutoSize = false;
             Size = new Size(384, 54);
@@ -430,11 +430,8 @@ namespace BarracudaOverlay
 
         private static void DrawCaption(Graphics graphics, Rectangle bounds)
         {
-            using (var brush = new SolidBrush(Color.FromArgb(37, 55, 30)))
-                NocturneTheme.FillRounded(graphics, brush, new RectangleF(bounds.Left + 10, bounds.Top + 9, 34, 34), 11);
-            NocturneIcons.Draw(graphics, NocturneIcon.Overlay,
-                new RectangleF(bounds.Left + 18, bounds.Top + 17, 18, 18), NocturneTheme.Accent);
-            TextRenderer.DrawText(graphics, "Меню оверлея", NocturneTheme.CaptionFont,
+            AppBrand.DrawIcon(graphics, new RectangleF(bounds.Left + 10, bounds.Top + 9, 34, 34));
+            TextRenderer.DrawText(graphics, AppBrand.Name, NocturneTheme.CaptionFont,
                 new Rectangle(bounds.Left + 56, bounds.Top + 7, 220, 23), NocturneTheme.Ink,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
             TextRenderer.DrawText(graphics, "2 устройства на связи", NocturneTheme.SecondaryFont,

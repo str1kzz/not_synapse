@@ -58,7 +58,7 @@ namespace BarracudaOverlay
             {
                 string sectionHint=pcLayer ?
                     (p.ShiftKey==0 ? "Выберите свободную кнопку для удержания. " : "Для второго слоя удерживайте №"+(p.ShiftKey+1)+". ")+
-                    "Команды ПК работают при открытом not_synapse без Synapse." :
+                    "Команды ПК работают при открытом " + AppBrand.Name + " без Synapse." :
                     Paused ? "Закройте Synapse для работы с Hypershift." :
                     "Для Hypershift нужен приёмник 2,4 ГГц. Остальные назначения можно настроить на ПК.";
                 bottom+=ui.Note(content,sectionHint,1,bottom,width-2)+gap;

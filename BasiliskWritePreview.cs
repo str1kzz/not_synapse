@@ -89,7 +89,7 @@ namespace BarracudaOverlay
                     case MouseSection.Buttons:
                         Title="Кнопка №"+(key+1)+" · "+BasiliskProfile.Buttons[key];
                         Note=draft.Current.Local(key)!=null || draft.Current.ShiftKey==key ?
-                            "В мышь запишется только клавиша или сочетание. Для действия на ПК сохраните настройки и оставьте not_synapse запущенной." :
+                            "В мышь запишется только клавиша или сочетание. Для действия на ПК сохраните настройки и оставьте " + AppBrand.Name + " запущенным." :
                             "Изменится только выбранная кнопка в обычном слое.";
                         break;
                     case MouseSection.Sensor:

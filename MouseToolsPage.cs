@@ -193,7 +193,7 @@ namespace BarracudaOverlay
                 Finish(card,y+36);
             },delegate {
                 if (!dual) bottom+=CardGap;
-                ToolCard("Действие на ПК","Выберите кнопку, затем «Изменить» → «Команды ПК» → «Макрос». Для запуска нужен открытый not_synapse.",
+                ToolCard("Действие на ПК","Выберите кнопку, затем «Изменить» → «Команды ПК» → «Макрос». Для запуска нужен открытый " + AppBrand.Name + ".",
                     "К кнопкам →",delegate { pcLayer=false; NavigateSection(0); });
                 ToolCard("Аппаратные макросы",HasChanges ?
                     "Только просмотр. Для загрузки или назначения на №8 и №9 сохраните или отмените правки." :

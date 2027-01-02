@@ -51,8 +51,7 @@ try {
     $OutputDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
     $manifest = Join-Path $OutputDirectory 'update.json'
     if (Test-Path -LiteralPath $manifest) { throw 'The release already has a signed manifest. Use an empty output directory.' }
-    & (Join-Path $PSScriptRoot 'Build.ps1') -OutputDirectory $OutputDirectory
-    $executable = Get-Item -LiteralPath (Join-Path $OutputDirectory 'PeripheralBatteryOverlay.exe')
+    $executable = & (Join-Path $PSScriptRoot 'Build.ps1') -OutputDirectory $OutputDirectory -UpdateAsset
     $releases = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($executable.FullName)).GetType('BarracudaOverlay.AppChangelog')
     $binding = [Reflection.BindingFlags]'Static,NonPublic'
     $release = $releases.GetField('Releases', $binding).GetValue($null)[0]

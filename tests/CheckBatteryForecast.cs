@@ -112,7 +112,7 @@ internal static class CheckBatteryForecast
 
     private static void Main()
     {
-        var folder=Path.Combine(Path.GetTempPath(),"not-synapse-forecast-"+Guid.NewGuid().ToString("N"));
+        var folder=Path.Combine(Path.GetTempPath(),"nocturne-forecast-"+Guid.NewGuid().ToString("N"));
         var modes=Directory.CreateDirectory(Path.Combine(folder,"modes"));
         var older=Directory.CreateDirectory(Path.Combine(folder,"older"));
         try

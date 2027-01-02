@@ -19,10 +19,10 @@ namespace BarracudaOverlay
     internal sealed class BasiliskChromaSdk : IBasiliskFrames
     {
         private const string Root="http://localhost:54235/razer/chromasdk";
-        private const string App="{\"title\":\"not_synapse Basilisk\",\"description\":\"Basilisk V3 Pro lighting\","+
-            "\"author\":{\"name\":\"not_synapse\",\"contact\":\"local\"},\"device_supported\":[\"mouse\"],\"category\":\"application\"}";
-        private const string HeadsetApp="{\"title\":\"not_synapse Barracuda\",\"description\":\"Barracuda X Chroma lighting\","+
-            "\"author\":{\"name\":\"not_synapse\",\"contact\":\"local\"},\"device_supported\":[\"headset\"],\"category\":\"application\"}";
+        private const string App="{\"title\":\"" + AppBrand.Name + " Basilisk\",\"description\":\"Basilisk V3 Pro lighting\","+
+            "\"author\":{\"name\":\"" + AppBrand.Name + "\",\"contact\":\"local\"},\"device_supported\":[\"mouse\"],\"category\":\"application\"}";
+        private const string HeadsetApp="{\"title\":\"" + AppBrand.Name + " Barracuda\",\"description\":\"Barracuda X Chroma lighting\","+
+            "\"author\":{\"name\":\"" + AppBrand.Name + "\",\"contact\":\"local\"},\"device_supported\":[\"headset\"],\"category\":\"application\"}";
         private readonly bool headset;
         private string session;
         private readonly Func<string,string,string,string> exchange;

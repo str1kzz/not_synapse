@@ -18,7 +18,7 @@ namespace BarracudaOverlay
 
         internal NocturneUpdateNotification(Version version, Action openRelease, Action remindLater)
         {
-            Text = "Обновление not_synapse";
+            Text = "Обновление " + AppBrand.Name;
             NocturneHelp.Install(this);
             SuspendLayout();
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
@@ -35,8 +35,8 @@ namespace BarracudaOverlay
 
             var appName = new Label
             {
-                Text = "not_synapse",
-                Bounds = new Rectangle(19, 15, 290, 30),
+                Text = AppBrand.Name,
+                Bounds = new Rectangle(47, 15, 262, 30),
                 ForeColor = Muted,
                 Font = NocturneTheme.DeviceFont,
                 TextAlign = ContentAlignment.MiddleLeft
@@ -70,6 +70,14 @@ namespace BarracudaOverlay
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
+            float scale = ClientSize.Width / (float)NotificationWidth;
+            GraphicsState state = e.Graphics.Save();
+            try
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                AppBrand.DrawMark(e.Graphics, new RectangleF(20 * scale, 21 * scale, 21 * scale, 18 * scale));
+            }
+            finally { e.Graphics.Restore(state); }
             DrawBorder(e.Graphics, ClientSize, ClientSize.Width * (18f / NotificationWidth), Border);
         }
 

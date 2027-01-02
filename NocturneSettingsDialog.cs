@@ -295,8 +295,8 @@ namespace BarracudaOverlay
             selectedCorner = current.Corner;
             manual = current.CustomPosition.HasValue;
 
-            Text = "Настройки оверлея";
-            AccessibleName = "Настройки оверлея";
+            Text = "Настройки " + AppBrand.Name;
+            AccessibleName = Text;
             AutoScaleDimensions = new SizeF(96, 96);
             NocturneHelp.Install(this);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -319,8 +319,8 @@ namespace BarracudaOverlay
                     "Проверьте раздел «Автозагрузка» в Windows."));
             NocturneHelp.Mark(startupCheckBox,28);
             NocturneHelp.Bind(versionHistory,() => new HelpTopic("История изменений",
-                "Peripheral Battery Overlay · " + AppChangelog.CurrentVersion + " · " + AppChangelog.CurrentDate,
-                "Нажмите, чтобы посмотреть изменения по версиям."));
+                AppBrand.Name + " · " + AppChangelog.CurrentVersion + " · " + AppChangelog.CurrentDate,
+                "Нажмите, чтобы открыть поиск, фильтры и ленту выпусков."));
             BuildTrayPage();
             BuildAnimationsPage();
             BuildHotkeysPage();
@@ -1572,16 +1572,8 @@ namespace BarracudaOverlay
                 e.Graphics.FillRectangle(page, sidebarWidth, captionHeight, ClientSize.Width - sidebarWidth, footerTop - captionHeight);
                 e.Graphics.FillRectangle(side, 0, captionHeight, sidebarWidth, footerTop - captionHeight);
             }
-            using(var mark=new SolidBrush(Color.FromArgb(177,245,117)))
-            {
-                for(int i=0;i<3;i++)
-                {
-                    float x=22+8*i;
-                    e.Graphics.FillPolygon(mark,new[]{new PointF((x+7)*scale,25*scale),
-                        new PointF((x+12)*scale,25*scale),new PointF((x+5)*scale,49*scale),new PointF(x*scale,49*scale)});
-                }
-            }
-            NocturneSettingsText.DrawText(e.Graphics,"not_synapse",TitleFont,Rect(59,15,145,44,scale),NocturneTheme.Ink,
+            AppBrand.DrawMark(e.Graphics, new RectangleF(22 * scale, 25 * scale, 28 * scale, 24 * scale));
+            NocturneSettingsText.DrawText(e.Graphics,AppBrand.Name,TitleFont,Rect(59,15,145,44,scale),NocturneTheme.Ink,
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
             string heading=activePage==guidePage?"Справка":activePage==batteriesPage?"Настройки приложения   /   Батареи":
                 activePage==mousePage?"Мышь   /   Basilisk V3 Pro":
@@ -1815,7 +1807,7 @@ namespace BarracudaOverlay
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
             if (mode == TrayIconMode.Shared)
-                TrayIcons.DrawShared(graphics, new RectangleF(Width - 37, center - 10, 20, 20));
+                AppBrand.DrawIcon(graphics, new RectangleF(Width - 37, center - 10, 20, 20));
             else
             {
                 TrayIcons.DrawNumber(graphics, new RectangleF(Width - 59, center - 8, 16, 16), 58,
@@ -2409,7 +2401,7 @@ namespace BarracudaOverlay
             var bounds = new RectangleF((Width - totalWidth) / 2, (Height - size) / 2, size, size);
             if (shared)
             {
-                TrayIcons.DrawShared(e.Graphics, bounds);
+                AppBrand.DrawIcon(e.Graphics, bounds);
                 return;
             }
 

@@ -301,7 +301,7 @@ namespace BarracudaOverlay
                     request.AllowAutoRedirect = false;
                     request.Timeout = 15000;
                     request.ReadWriteTimeout = 15000;
-                    request.UserAgent = "not-synapse/" + AppChangelog.CurrentVersion;
+                    request.UserAgent = AppBrand.Name + "/" + AppChangelog.CurrentVersion;
                     request.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
                     using (deadline.Token.Register(request.Abort))
                     using (var response = (HttpWebResponse)request.GetResponse())

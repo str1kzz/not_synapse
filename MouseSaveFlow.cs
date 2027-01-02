@@ -181,7 +181,7 @@ namespace BarracudaOverlay
                 string message=HasChanges ? "Сохранятся и другие правки приложения. " : "";
                 if(draft.UsesChroma && !draft.Current.LightOff) message+="Живой эффект требует открытого приложения и ненулевой яркости зон. ";
                 if(ready.Any(o=>o.Section==MouseSection.Buttons && draft.Current.Local(o.Key)!=null))
-                    message+="В мыши сохраняется сочетание. Команду выполняет not_synapse. ";
+                    message+="В мыши сохраняется сочетание. Команду выполняет " + AppBrand.Name + ". ";
                 if(write && ready.Any(o=>o.Section==MouseSection.Buttons && o.Key==10))
                     message+="№11 меняет профиль на дне мыши. ";
                 if(write && ready.Any(o=>o.Section==MouseSection.Lighting && o.Light==MouseLightAction.Off))
